@@ -1,0 +1,332 @@
+"""Robot kinematics, ToF raycasting, PID wall-following with 90-deg turns, and debug rays."""
+
+from __future__ import annotations
+from dataclasses import dataclass, field
+import math
+import numpy as np
+from .math3d import mat4_rotate_x, mat4_rotate_y, mat4_translate
+from .maze_schema import MazeData
+from .mesh_builder import WallAABB
+
+
+def _wrap_angle(rad: float) -> float:
+    return (rad + math.pi) % (2.0 * math.pi) - math.pi
+
+
+def _ray_aabb_2d(
+    ox: float, oz: float, dx: float, dz: float, w: WallAABB, max_range: float
+) -> float:
+    """2D ray-AABB intersection distance, or max_range if no hit."""
+    tmin = 0.0
+    tmax = max_range
+
+    for o, d, bmin, bmax in (
+        (ox, dx, w.min_x, w.max_x),
+        (oz, dz, w.min_z, w.max_z),
+    ):
+        if abs(d) < 1e-8:
+            if o < bmin or o > bmax:
+                return max_range
+        else:
+            inv_d = 1.0 / d
+            t1 = (bmin - o) * inv_d
+            t2 = (bmax - o) * inv_d
+            if t1 > t2:
+                t1, t2 = t2, t1
+            tmin = max(tmin, t1)
+            tmax = min(tmax, t2)
+            if tmin > tmax:
+                return max_range
+    return tmin
+
+
+@dataclass
+class PIDSettings:
+    kp: float = 4.2
+    ki: float = 0.15
+    kd: float = 0.65
+    target_speed: float = 0.18
+    manual_speed: float = 0.18
+    sensor_noise_mm: float = 3.0
+    steering_bias: float = 0.0
+    wobble_amp: float = 0.08
+    wall_offset_cm: float = 0.0
+
+
+@dataclass
+class RobotController:
+    maze: MazeData
+    wall_aabbs: list[WallAABB]
+    x: float = 0.15
+    y: float = 0.0
+    z: float = 0.15
+    yaw_rad: float = 0.0
+    pitch_rad: float = 0.0
+    radius: float = 0.085
+    auto_explore: bool = False
+    pid: PIDSettings = field(default_factory=PIDSettings)
+
+    tof_left: float = 0.15
+    tof_fl: float = 0.25
+    tof_front: float = 0.30
+    tof_fr: float = 0.25
+    tof_right: float = 0.15
+    last_pid_error: float = 0.0
+    nav_state: str = "MANUAL"
+    desired_yaw: float = 0.0
+
+    _pid_integral: float = field(default=0.0, init=False)
+    _pid_prev_err: float = field(default=0.0, init=False)
+    _sim_time: float = field(default=0.0, init=False)
+    _turn_target_yaw: float = field(default=0.0, init=False)
+    _turning: bool = field(default=False, init=False)
+    _rng: np.random.Generator = field(default_factory=lambda: np.random.default_rng(123), init=False)
+
+    def __post_init__(self) -> None:
+        self.reset_to_spawn()
+
+    def reset_to_spawn(self) -> None:
+        cx, cz = self.maze.tile_center_xz(self.maze.spawn.col, self.maze.spawn.row)
+        self.x = cx
+        self.z = cz
+        self.y = self.maze.elevation_at(self.x, self.z)
+        self.yaw_rad = math.radians(self.maze.spawn.heading_deg)
+        self.desired_yaw = self.yaw_rad
+        self.pitch_rad = 0.0
+        self._pid_integral = 0.0
+        self._pid_prev_err = 0.0
+        self._turning = False
+        self.nav_state = "MANUAL"
+
+    def _cast_tof(self, angle_offset_rad: float, max_range: float = 0.80) -> float:
+        ang = self.yaw_rad + angle_offset_rad
+        dx = math.sin(ang)
+        dz = math.cos(ang)
+        best = max_range
+        for w in self.wall_aabbs:
+            if abs(w.elevation_y - self.y) > self.maze.settings.wall_height_m:
+                continue
+            d = _ray_aabb_2d(self.x, self.z, dx, dz, w, best)
+            if d < best:
+                best = d
+        noise_m = float(self._rng.normal(0.0, self.pid.sensor_noise_mm * 0.001))
+        return max(0.01, best + noise_m)
+
+    def _sample_all_tofs(self) -> None:
+        self.tof_front = self._cast_tof(0.0)
+        self.tof_left = self._cast_tof(math.pi * 0.5)
+        self.tof_right = self._cast_tof(-math.pi * 0.5)
+        self.tof_fl = self._cast_tof(math.pi * 0.25)
+        self.tof_fr = self._cast_tof(-math.pi * 0.25)
+
+    def _compute_pid_drive(self, dt: float) -> tuple[float, float]:
+        """Corridor-centering / wall-following PID with clean 90/180-deg turn state machine."""
+        d_front = self.tof_front
+        d_left = self.tof_left
+        d_right = self.tof_right
+        d_fl = self.tof_fl
+        d_fr = self.tof_fr
+
+        if self._turning:
+            self.nav_state = "TURN"
+            self.desired_yaw = self._turn_target_yaw
+            err = _wrap_angle(self._turn_target_yaw - self.yaw_rad)
+            if abs(err) < 0.035:
+                self._turning = False
+                self._pid_integral = 0.0
+                self._pid_prev_err = 0.0
+                return 0.0, 0.0
+            ang_vel = max(-2.4, min(2.4, err * 4.5))
+            return 0.0, ang_vel
+
+        # Trigger clean in-place turn when approaching front wall
+        if d_front < 0.145:
+            self._turning = True
+            self.nav_state = "TURN"
+            # Snap current heading to nearest 90-deg cardinal axis, then turn 90 or 180
+            base_cardinal = round(self.yaw_rad / (math.pi * 0.5)) * (math.pi * 0.5)
+            open_thresh = self.maze.settings.tile_size_m * 0.72
+            left_open = d_left > open_thresh
+            right_open = d_right > open_thresh
+            if left_open and not right_open:
+                delta = math.pi * 0.5
+            elif right_open and not left_open:
+                delta = -math.pi * 0.5
+            elif left_open and right_open:
+                delta = math.pi * 0.5 if d_left >= d_right else -math.pi * 0.5
+            else:
+                delta = math.pi  # Dead end: 180-degree turnaround
+            self._turn_target_yaw = _wrap_angle(base_cardinal + delta)
+            self.desired_yaw = self._turn_target_yaw
+            return 0.0, 0.0
+
+        self.nav_state = "FOLLOW"
+        half_corridor = self.maze.settings.tile_size_m * 0.5
+        wall_thresh = self.maze.settings.tile_size_m * 0.85
+        offset_m = self.pid.wall_offset_cm * 0.01
+
+        has_left = d_left < wall_thresh
+        has_right = d_right < wall_thresh
+        if has_left and has_right:
+            error = (d_left - d_right) * 0.5 + offset_m
+        elif has_right:
+            error = (half_corridor - d_right) + offset_m
+        elif has_left:
+            error = (d_left - half_corridor) + offset_m
+        else:
+            error = (d_fl - d_fr) * 0.35 + offset_m
+
+        self.last_pid_error = error
+        self._pid_integral = max(-0.20, min(0.20, self._pid_integral + error * dt))
+        deriv = (error - self._pid_prev_err) / max(dt, 1e-4)
+        self._pid_prev_err = error
+
+        ang_vel = (
+            self.pid.kp * error
+            + self.pid.ki * self._pid_integral
+            + self.pid.kd * deriv
+        )
+        wobble = self.pid.wobble_amp * math.sin(self._sim_time * 4.5)
+        ang_vel += self.pid.steering_bias + wobble
+        ang_vel = max(-2.2, min(2.2, ang_vel))
+
+        self.desired_yaw = _wrap_angle(self.yaw_rad + max(-0.85, min(0.85, ang_vel * 0.38)))
+        lin_vel = self.pid.target_speed * max(0.35, 1.0 - min(abs(ang_vel), 1.5) * 0.32)
+        return lin_vel, ang_vel
+
+    def update(self, dt: float, forward_in: float, turn_in: float) -> None:
+        dt = min(dt, 0.05)
+        self._sim_time += dt
+        self._sample_all_tofs()
+
+        if self.auto_explore:
+            lin_vel, ang_vel = self._compute_pid_drive(dt)
+        else:
+            self._turning = False
+            self.nav_state = "MANUAL"
+            lin_vel = forward_in * self.pid.manual_speed
+            ang_vel = turn_in * 1.55
+            self.desired_yaw = _wrap_angle(self.yaw_rad + turn_in * 0.5)
+
+        self.yaw_rad = _wrap_angle(self.yaw_rad + ang_vel * dt)
+        vx = math.sin(self.yaw_rad) * lin_vel
+        vz = math.cos(self.yaw_rad) * lin_vel
+
+        self.x += vx * dt
+        self.z += vz * dt
+        self._resolve_collisions()
+
+        self.y = self.maze.elevation_at(self.x, self.z)
+        fwd_x = math.sin(self.yaw_rad) * 0.04
+        fwd_z = math.cos(self.yaw_rad) * 0.04
+        y_ahead = self.maze.elevation_at(self.x + fwd_x, self.z + fwd_z)
+        y_behind = self.maze.elevation_at(self.x - fwd_x, self.z - fwd_z)
+        self.pitch_rad = -math.atan2(y_ahead - y_behind, 0.08)
+
+    def _resolve_collisions(self) -> None:
+        r = self.radius
+        for w in self.wall_aabbs:
+            if abs(w.elevation_y - self.y) > self.maze.settings.wall_height_m:
+                continue
+            closest_x = max(w.min_x, min(self.x, w.max_x))
+            closest_z = max(w.min_z, min(self.z, w.max_z))
+            dx = self.x - closest_x
+            dz = self.z - closest_z
+            dist2 = dx * dx + dz * dz
+            if dist2 < r * r:
+                dist = math.sqrt(dist2)
+                if dist > 1e-6:
+                    push = r - dist
+                    self.x += (dx / dist) * push
+                    self.z += (dz / dist) * push
+                else:
+                    self.x += r * 0.5
+
+        max_x = self.maze.cols * self.maze.settings.tile_size_m - r
+        max_z = self.maze.rows * self.maze.settings.tile_size_m - r
+        self.x = max(r, min(max_x, self.x))
+        self.z = max(r, min(max_z, self.z))
+
+    def debug_rays(
+        self,
+    ) -> tuple[list[tuple[np.ndarray, np.ndarray, float]], tuple[np.ndarray, np.ndarray]]:
+        """Return 5 ToF ray segments (origin, hit, dist) and desired-heading arrow (origin, tip)."""
+        y_ray = self.y + 0.068
+        origin = np.array([self.x, y_ray, self.z], dtype=np.float32)
+        rays_spec = [
+            (math.pi * 0.5, self.tof_left),
+            (math.pi * 0.25, self.tof_fl),
+            (0.0, self.tof_front),
+            (-math.pi * 0.25, self.tof_fr),
+            (-math.pi * 0.5, self.tof_right),
+        ]
+        tof_segments: list[tuple[np.ndarray, np.ndarray, float]] = []
+        for ang_off, dist in rays_spec:
+            ang = self.yaw_rad + ang_off
+            end = np.array(
+                [self.x + math.sin(ang) * dist, y_ray, self.z + math.cos(ang) * dist],
+                dtype=np.float32,
+            )
+            tof_segments.append((origin, end, dist))
+
+        y_arrow = self.y + 0.115
+        arrow_orig = np.array([self.x, y_arrow, self.z], dtype=np.float32)
+        arrow_len = 0.22
+        arrow_tip = np.array(
+            [
+                self.x + math.sin(self.desired_yaw) * arrow_len,
+                y_arrow,
+                self.z + math.cos(self.desired_yaw) * arrow_len,
+            ],
+            dtype=np.float32,
+        )
+        return tof_segments, (arrow_orig, arrow_tip)
+
+    def model_matrix(self) -> np.ndarray:
+        return mat4_translate(self.x, self.y, self.z) @ mat4_rotate_y(self.yaw_rad) @ mat4_rotate_x(
+            self.pitch_rad
+        )
+
+    def _basis_vectors(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Return (left, up, forward) unit vectors in world space."""
+        rot = mat4_rotate_y(self.yaw_rad) @ mat4_rotate_x(self.pitch_rad)
+        fwd = (rot @ np.array([0.0, 0.0, 1.0, 0.0], dtype=np.float32))[:3]
+        up = (rot @ np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32))[:3]
+        left = (rot @ np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32))[:3]
+        return left, up, fwd
+
+    def side_cameras_and_leds(
+        self,
+    ) -> tuple[
+        np.ndarray, np.ndarray,
+        np.ndarray, np.ndarray,
+        tuple[np.ndarray, np.ndarray],
+        tuple[np.ndarray, np.ndarray],
+    ]:
+        """Return (left_pos, left_rot, right_pos, right_rot, led_pos_pair, led_dir_pair)."""
+        left_vec, up_vec, _ = self._basis_vectors()
+        base = np.array([self.x, self.y, self.z], dtype=np.float32)
+
+        cam_h = 0.070
+        cam_off = 0.075
+        left_pos = base + left_vec * cam_off + up_vec * cam_h
+        right_pos = base - left_vec * cam_off + up_vec * cam_h
+
+        def make_cam_rot(cam_fwd: np.ndarray) -> np.ndarray:
+            cam_right = np.cross(cam_fwd, up_vec)
+            cam_right /= max(float(np.linalg.norm(cam_right)), 1e-6)
+            cam_up = np.cross(cam_right, cam_fwd)
+            cam_up /= max(float(np.linalg.norm(cam_up)), 1e-6)
+            return np.column_stack([cam_right, cam_up, cam_fwd]).astype(np.float32)
+
+        left_rot = make_cam_rot(left_vec)
+        right_rot = make_cam_rot(-left_vec)
+
+        led_h = 0.052
+        led_off = 0.082
+        led_pos = (
+            base + left_vec * led_off + up_vec * led_h,
+            base - left_vec * led_off + up_vec * led_h,
+        )
+        led_dir = (left_vec, -left_vec)
+        return left_pos, left_rot, right_pos, right_rot, led_pos, led_dir

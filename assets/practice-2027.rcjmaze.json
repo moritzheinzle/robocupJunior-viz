@@ -1,0 +1,221 @@
+{
+  "$schema": "https://robocupjunior.org/schemas/rcjmaze-2027-v1.json",
+  "format_version": "2027.1.0",
+  "metadata": {
+    "id": "rcj-2027-practice-01",
+    "name": "RoboCupJunior 2027 - Official Practice Maze",
+    "author": "RCJ Rescue Maze Technical Committee",
+    "created_at": "2026-11-17T14:00:00Z",
+    "rules_edition": "2027",
+    "tile_size_mm": 280,
+    "wall_height_mm": 125,
+    "wall_thickness_mm": 20,
+    "ceiling_clearance_mm": 250
+  },
+  "environment": {
+    "start_tile": {
+      "floor": 0,
+      "x": 0,
+      "y": 0,
+      "orientation": "E"
+    },
+    "floors": [
+      {
+        "level": 0,
+        "name": "Ground Floor",
+        "elevation_mm": 0,
+        "dimensions": {
+          "width": 5,
+          "height": 4
+        },
+        "cells": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "start",
+            "surface": "standard",
+            "topology": "linear",
+            "walls": {
+              "N": { "type": "solid" },
+              "W": { "type": "solid" },
+              "S": { "type": "solid" }
+            }
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "normal",
+            "surface": "standard",
+            "topology": "linear",
+            "walls": {
+              "N": {
+                "type": "solid",
+                "victims": [
+                  {
+                    "id": "v-smiley-1",
+                    "category": "smiley",
+                    "state": "harmed",
+                    "kit_requirement": 2,
+                    "wall_pos": { "x": 0.5, "y": 0.72 },
+                    "protrusion_mm": 1.0,
+                    "smiley": {
+                      "diameter_mm": 40,
+                      "rotation_deg": 15,
+                      "color": "black"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "normal",
+            "surface": "blue",
+            "topology": "linear",
+            "walls": {
+              "N": { "type": "solid" },
+              "E": { "type": "solid" }
+            }
+          },
+          {
+            "x": 2,
+            "y": 1,
+            "type": "normal",
+            "surface": "standard",
+            "topology": "floating",
+            "walls": {
+              "E": {
+                "type": "solid",
+                "victims": [
+                  {
+                    "id": "v-cog-1",
+                    "category": "cognitive",
+                    "state": "unharmed",
+                    "kit_requirement": 0,
+                    "wall_pos": { "x": 0.35, "y": 0.76 },
+                    "cognitive": {
+                      "outer_diameter_mm": 50,
+                      "rings": ["yellow", "blue", "red", "black", "green"]
+                    }
+                  },
+                  {
+                    "id": "decoy-1",
+                    "category": "cognitive",
+                    "state": "fake",
+                    "kit_requirement": 0,
+                    "wall_pos": { "x": 0.78, "y": 0.76 },
+                    "cognitive": {
+                      "outer_diameter_mm": 50,
+                      "rings": ["blue", "yellow", "black", "black", "black"]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "x": 1,
+            "y": 1,
+            "type": "normal",
+            "surface": "black"
+          },
+          {
+            "x": 3,
+            "y": 1,
+            "type": "normal",
+            "surface": "silver",
+            "topology": "linear",
+            "walls": {
+              "N": { "type": "solid" }
+            }
+          },
+          {
+            "x": 3,
+            "y": 2,
+            "type": "normal",
+            "surface": "red",
+            "hazard_zone": true,
+            "topology": "linear",
+            "walls": {
+              "W": { "type": "solid" }
+            }
+          },
+          {
+            "x": 4,
+            "y": 2,
+            "type": "normal",
+            "surface": "standard",
+            "hazard_zone": true,
+            "topology": "linear",
+            "debris": true,
+            "speed_bump": {
+              "height_mm": 18,
+              "orientation": "E-W"
+            },
+            "walls": {
+              "E": { "type": "open" },
+              "S": { "type": "solid" }
+            }
+          }
+        ]
+      },
+      {
+        "level": 1,
+        "name": "Upper Platform",
+        "elevation_mm": 150,
+        "dimensions": {
+          "width": 2,
+          "height": 2
+        },
+        "cells": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "normal",
+            "surface": "standard",
+            "hazard_zone": true,
+            "topology": "linear",
+            "walls": {
+              "W": { "type": "open" },
+              "N": { "type": "solid" },
+              "E": {
+                "type": "solid",
+                "victims": [
+                  {
+                    "id": "v-cog-2",
+                    "category": "cognitive",
+                    "state": "stable",
+                    "kit_requirement": 1,
+                    "wall_pos": { "x": 0.5, "y": 0.76 },
+                    "cognitive": {
+                      "outer_diameter_mm": 50,
+                      "rings": ["green", "yellow", "blue", "red", "yellow"]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "id": "ramp-hazard-1",
+        "type": "ramp",
+        "incline_deg": 28.0,
+        "hazard_zone": true,
+        "surface": "standard",
+        "from": { "floor": 0, "x": 4, "y": 2, "exit_dir": "E" },
+        "to": { "floor": 1, "x": 0, "y": 0, "entry_dir": "W" },
+        "length_tiles": 1,
+        "speed_bump": {
+          "height_mm": 15,
+          "orientation": "N-S"
+        }
+      }
+    ]
+  }
+}

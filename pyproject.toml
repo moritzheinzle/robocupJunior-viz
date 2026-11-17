@@ -1,0 +1,25 @@
+[project]
+name = "rcj-maze-sim"
+version = "0.1.0"
+description = "RoboCupJunior Rescue Maze 2027 3D Simulator & Dual 160° Fisheye Rig"
+requires-python = ">=3.11"
+dependencies = [
+    "moderngl>=5.10.0",
+    "glfw>=2.7.0",
+    "imgui-bundle>=1.5.0",
+    "PyOpenGL>=3.1.7",
+    "numpy>=2.0.0",
+    "pillow>=10.4.0",
+    "openexr>=3.5.4",
+    "cascadio>=0.1.1",
+]
+
+[project.scripts]
+rcj-sim = "rcj_sim.main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rcj_sim"]

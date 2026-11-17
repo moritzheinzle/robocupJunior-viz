@@ -1,0 +1,168 @@
+{
+  "schema_version": "1.0",
+  "name": "RCJ 2027 Sample 6x6 Arena",
+  "settings": {
+    "tile_size_m": 0.30,
+    "wall_height_m": 0.15,
+    "wall_thickness_m": 0.02,
+    "ramp_elevation_m": 0.08
+  },
+  "grid": {
+    "cols": 6,
+    "rows": 6
+  },
+  "tiles": [
+    {"col": 0, "row": 0, "floor": "white", "elevation_level": 0, "walls": {"north": true, "east": false, "south": false, "west": true}},
+    {"col": 1, "row": 0, "floor": "white", "elevation_level": 0, "walls": {"north": true, "east": false, "south": true,  "west": false}},
+    {"col": 2, "row": 0, "floor": "silver","elevation_level": 0, "walls": {"north": true, "east": false, "south": false, "west": false}},
+    {"col": 3, "row": 0, "floor": "white", "elevation_level": 0, "walls": {"north": true, "east": true,  "south": true,  "west": false}},
+    {"col": 4, "row": 0, "floor": "white", "elevation_level": 0, "walls": {"north": true, "east": false, "south": false, "west": true}},
+    {"col": 5, "row": 0, "floor": "white", "elevation_level": 0, "walls": {"north": true, "east": true,  "south": false, "west": false}},
+
+    {"col": 0, "row": 1, "floor": "white", "elevation_level": 0, "walls": {"north": false, "east": true,  "south": false, "west": true}},
+    {"col": 1, "row": 1, "floor": "white", "elevation_level": 0, "walls": {"north": true,  "east": false, "south": false, "west": true}},
+    {"col": 2, "row": 1, "floor": "white", "elevation_level": 0, "walls": {"north": false, "east": false, "south": true,  "west": false}},
+    {"col": 3, "row": 1, "floor": "white", "elevation_level": 0, "walls": {"north": true,  "east": false, "south": false, "west": false}},
+    {"col": 4, "row": 1, "floor": "white", "elevation_level": 0, "walls": {"north": false, "east": true,  "south": true,  "west": false}},
+    {"col": 5, "row": 1, "floor": "white", "elevation_level": 0, "walls": {"north": false, "east": true,  "south": false, "west": true}},
+
+    {"col": 0, "row": 2, "floor": "white", "elevation_level": 0, "walls": {"north": false, "east": false, "south": true,  "west": true}},
+    {"col": 1, "row": 2, "floor": "white", "elevation_level": 0, "walls": {"north": false, "east": true,  "south": false, "west": false}},
+    {"col": 2, "row": 2, "floor": "white", "elevation_level": 0, "walls": {"north": true,  "east": false, "south": false, "west": true}},
+    {"col": 3, "row": 2, "floor": "white", "elevation_level": 0, "walls": {"north": false, "east": true,  "south": true,  "west": false}},
+    {"col": 4, "row": 2, "floor": "black", "elevation_level": 0, "walls": {"north": true,  "east": false, "south": false, "west": true}},
+    {"col": 5, "row": 2, "floor": "white", "elevation_level": 0, "walls": {"north": false, "east": true,  "south": false, "west": false}},
+
+    {"col": 0, "row": 3, "floor": "white", "elevation_level": 0, "walls": {"north": true,  "east": false, "south": false, "west": true}},
+    {"col": 1, "row": 3, "floor": "blue",  "elevation_level": 0, "walls": {"north": false, "east": true,  "south": false, "west": false}},
+    {"col": 2, "row": 3, "floor": "white", "elevation_level": 0, "walls": {"north": false, "east": false, "south": true,  "west": true}},
+    {"col": 3, "row": 3, "floor": "white", "elevation_level": 0, "walls": {"north": true,  "east": false, "south": false, "west": false}},
+    {"col": 4, "row": 3, "floor": "white", "elevation_level": 0, "walls": {"north": false, "east": false, "south": true,  "west": false}},
+    {"col": 5, "row": 3, "floor": "white", "elevation_level": 0, "walls": {"north": false, "east": true,  "south": true,  "west": false}},
+
+    {"col": 0, "row": 4, "floor": "white", "elevation_level": 0, "walls": {"north": false, "east": true,  "south": false, "west": true}},
+    {"col": 1, "row": 4, "floor": "white", "elevation_level": 0, "walls": {"north": false, "east": false, "south": true,  "west": true}},
+    {"col": 2, "row": 4, "floor": "white", "elevation_level": 0, "walls": {"north": true,  "east": false, "south": false, "west": false}},
+    {"col": 3, "row": 4, "floor": "ramp",  "elevation_level": 0, "ramp_direction": "east", "walls": {"north": false, "east": false, "south": true, "west": false}},
+    {"col": 4, "row": 4, "floor": "white", "elevation_level": 1, "walls": {"north": true,  "east": false, "south": true,  "west": false}},
+    {"col": 5, "row": 4, "floor": "white", "elevation_level": 1, "walls": {"north": true,  "east": true,  "south": false, "west": false}},
+
+    {"col": 0, "row": 5, "floor": "white", "elevation_level": 0, "walls": {"north": false, "east": false, "south": true,  "west": true}},
+    {"col": 1, "row": 5, "floor": "white", "elevation_level": 0, "walls": {"north": true,  "east": false, "south": true,  "west": false}},
+    {"col": 2, "row": 5, "floor": "white", "elevation_level": 0, "walls": {"north": false, "east": true,  "south": true,  "west": false}},
+    {"col": 3, "row": 5, "floor": "white", "elevation_level": 0, "walls": {"north": true,  "east": false, "south": true,  "west": true}},
+    {"col": 4, "row": 5, "floor": "white", "elevation_level": 0, "walls": {"north": true,  "east": false, "south": true,  "west": false}},
+    {"col": 5, "row": 5, "floor": "white", "elevation_level": 1, "walls": {"north": false, "east": true,  "south": true,  "west": true}}
+  ],
+  "victims": [
+    {
+      "id": "v_smiley_happy_1",
+      "col": 1,
+      "row": 0,
+      "wall_side": "north",
+      "type": "smiley",
+      "subtype": "happy",
+      "offset_xy": [0.0, 0.0],
+      "rotation_deg": 0.0,
+      "scale": 1.0,
+      "style": {
+        "stroke_color": "#111111",
+        "stroke_width": 3.5,
+        "bg_color": "#f6f6f6",
+        "eye_shape": "circle"
+      }
+    },
+    {
+      "id": "v_cog_1",
+      "col": 3,
+      "row": 0,
+      "wall_side": "east",
+      "type": "cognitive",
+      "subtype": "target_5ring",
+      "offset_xy": [0.0, 0.0],
+      "rotation_deg": 0.0,
+      "scale": 1.0,
+      "rings": ["#d32f2f", "#fbc02d", "#388e3c", "#1976d2", "#212121"]
+    },
+    {
+      "id": "v_smiley_sad_1",
+      "col": 0,
+      "row": 1,
+      "wall_side": "west",
+      "type": "smiley",
+      "subtype": "sad",
+      "offset_xy": [0.015, 0.005],
+      "rotation_deg": -5.0,
+      "scale": 0.95,
+      "style": {
+        "stroke_color": "#1e293b",
+        "stroke_width": 4.0,
+        "bg_color": "#f0f4f8",
+        "eye_shape": "oval"
+      }
+    },
+    {
+      "id": "v_smiley_neutral_1",
+      "col": 2,
+      "row": 2,
+      "wall_side": "north",
+      "type": "smiley",
+      "subtype": "neutral",
+      "offset_xy": [-0.01, 0.0],
+      "rotation_deg": 4.0,
+      "scale": 1.05,
+      "style": {
+        "stroke_color": "#1b4332",
+        "stroke_width": 3.0,
+        "bg_color": "#fffbeb",
+        "eye_shape": "arc"
+      }
+    },
+    {
+      "id": "v_cog_2",
+      "col": 5,
+      "row": 1,
+      "wall_side": "east",
+      "type": "cognitive",
+      "subtype": "target_5ring",
+      "offset_xy": [0.0, 0.005],
+      "rotation_deg": 0.0,
+      "scale": 1.0,
+      "rings": ["#1976d2", "#388e3c", "#fbc02d", "#d32f2f", "#f5f5f5"]
+    },
+    {
+      "id": "v_smiley_happy_2",
+      "col": 1,
+      "row": 5,
+      "wall_side": "south",
+      "type": "smiley",
+      "subtype": "happy",
+      "offset_xy": [0.0, 0.0],
+      "rotation_deg": 0.0,
+      "scale": 1.0,
+      "style": {
+        "stroke_color": "#000000",
+        "stroke_width": 5.0,
+        "bg_color": "#ffffff",
+        "eye_shape": "dot"
+      }
+    },
+    {
+      "id": "v_cog_3",
+      "col": 5,
+      "row": 5,
+      "wall_side": "east",
+      "type": "cognitive",
+      "subtype": "target_5ring",
+      "offset_xy": [0.0, 0.0],
+      "rotation_deg": 0.0,
+      "scale": 1.0,
+      "rings": ["#212121", "#d32f2f", "#fbc02d", "#1976d2", "#388e3c"]
+    }
+  ],
+  "spawn": {
+    "col": 0,
+    "row": 0,
+    "heading_deg": 0.0
+  }
+}

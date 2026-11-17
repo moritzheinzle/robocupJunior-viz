@@ -1,0 +1,281 @@
+"""Dual 160-degree Kannala-Brandt fisheye camera rig using Cubemap-to-Fisheye GLSL."""
+
+from __future__ import annotations
+from dataclasses import dataclass
+import json
+import math
+from pathlib import Path
+import moderngl
+import numpy as np
+from OpenGL import GL as gl
+from .math3d import mat4_look_at, mat4_perspective
+from .pbr_renderer import LightingSettings, PBRRenderer
+
+FISHEYE_VERT = """
+#version 330 core
+layout(location = 0) in vec2 in_pos;
+layout(location = 1) in vec2 in_uv;
+out vec2 v_uv;
+void main() {
+    v_uv = in_uv;
+    gl_Position = vec4(in_pos, 0.0, 1.0);
+}
+"""
+
+FISHEYE_FRAG = """
+#version 330 core
+in vec2 v_uv;
+
+uniform samplerCube u_cubemap;
+uniform mat3 u_cam_rot;     // camera local (+Z forward, +X right, +Y up) -> world
+uniform float u_fov_deg;    // e.g. 160.0
+uniform float u_k1;
+uniform float u_k2;
+uniform float u_k3;
+uniform float u_k4;
+uniform vec2 u_center;      // principal point in normalized UV (default 0.5, 0.5)
+uniform vec2 u_aspect_scale; // (fx/fy, 1.0) or (1.0, 1.0)
+
+out vec4 f_color;
+
+float eval_kb(float th, float k1, float k2, float k3, float k4) {
+    float t2 = th * th;
+    return th * (1.0 + t2 * (k1 + t2 * (k2 + t2 * (k3 + t2 * k4))));
+}
+
+float eval_kb_deriv(float th, float k1, float k2, float k3, float k4) {
+    float t2 = th * th;
+    return 1.0 + t2 * (3.0 * k1 + t2 * (5.0 * k2 + t2 * (7.0 * k3 + 9.0 * t2 * k4)));
+}
+
+void main() {
+    vec2 p = (v_uv - u_center) * 2.0;
+    p.x *= u_aspect_scale.x;
+    p.y *= u_aspect_scale.y;
+    float r = length(p);
+
+    float theta_max = radians(clamp(u_fov_deg, 60.0, 210.0) * 0.5);
+    float theta_d_max = eval_kb(theta_max, u_k1, u_k2, u_k3, u_k4);
+    float theta_d = r * max(theta_d_max, 0.001);
+
+    // Solve Kannala-Brandt polynomial via Newton-Raphson
+    float theta = clamp(theta_d, 0.0, 1.57);
+    for (int i = 0; i < 5; ++i) {
+        float f = eval_kb(theta, u_k1, u_k2, u_k3, u_k4) - theta_d;
+        float df = eval_kb_deriv(theta, u_k1, u_k2, u_k3, u_k4);
+        theta -= f / max(abs(df), 0.05);
+        theta = clamp(theta, 0.0, 2.0);
+    }
+
+    if (theta > theta_max) {
+        // Circular fisheye lens barrel mask
+        float edge = smoothstep(theta_max + 0.02, theta_max, theta);
+        f_color = vec4(vec3(0.025) * (1.0 - edge), 1.0);
+        return;
+    }
+
+    vec2 dir2 = (r > 1e-5) ? (p / r) : vec2(0.0);
+    float s = sin(theta);
+    float c = cos(theta);
+    // Camera local: +X right, +Y up, +Z forward
+    vec3 local_ray = vec3(dir2.x * s, dir2.y * s, c);
+    vec3 world_ray = normalize(u_cam_rot * local_ray);
+
+    vec3 col = texture(u_cubemap, world_ray).rgb;
+    // Subtle natural lens vignetting near 80 deg
+    float vig = 1.0 - 0.22 * pow(theta / max(theta_max, 0.01), 2.5);
+    f_color = vec4(col * vig, 1.0);
+}
+"""
+
+# OpenGL cubemap face directions and up vectors matching samplerCube orientation
+_CUBE_FACES = [
+    (np.array([1.0, 0.0, 0.0], dtype=np.float32), np.array([0.0, -1.0, 0.0], dtype=np.float32)),   # +X
+    (np.array([-1.0, 0.0, 0.0], dtype=np.float32), np.array([0.0, -1.0, 0.0], dtype=np.float32)),  # -X
+    (np.array([0.0, 1.0, 0.0], dtype=np.float32), np.array([0.0, 0.0, 1.0], dtype=np.float32)),    # +Y
+    (np.array([0.0, -1.0, 0.0], dtype=np.float32), np.array([0.0, 0.0, -1.0], dtype=np.float32)),  # -Y
+    (np.array([0.0, 0.0, 1.0], dtype=np.float32), np.array([0.0, -1.0, 0.0], dtype=np.float32)),   # +Z
+    (np.array([0.0, 0.0, -1.0], dtype=np.float32), np.array([0.0, -1.0, 0.0], dtype=np.float32)),  # -Z
+]
+
+
+@dataclass
+class FisheyeParams:
+    fov_deg: float = 160.0
+    k1: float = -0.042
+    k2: float = 0.012
+    k3: float = -0.004
+    k4: float = 0.001
+    cx_norm: float = 0.5
+    cy_norm: float = 0.5
+    aspect_ratio: float = 1.0
+
+    def reset_defaults(self) -> None:
+        self.fov_deg = 160.0
+        self.k1 = -0.042
+        self.k2 = 0.012
+        self.k3 = -0.004
+        self.k4 = 0.001
+        self.cx_norm = 0.5
+        self.cy_norm = 0.5
+        self.aspect_ratio = 1.0
+
+    def load_calibration_json(self, path: str | Path) -> None:
+        """Load OpenCV fisheye calibration JSON (K, D, image_size / fov_deg)."""
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        d = data.get("D", data.get("dist_coeffs", [self.k1, self.k2, self.k3, self.k4]))
+        if len(d) >= 4:
+            self.k1, self.k2, self.k3, self.k4 = float(d[0]), float(d[1]), float(d[2]), float(d[3])
+        if "fov_deg" in data:
+            self.fov_deg = float(data["fov_deg"])
+        if "K" in data and "image_size" in data:
+            k_mat = data["K"]
+            w, h = data["image_size"]
+            self.cx_norm = float(k_mat[0][2]) / max(float(w), 1.0)
+            self.cy_norm = float(k_mat[1][2]) / max(float(h), 1.0)
+            self.aspect_ratio = float(k_mat[0][0]) / max(float(k_mat[1][1]), 1.0)
+
+
+class _SingleFisheyeCam:
+    def __init__(
+        self, ctx: moderngl.Context, cube_size: int, out_width: int, out_height: int
+    ) -> None:
+        self.cube_size = cube_size
+        self.out_width = out_width
+        self.out_height = out_height
+        self.cubemap = ctx.texture_cube((cube_size, cube_size), 4)
+        self.cubemap.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        self.cube_depth = ctx.depth_renderbuffer((cube_size, cube_size))
+        fbo_ids = gl.glGenFramebuffers(6)
+        self.cube_fbos: list[moderngl.Framebuffer] = []
+        for i in range(6):
+            fbo_id = int(fbo_ids[i])
+            gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, fbo_id)
+            gl.glFramebufferTexture2D(
+                gl.GL_FRAMEBUFFER,
+                gl.GL_COLOR_ATTACHMENT0,
+                gl.GL_TEXTURE_CUBE_MAP_POSITIVE_X + i,
+                self.cubemap.glo,
+                0,
+            )
+            gl.glFramebufferRenderbuffer(
+                gl.GL_FRAMEBUFFER,
+                gl.GL_DEPTH_ATTACHMENT,
+                gl.GL_RENDERBUFFER,
+                self.cube_depth.glo,
+            )
+            self.cube_fbos.append(ctx.detect_framebuffer(fbo_id))
+            while gl.glGetError() != gl.GL_NO_ERROR:
+                pass
+        ctx.screen.use()
+
+        self.out_tex = ctx.texture((out_width, out_height), 4)
+        self.out_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        self.out_fbo = ctx.framebuffer(color_attachments=[self.out_tex])
+
+
+class DualFisheyeRig:
+    """Renders Left and Right 160-degree Kannala-Brandt 4:3 fisheye feeds for the CM5 robot."""
+
+    def __init__(
+        self,
+        ctx: moderngl.Context,
+        cube_size: int = 320,
+        out_width: int = 640,
+        out_height: int = 480,
+    ) -> None:
+        self.ctx = ctx
+        self.out_width = out_width
+        self.out_height = out_height
+        self.left = _SingleFisheyeCam(ctx, cube_size, out_width, out_height)
+        self.right = _SingleFisheyeCam(ctx, cube_size, out_width, out_height)
+        self.cube_proj = mat4_perspective(90.0, 1.0, 0.008, 8.0)
+
+        self.prog = ctx.program(vertex_shader=FISHEYE_VERT, fragment_shader=FISHEYE_FRAG)
+        quad = np.array(
+            [
+                -1.0, -1.0, 0.0, 0.0,
+                 1.0, -1.0, 1.0, 0.0,
+                 1.0,  1.0, 1.0, 1.0,
+                -1.0, -1.0, 0.0, 0.0,
+                 1.0,  1.0, 1.0, 1.0,
+                -1.0,  1.0, 0.0, 1.0,
+            ],
+            dtype=np.float32,
+        )
+        vbo = ctx.buffer(quad.tobytes())
+        self.quad_vao = ctx.vertex_array(self.prog, [(vbo, "2f 2f", "in_pos", "in_uv")])
+
+    def _render_one(
+        self,
+        cam: _SingleFisheyeCam,
+        renderer: PBRRenderer,
+        cam_pos: np.ndarray,
+        cam_rot_world: np.ndarray,
+        robot_model: np.ndarray,
+        led_pos: tuple[np.ndarray, np.ndarray],
+        led_dir: tuple[np.ndarray, np.ndarray],
+        lighting: LightingSettings,
+        params: FisheyeParams,
+    ) -> None:
+        # 1. Render only cubemap faces that overlap the fisheye cone (fov/2 + 56 deg)
+        cam_fwd = cam_rot_world[:, 2]
+        min_cos = math.cos(math.radians(min(179.0, params.fov_deg * 0.5 + 56.0)))
+        for i, (fwd, up) in enumerate(_CUBE_FACES):
+            if float(np.dot(fwd, cam_fwd)) < min_cos:
+                continue
+            view = mat4_look_at(cam_pos, cam_pos + fwd, up)
+            vp = self.cube_proj @ view
+            renderer.render_scene(
+                fbo=cam.cube_fbos[i],
+                viewport=(0, 0, cam.cube_size, cam.cube_size),
+                vp_matrix=vp,
+                cam_pos=cam_pos,
+                robot_model=robot_model,
+                led_pos=led_pos,
+                led_dir=led_dir,
+                lighting=lighting,
+                include_robot=False,
+                shadow_taps=5,
+            )
+
+        # 2. Project cubemap through Kannala-Brandt fisheye shader
+        cam.out_fbo.use()
+        self.ctx.viewport = (0, 0, cam.out_width, cam.out_height)
+        self.ctx.disable(moderngl.DEPTH_TEST)
+        self.ctx.disable(moderngl.CULL_FACE)
+
+        cam.cubemap.use(location=0)
+        self.prog["u_cubemap"].value = 0
+        self.prog["u_cam_rot"].write(
+            np.ascontiguousarray(cam_rot_world.T, dtype=np.float32).tobytes()
+        )
+        self.prog["u_fov_deg"].value = float(params.fov_deg)
+        self.prog["u_k1"].value = float(params.k1)
+        self.prog["u_k2"].value = float(params.k2)
+        self.prog["u_k3"].value = float(params.k3)
+        self.prog["u_k4"].value = float(params.k4)
+        self.prog["u_center"].value = (float(params.cx_norm), float(params.cy_norm))
+        sensor_aspect = cam.out_width / max(float(cam.out_height), 1.0)
+        self.prog["u_aspect_scale"].value = (sensor_aspect * float(params.aspect_ratio), 1.0)
+        self.quad_vao.render()
+
+    def render(
+        self,
+        renderer: PBRRenderer,
+        left_pos: np.ndarray,
+        left_rot: np.ndarray,
+        right_pos: np.ndarray,
+        right_rot: np.ndarray,
+        robot_model: np.ndarray,
+        led_pos: tuple[np.ndarray, np.ndarray],
+        led_dir: tuple[np.ndarray, np.ndarray],
+        lighting: LightingSettings,
+        params: FisheyeParams,
+    ) -> None:
+        self._render_one(
+            self.left, renderer, left_pos, left_rot, robot_model, led_pos, led_dir, lighting, params
+        )
+        self._render_one(
+            self.right, renderer, right_pos, right_rot, robot_model, led_pos, led_dir, lighting, params
+        )
