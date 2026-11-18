@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import numpy as np
 import OpenEXR
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 from .maze_schema import VictimSpec
 
 
@@ -328,15 +328,15 @@ def generate_victim_pbr(victim: VictimSpec, size: int = 256) -> PBRTextureSet:
         draw = ImageDraw.Draw(img)
         cx, cy = ss // 2, ss // 2
         max_r = int(ss * 0.44)
-        rings = victim.rings[:5] if len(victim.rings) >= 5 else [
+        n_rings = 4 if victim.subtype == "fake_4ring" else 5
+        rings = victim.rings[:n_rings] if len(victim.rings) >= n_rings else [
             "#d32f2f", "#fbc02d", "#388e3c", "#1976d2", "#212121"
-        ]
+        ][:n_rings]
         # Draw outer-to-inner concentric rings
         for i, hex_col in enumerate(rings):
-            r = int(max_r * (1.0 - i * 0.18))
+            r = int(max_r * (1.0 - i * (0.22 if n_rings == 4 else 0.18)))
             col = _hex_to_rgb(hex_col)
             draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=col + (255,))
-            # Thin crisp separator
             draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(20, 20, 20, 255), width=2)
     else:
         st = victim.style
@@ -344,55 +344,105 @@ def generate_victim_pbr(victim: VictimSpec, size: int = 256) -> PBRTextureSet:
         fg = _hex_to_rgb(st.stroke_color)
         sw = max(2, int(round(st.stroke_width * (ss / 128.0))))
 
-        img = Image.new("RGBA", (ss, ss), bg + (255,))
+        is_valid_smiley = not victim.subtype.startswith("fake")
+        card_bg = (245, 245, 245) if is_valid_smiley else bg
+        img = Image.new("RGBA", (ss, ss), card_bg + (255,))
         draw = ImageDraw.Draw(img)
         cx, cy = ss // 2, ss // 2
         r = int(ss * 0.38)
 
-        # Outer face circle
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline=fg + (255,), width=sw)
+        if victim.subtype == "fake_tape":
+            draw.line([cx - r, cy - r, cx + r, cy + r], fill=fg + (255,), width=sw * 2)
+            draw.line([cx - r, cy + r, cx + r, cy - r], fill=fg + (255,), width=sw * 2)
+        elif victim.subtype == "fake_scribble":
+            pts = [
+                (cx - r, cy - r // 2), (cx - r // 3, cy + r // 2),
+                (cx, cy - r // 2), (cx + r // 2, cy + r // 3), (cx + r, cy - r // 4),
+            ]
+            draw.line(pts, fill=fg + (255,), width=sw)
+        elif victim.subtype in ("fake_letter_H", "fake_letter_S", "fake_letter_U"):
+            letter = victim.subtype[-1]
+            # Crisp vector-drawn H / S / U (independent of system fonts)
+            lw = max(sw * 2, int(ss * 0.08))
+            lx0, lx1 = cx - int(r * 0.55), cx + int(r * 0.55)
+            ly0, ly1 = cy - int(r * 0.70), cy + int(r * 0.70)
+            if letter == "H":
+                draw.line([(lx0, ly0), (lx0, ly1)], fill=fg + (255,), width=lw)
+                draw.line([(lx1, ly0), (lx1, ly1)], fill=fg + (255,), width=lw)
+                draw.line([(lx0, cy), (lx1, cy)], fill=fg + (255,), width=lw)
+            elif letter == "U":
+                draw.line([(lx0, ly0), (lx0, cy + int(r * 0.2))], fill=fg + (255,), width=lw)
+                draw.line([(lx1, ly0), (lx1, cy + int(r * 0.2))], fill=fg + (255,), width=lw)
+                draw.arc([lx0, cy - int(r * 0.35), lx1, ly1], start=0, end=180, fill=fg + (255,), width=lw)
+            else:  # S
+                mid_y = cy
+                draw.arc([lx0, ly0, lx1, mid_y + lw // 2], start=110, end=340, fill=fg + (255,), width=lw)
+                draw.arc([lx0, mid_y - lw // 2, lx1, ly1], start=290, end=160, fill=fg + (255,), width=lw)
+        elif victim.subtype == "fake_triangle":
+            pts = [(cx, cy - r), (cx + r, cy + int(r * 0.8)), (cx - r, cy + int(r * 0.8))]
+            draw.polygon(pts, outline=fg + (255,), width=sw)
+        elif victim.subtype == "fake_square":
+            draw.rectangle([cx - r, cy - r, cx + r, cy + r], outline=fg + (255,), width=sw)
+        elif victim.subtype == "fake_diamond":
+            pts = [(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)]
+            draw.polygon(pts, fill=fg + (255,))
+        else:
+            # Outer face circle (for valid smileys, fill bg_color only inside the round circle)
+            fill_col = (bg + (255,)) if is_valid_smiley else None
+            draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fill_col, outline=fg + (255,), width=sw)
 
-        # Eyes (left and right)
-        ex_off = int(r * 0.36)
-        ey = cy - int(r * 0.22)
-        er = max(4, int(r * 0.13))
-        for sign in (-1, 1):
-            ex = cx + sign * ex_off
-            if st.eye_shape == "oval":
-                draw.ellipse(
-                    [ex - int(er * 0.8), ey - int(er * 1.35), ex + int(er * 0.8), ey + int(er * 1.35)],
-                    fill=fg + (255,),
-                )
-            elif st.eye_shape == "arc":
-                draw.arc(
-                    [ex - er, ey - er, ex + er, ey + er],
-                    start=190,
-                    end=350,
-                    fill=fg + (255,),
-                    width=sw,
-                )
-            elif st.eye_shape == "dot":
-                dr = max(3, int(er * 0.65))
-                draw.ellipse([ex - dr, ey - dr, ex + dr, ey + dr], fill=fg + (255,))
-            else:  # circle
-                draw.ellipse([ex - er, ey - er, ex + er, ey + er], fill=fg + (255,))
+            if victim.subtype == "fake_empty":
+                pass  # Empty circle decoy (no eyes/mouth)
+            elif victim.subtype == "fake_x_eyes":
+                ex_off = int(r * 0.36)
+                ey = cy - int(r * 0.22)
+                er = max(5, int(r * 0.14))
+                for sign in (-1, 1):
+                    ex = cx + sign * ex_off
+                    draw.line([ex - er, ey - er, ex + er, ey + er], fill=fg + (255,), width=sw)
+                    draw.line([ex - er, ey + er, ex + er, ey - er], fill=fg + (255,), width=sw)
+                draw.line([cx - int(r * 0.4), cy + int(r * 0.32), cx + int(r * 0.4), cy + int(r * 0.32)], fill=fg + (255,), width=sw)
+            else:
+                # Normal Smiley (happy / sad / neutral)
+                ex_off = int(r * 0.36)
+                ey = cy - int(r * 0.22)
+                er = max(4, int(r * 0.13))
+                for sign in (-1, 1):
+                    ex = cx + sign * ex_off
+                    if st.eye_shape == "oval":
+                        draw.ellipse(
+                            [ex - int(er * 0.8), ey - int(er * 1.35), ex + int(er * 0.8), ey + int(er * 1.35)],
+                            fill=fg + (255,),
+                        )
+                    elif st.eye_shape == "arc":
+                        draw.arc(
+                            [ex - er, ey - er, ex + er, ey + er],
+                            start=190,
+                            end=350,
+                            fill=fg + (255,),
+                            width=sw,
+                        )
+                    elif st.eye_shape == "dot":
+                        dr = max(3, int(er * 0.65))
+                        draw.ellipse([ex - dr, ey - dr, ex + dr, ey + dr], fill=fg + (255,))
+                    else:
+                        draw.ellipse([ex - er, ey - er, ex + er, ey + er], fill=fg + (255,))
 
-        # Mouth by subtype
-        mr_x = int(r * 0.52)
-        mr_y = int(r * 0.42)
-        my = cy + int(r * 0.12)
-        if victim.subtype == "happy":
-            draw.arc([cx - mr_x, my - mr_y, cx + mr_x, my + mr_y], start=15, end=165, fill=fg + (255,), width=sw)
-        elif victim.subtype == "sad":
-            draw.arc(
-                [cx - mr_x, my + int(mr_y * 0.15), cx + mr_x, my + int(mr_y * 1.85)],
-                start=195,
-                end=345,
-                fill=fg + (255,),
-                width=sw,
-            )
-        else:  # neutral
-            draw.line([cx - int(mr_x * 0.75), my + int(mr_y * 0.45), cx + int(mr_x * 0.75), my + int(mr_y * 0.45)], fill=fg + (255,), width=sw)
+                mr_x = int(r * 0.52)
+                mr_y = int(r * 0.42)
+                my = cy + int(r * 0.12)
+                if victim.subtype == "happy":
+                    draw.arc([cx - mr_x, my - mr_y, cx + mr_x, my + mr_y], start=15, end=165, fill=fg + (255,), width=sw)
+                elif victim.subtype == "sad":
+                    draw.arc(
+                        [cx - mr_x, my + int(mr_y * 0.15), cx + mr_x, my + int(mr_y * 1.85)],
+                        start=195,
+                        end=345,
+                        fill=fg + (255,),
+                        width=sw,
+                    )
+                else:
+                    draw.line([cx - int(mr_x * 0.75), my + int(mr_y * 0.45), cx + int(mr_x * 0.75), my + int(mr_y * 0.45)], fill=fg + (255,), width=sw)
 
     # Subtle card border
     draw_border = ImageDraw.Draw(img)
@@ -400,8 +450,9 @@ def generate_victim_pbr(victim: VictimSpec, size: int = 256) -> PBRTextureSet:
 
     img = img.resize((size, size), Image.Resampling.LANCZOS)
     albedo = np.array(img, dtype=np.uint8)
-    # Printed semi-matte paper card (roughness ~0.35 so robot LEDs produce realistic glare!)
-    roughness = np.full((size, size), int(0.35 * 255), dtype=np.uint8)
+    # Per-victim paper roughness variance (0.24..0.54) for realistic LED glare variation
+    rough_val = 0.24 + (sum(ord(c) for c in victim.id) % 31) * 0.01
+    roughness = np.full((size, size), int(rough_val * 255), dtype=np.uint8)
     normal = np.zeros((size, size, 3), dtype=np.uint8)
     normal[..., 0] = 128
     normal[..., 1] = 128

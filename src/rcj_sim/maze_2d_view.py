@@ -1,0 +1,348 @@
+"""Clean, high-contrast 2D top-down RCJMaze 2027.1 viewer & editor."""
+
+from __future__ import annotations
+from dataclasses import dataclass
+import math
+from imgui_bundle import imgui
+from .maze_generator import _COGNITIVE_RING_PRESETS
+from .maze_schema import CardinalDir, MazeData, SmileyStyle, VictimSpec
+
+_SURFACE_COLORS = {
+    "white": imgui.IM_COL32(238, 240, 244, 255),
+    "silver": imgui.IM_COL32(178, 192, 208, 255),
+    "blue": imgui.IM_COL32(58, 126, 222, 255),
+    "red": imgui.IM_COL32(212, 62, 62, 255),
+    "black": imgui.IM_COL32(26, 28, 34, 255),
+    "ramp": imgui.IM_COL32(188, 208, 176, 255),
+}
+
+_OPPOSITE: dict[CardinalDir, CardinalDir] = {
+    "north": "south",
+    "south": "north",
+    "east": "west",
+    "west": "east",
+}
+_DELTA: dict[CardinalDir, tuple[int, int]] = {
+    "north": (0, -1),
+    "east": (1, 0),
+    "south": (0, 1),
+    "west": (-1, 0),
+}
+
+
+@dataclass
+class Editor2DState:
+    tool_mode: int = 1        # 0=Inspect, 1=Toggle Wall, 2=Paint Tile, 3=Victim, 4=Set Start
+    paint_surface: str = "white"
+    victim_preset: int = 0    # 0=Smiley Happy, 1=Smiley Sad, 2=Cog Harmed, 3=Cog Stable, 4=Fake
+    auto_sync_3d: bool = True
+    layer_filter: int = 0     # 0=Floor 0, 1=Floor 1, ..., -1=All
+    zoom: float = 1.0
+    pan_x: float = 0.0
+    pan_y: float = 0.0
+
+
+def _draw_legend_bar(maze: MazeData, editor: Editor2DState) -> None:
+    if maze.max_level > 0:
+        layer_labels = [f"Floor {i}" for i in range(maze.max_level + 1)] + ["All Layers"]
+        cur_idx = editor.layer_filter if 0 <= editor.layer_filter <= maze.max_level else len(layer_labels) - 1
+        imgui.set_next_item_width(115.0)
+        changed, new_idx = imgui.combo("##LayerSel", cur_idx, layer_labels)
+        if changed:
+            editor.layer_filter = new_idx if new_idx <= maze.max_level else -1
+        imgui.same_line()
+
+    if imgui.button("Reset View"):
+        editor.zoom = 1.0
+        editor.pan_x = 0.0
+        editor.pan_y = 0.0
+    imgui.same_line()
+    imgui.text_disabled(f"{editor.zoom:.1f}x")
+
+    swatches = [
+        ("Std", (0.93, 0.94, 0.96, 1.0)),
+        ("CP", (0.70, 0.75, 0.82, 1.0)),
+        ("5s", (0.23, 0.49, 0.87, 1.0)),
+        ("Gate", (0.83, 0.24, 0.24, 1.0)),
+        ("Trap", (0.12, 0.13, 0.16, 1.0)),
+        ("Ramp", (0.74, 0.82, 0.69, 1.0)),
+        ("Smiley", (0.98, 0.84, 0.18, 1.0)),
+        ("Cog", (0.18, 0.68, 0.40, 1.0)),
+        ("Fake", (0.92, 0.43, 0.12, 1.0)),
+    ]
+    for idx, (lbl, col) in enumerate(swatches):
+        imgui.same_line(spacing=12.0 if idx == 0 else 7.0)
+        imgui.color_button(f"##lg_{idx}", col, imgui.ColorEditFlags_.no_tooltip, (11, 11))
+        imgui.same_line(spacing=3.0)
+        imgui.text_disabled(lbl)
+
+
+def draw_2d_maze_canvas(
+    maze: MazeData,
+    robot_x: float,
+    robot_z: float,
+    robot_yaw: float,
+    editor: Editor2DState,
+) -> bool:
+    """Render the clean interactive 2D maze canvas (no cluttered text on tiles)."""
+    edited = False
+    if editor.layer_filter > maze.max_level:
+        editor.layer_filter = 0
+
+    _draw_legend_bar(maze, editor)
+    imgui.separator()
+
+    dl = imgui.get_window_draw_list()
+    avail = imgui.get_content_region_avail()
+    origin = imgui.get_cursor_screen_pos()
+
+    pad = 36.0
+    usable_w = max(120.0, avail.x - pad * 2.0)
+    usable_h = max(120.0, avail.y - pad * 2.0)
+    base_cell_px = min(usable_w / max(maze.cols, 1), usable_h / max(maze.rows, 1))
+    cell_px = base_cell_px * editor.zoom
+    grid_w = cell_px * maze.cols
+    grid_h = cell_px * maze.rows
+    ox = origin.x + (avail.x - grid_w) * 0.5 + editor.pan_x
+    oy = origin.y + (avail.y - grid_h) * 0.5 + editor.pan_y
+
+    dl.push_clip_rect(origin, (origin.x + avail.x, origin.y + avail.y), True)
+
+    imgui.invisible_button("##maze2d_canvas", (max(avail.x, 10.0), max(avail.y, 10.0)))
+    hovered = imgui.is_item_hovered()
+    io = imgui.get_io()
+    mx, my = io.mouse_pos.x, io.mouse_pos.y
+
+    if hovered:
+        if abs(io.mouse_wheel) > 1e-4:
+            editor.zoom = max(0.55, min(2.8, editor.zoom * (1.1 ** io.mouse_wheel)))
+        if imgui.is_mouse_dragging(2):
+            editor.pan_x += io.mouse_delta.x
+            editor.pan_y += io.mouse_delta.y
+
+    # Grid coordinate axis labels
+    axis_col = imgui.IM_COL32(150, 160, 175, 190)
+    for c in range(maze.cols):
+        dl.add_text((ox + (c + 0.44) * cell_px, oy - 18.0), axis_col, str(c))
+    for r in range(maze.rows):
+        dl.add_text((ox - 18.0, oy + (r + 0.38) * cell_px), axis_col, str(r))
+
+    visible_tiles = [
+        t for t in sorted(maze.tiles.values(), key=lambda t: (t.elevation_level, t.floor == "ramp"))
+        if editor.layer_filter == -1 or t.elevation_level == editor.layer_filter
+    ]
+
+    # 1. Draw tiles (pure color + clean minimal icons, zero text clutter)
+    grid_line_col = imgui.IM_COL32(180, 186, 196, 140)
+    for tile in visible_tiles:
+        x0 = ox + tile.col * cell_px
+        y0 = oy + tile.row * cell_px
+        x1 = x0 + cell_px
+        y1 = y0 + cell_px
+        col_u32 = _SURFACE_COLORS.get(tile.floor, _SURFACE_COLORS["white"])
+        dl.add_rect_filled((x0 + 1.0, y0 + 1.0), (x1 - 1.0, y1 - 1.0), col_u32)
+        dl.add_rect((x0, y0), (x1, y1), grid_line_col, rounding=0.0, thickness=1.0)
+
+        if tile.hazard_zone:
+            dl.add_rect(
+                (x0 + 3.5, y0 + 3.5),
+                (x1 - 3.5, y1 - 3.5),
+                imgui.IM_COL32(220, 60, 60, 180),
+                rounding=2.0,
+                thickness=2.0,
+            )
+
+        cx, cy = (x0 + x1) * 0.5, (y0 + y1) * 0.5
+        if tile.floor == "ramp" and tile.ramp_direction is not None:
+            r = cell_px * 0.24
+            dx, dy = _DELTA[tile.ramp_direction]
+            dl.add_line((cx - dx * r, cy - dy * r), (cx + dx * r, cy + dy * r), imgui.IM_COL32(35, 100, 45, 240), 3.0)
+            dl.add_circle_filled((cx + dx * r, cy + dy * r), 4.5, imgui.IM_COL32(35, 150, 45, 255))
+
+        if tile.debris:
+            for dx_o, dy_o in ((-0.18, 0.18), (0.18, 0.20), (0.04, -0.20)):
+                dl.add_circle_filled((cx + dx_o * cell_px, cy + dy_o * cell_px), 2.5, imgui.IM_COL32(125, 88, 52, 220))
+
+        if tile.speed_bump is not None:
+            if tile.speed_bump.orientation == "N-S":
+                dl.add_rect_filled((cx - 3, y0 + 6), (cx + 3, y1 - 6), imgui.IM_COL32(210, 150, 35, 235), 2.0)
+            else:
+                dl.add_rect_filled((x0 + 6, cy - 3), (x1 - 6, cy + 3), imgui.IM_COL32(210, 150, 35, 235), 2.0)
+
+        for ob in tile.obstacles:
+            obx = x0 + ob.pos_xy[0] * cell_px
+            oby = y0 + ob.pos_xy[1] * cell_px
+            dl.add_circle_filled((obx, oby), max(5.0, cell_px * 0.12), imgui.IM_COL32(85, 92, 105, 255))
+            dl.add_circle((obx, oby), max(5.0, cell_px * 0.12), imgui.IM_COL32(25, 28, 32, 255), 0, 1.5)
+
+    # Start tile ring (Floor 0)
+    if editor.layer_filter in (-1, 0):
+        sx0 = ox + maze.spawn.col * cell_px + cell_px * 0.5
+        sy0 = oy + maze.spawn.row * cell_px + cell_px * 0.5
+        dl.add_circle((sx0, sy0), cell_px * 0.20, imgui.IM_COL32(35, 175, 80, 235), 0, 2.5)
+
+    # 2. Draw high-contrast solid walls & 2020 corner posts
+    wall_thick = max(5.5, cell_px * 0.105)
+    wall_outer = imgui.IM_COL32(20, 24, 32, 255)
+    wall_inner = imgui.IM_COL32(85, 96, 112, 255)
+    post_col = imgui.IM_COL32(165, 175, 190, 255)
+    post_r = max(3.5, wall_thick * 0.62)
+
+    for tile in visible_tiles:
+        x0 = ox + tile.col * cell_px
+        y0 = oy + tile.row * cell_px
+        x1 = x0 + cell_px
+        y1 = y0 + cell_px
+        edges = [
+            ("north", (x0, y0), (x1, y0)),
+            ("south", (x0, y1), (x1, y1)),
+            ("west", (x0, y0), (x0, y1)),
+            ("east", (x1, y0), (x1, y1)),
+        ]
+        for d, p0, p1 in edges:
+            if tile.walls.get(d):
+                dl.add_line(p0, p1, wall_outer, wall_thick)
+                dl.add_line(p0, p1, wall_inner, max(1.5, wall_thick * 0.28))
+        for px, py in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+            dl.add_rect_filled((px - post_r, py - post_r), (px + post_r, py + post_r), post_col)
+            dl.add_rect((px - post_r, py - post_r), (px + post_r, py + post_r), wall_outer, rounding=0.0, thickness=1.0)
+
+    # 3. Draw victims (clean icons, details on hover)
+    s_m = maze.settings.tile_size_m
+    for v in maze.victims:
+        if editor.layer_filter != -1 and v.elevation_level != editor.layer_filter:
+            continue
+        x0 = ox + v.col * cell_px
+        y0 = oy + v.row * cell_px
+        t_along = 0.5 + v.offset_xy[0] / max(s_m, 1e-4)
+        inset = max(9.0, cell_px * 0.16)
+        if v.wall_side == "north":
+            vx, vy = x0 + t_along * cell_px, y0 + inset
+        elif v.wall_side == "south":
+            vx, vy = x0 + (1.0 - t_along) * cell_px, y0 + cell_px - inset
+        elif v.wall_side == "west":
+            vx, vy = x0 + inset, y0 + (1.0 - t_along) * cell_px
+        else:
+            vx, vy = x0 + cell_px - inset, y0 + t_along * cell_px
+
+        vr = max(5.5, cell_px * 0.105)
+        if v.type == "smiley":
+            dl.add_circle_filled((vx, vy), vr, imgui.IM_COL32(252, 214, 46, 255))
+            dl.add_circle((vx, vy), vr, imgui.IM_COL32(20, 20, 20, 255), 0, 1.5)
+        else:
+            is_fake = v.subtype == "fake"
+            col_v = imgui.IM_COL32(235, 110, 30, 255) if is_fake else imgui.IM_COL32(40, 170, 98, 255)
+            dl.add_circle_filled((vx, vy), vr, col_v)
+            dl.add_circle((vx, vy), vr * 0.55, imgui.IM_COL32(255, 255, 255, 235), 0, 1.5)
+
+        if hovered and math.hypot(mx - vx, my - vy) < vr + 5.0:
+            imgui.set_tooltip(
+                f"{v.id}\nType: {v.type} ({v.subtype})\n"
+                f"Floor {v.elevation_level} | Cell ({v.col}, {v.row}) {v.wall_side}\n"
+                f"Rot: {v.rotation_deg:.0f} deg"
+            )
+
+    # 4. Draw live robot position & heading
+    rx = ox + (robot_x / s_m) * cell_px
+    ry = oy + (robot_z / s_m) * cell_px
+    rr = max(6.0, (0.085 / s_m) * cell_px)
+    dl.add_circle_filled((rx, ry), rr, imgui.IM_COL32(45, 125, 225, 235))
+    dl.add_circle((rx, ry), rr, imgui.IM_COL32(255, 255, 255, 255), 0, 1.6)
+    hx = rx + math.sin(robot_yaw) * rr * 1.45
+    hy = ry + math.cos(robot_yaw) * rr * 1.45
+    dl.add_line((rx, ry), (hx, hy), imgui.IM_COL32(80, 255, 120, 255), 2.5)
+
+    dl.pop_clip_rect()
+
+    # 5. Interactive editing on click (uses active layer_filter, or 0 when All)
+    edit_lvl = editor.layer_filter if editor.layer_filter >= 0 else 0
+    if hovered and (imgui.is_mouse_clicked(0) or imgui.is_mouse_clicked(1)):
+        gx = int((mx - ox) // cell_px)
+        gy = int((my - oy) // cell_px)
+        tile = maze.tiles.get((gx, gy, edit_lvl))
+        if tile is not None and 0 <= gx < maze.cols and 0 <= gy < maze.rows:
+            fx = (mx - (ox + gx * cell_px)) / cell_px
+            fy = (my - (oy + gy * cell_px)) / cell_px
+            dists: list[tuple[float, CardinalDir]] = [
+                (fy, "north"),
+                (1.0 - fy, "south"),
+                (fx, "west"),
+                (1.0 - fx, "east"),
+            ]
+            dists.sort(key=lambda t: t[0])
+            edge_dist, nearest_dir = dists[0]
+
+            if editor.tool_mode == 1 and imgui.is_mouse_clicked(0) and edge_dist < 0.30:
+                new_val = not tile.walls.get(nearest_dir, False)
+                tile.walls[nearest_dir] = new_val
+                dx, dy = _DELTA[nearest_dir]
+                nb = maze.tiles.get((gx + dx, gy + dy, edit_lvl))
+                if nb is not None:
+                    nb.walls[_OPPOSITE[nearest_dir]] = new_val
+                edited = True
+
+            elif editor.tool_mode == 2 and imgui.is_mouse_clicked(0):
+                tile.floor = editor.paint_surface  # type: ignore[assignment]
+                edited = True
+
+            elif editor.tool_mode == 3:
+                if imgui.is_mouse_clicked(1):
+                    before = len(maze.victims)
+                    maze.victims = [
+                        v for v in maze.victims
+                        if not (
+                            v.col == gx and v.row == gy
+                            and v.elevation_level == edit_lvl
+                            and v.wall_side == nearest_dir
+                        )
+                    ]
+                    edited = len(maze.victims) != before
+                elif imgui.is_mouse_clicked(0) and tile.walls.get(nearest_dir, False):
+                    idx = len(maze.victims) + 1
+                    if editor.victim_preset in (0, 1):
+                        sub = "happy" if editor.victim_preset == 0 else "sad"
+                        maze.victims.append(
+                            VictimSpec(
+                                id=f"v-edit-{idx}",
+                                col=gx,
+                                row=gy,
+                                wall_side=nearest_dir,
+                                type="smiley",
+                                subtype=sub,
+                                elevation_level=edit_lvl,
+                                diameter_m=0.040,
+                                mount_y_m=0.090,
+                                style=SmileyStyle(),
+                            )
+                        )
+                    else:
+                        state_map = {2: "harmed", 3: "stable", 4: "fake"}
+                        st = state_map.get(editor.victim_preset, "harmed")
+                        hex_map = {
+                            "black": "#1e1e1e", "red": "#d32f2f",
+                            "yellow": "#fbc02d", "green": "#388e3c", "blue": "#1976d2",
+                        }
+                        rings = [hex_map[c] for c in _COGNITIVE_RING_PRESETS[st][0]]
+                        maze.victims.append(
+                            VictimSpec(
+                                id=f"v-edit-{idx}",
+                                col=gx,
+                                row=gy,
+                                wall_side=nearest_dir,
+                                type="cognitive",
+                                subtype=st,
+                                elevation_level=edit_lvl,
+                                diameter_m=0.050,
+                                mount_y_m=0.095,
+                                rings=rings,
+                            )
+                        )
+                    edited = True
+
+            elif editor.tool_mode == 4 and imgui.is_mouse_clicked(0):
+                maze.spawn.col = gx
+                maze.spawn.row = gy
+                maze.spawn.heading_deg = (maze.spawn.heading_deg + 90.0) % 360.0
+                edited = True
+
+    return edited

@@ -115,6 +115,7 @@ class VictimSpec:
     wall_side: CardinalDir
     type: VictimType
     subtype: str
+    elevation_level: int = 0
     offset_xy: tuple[float, float] = (0.0, 0.0)
     rotation_deg: float = 0.0
     scale: float = 1.0
@@ -141,36 +142,51 @@ class MazeData:
     settings: MazeSettings
     cols: int
     rows: int
-    tiles: dict[tuple[int, int], TileSpec]
+    tiles: dict[tuple[int, int, int], TileSpec]
     victims: list[VictimSpec]
     spawn: SpawnSpec
+    max_level: int = 0
 
     def tile_center_xz(self, col: int, row: int) -> tuple[float, float]:
         """World (x, z) center of tile (col, row). +X is East, +Z is South."""
         s = self.settings.tile_size_m
         return ((col + 0.5) * s, (row + 0.5) * s)
 
-    def elevation_at(self, x: float, z: float) -> float:
-        """Compute floor height Y at world (x, z), interpolating across ramps."""
+    def elevation_at(self, x: float, z: float, ref_y: float | None = None) -> float:
+        """Compute floor height Y at world (x, z), supporting multi-layer floors & ramps."""
         s = self.settings.tile_size_m
         col = max(0, min(self.cols - 1, int(x // s)))
         row = max(0, min(self.rows - 1, int(z // s)))
-        tile = self.tiles.get((col, row))
-        if tile is None:
+        candidates = [t for (c, r, _), t in self.tiles.items() if c == col and r == row]
+        if not candidates:
             return 0.0
-        base_y = tile.elevation_m
-        if tile.floor != "ramp" or tile.ramp_direction is None:
-            return base_y
 
-        u = max(0.0, min(1.0, (x - col * s) / s))
-        v = max(0.0, min(1.0, (z - row * s) / s))
-        t = {
-            "north": 1.0 - v,
-            "south": v,
-            "east": u,
-            "west": 1.0 - u,
-        }[tile.ramp_direction]
-        return base_y + t * (tile.ramp_end_elevation_m - base_y)
+        def eval_tile(tile: TileSpec) -> float:
+            base_y = tile.elevation_m
+            if tile.floor != "ramp" or tile.ramp_direction is None:
+                return base_y
+            u = max(0.0, min(1.0, (x - col * s) / s))
+            v = max(0.0, min(1.0, (z - row * s) / s))
+            t = {"north": 1.0 - v, "south": v, "east": u, "west": 1.0 - u}[tile.ramp_direction]
+            return base_y + t * (tile.ramp_end_elevation_m - base_y)
+
+        if ref_y is None or len(candidates) == 1:
+            return eval_tile(candidates[0])
+        # Prefer ramp when ref_y is within 4.5 cm of ramp surface (climbs onto ramp from entry)
+        for cand in candidates:
+            if cand.floor == "ramp":
+                cy = eval_tile(cand)
+                if abs(cy - ref_y) < 0.045:
+                    return cy
+        best_y = eval_tile(candidates[0])
+        best_dist = abs(best_y - ref_y)
+        for cand in candidates[1:]:
+            cy = eval_tile(cand)
+            d = abs(cy - ref_y)
+            if d < best_dist:
+                best_dist = d
+                best_y = cy
+        return best_y
 
 
 def _load_rcjmaze_2027(data: dict) -> MazeData:
@@ -192,8 +208,15 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
     start_info = env["start_tile"]
     start_floor = int(start_info.get("floor", 0))
 
-    # Resolve 2D world grid offsets for multi-floor levels using connections
-    floor_offsets: dict[int, tuple[int, int]] = {start_floor: (0, 0)}
+    # Resolve 2D world grid offsets for multi-floor levels (explicit grid_offset or via connections)
+    floor_offsets: dict[int, tuple[int, int]] = {}
+    for lvl, fl in floors_by_level.items():
+        if "grid_offset" in fl:
+            go = fl["grid_offset"]
+            floor_offsets[lvl] = (int(go["x"]), int(go["y"]))
+    if start_floor not in floor_offsets:
+        floor_offsets[start_floor] = (0, 0)
+
     q = deque([start_floor])
     while q:
         lvl = q.popleft()
@@ -233,7 +256,7 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
             floor_offsets[lvl] = (max_x_so_far + 1, 0)
             max_x_so_far += int(fl["dimensions"]["width"]) + 1
 
-    raw_tiles: dict[tuple[int, int], TileSpec] = {}
+    raw_tiles: dict[tuple[int, int, int], TileSpec] = {}
     victims: list[VictimSpec] = []
     surface_map = {
         "standard": "white",
@@ -309,11 +332,11 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
                                 col_str if col_str.startswith("#")
                                 else _STROKE_COLOR_MAP.get(col_str, "#111111")
                             )
-                            subtype = {
+                            subtype = sm.get("fake_style") or {
                                 "unharmed": "happy",
                                 "stable": "neutral",
                                 "harmed": "sad",
-                                "fake": "neutral",
+                                "fake": "fake_empty",
                             }.get(v_state, "happy")
                             victims.append(
                                 VictimSpec(
@@ -323,6 +346,7 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
                                     wall_side=c_dir,
                                     type="smiley",
                                     subtype=subtype,
+                                    elevation_level=lvl,
                                     offset_xy=(along_m, 0.0),
                                     rotation_deg=rot_deg,
                                     scale=1.0,
@@ -331,9 +355,9 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
                                     protrusion_m=protr_m,
                                     style=SmileyStyle(
                                         stroke_color=stroke_hex,
-                                        stroke_width=3.8,
-                                        bg_color="#f7f7f7",
-                                        eye_shape="circle",
+                                        stroke_width=float(sm.get("stroke_width", 3.8)),
+                                        bg_color=str(sm.get("bg_color", "#f7f7f7")),
+                                        eye_shape=sm.get("eye_shape", "circle"),
                                     ),
                                 )
                             )
@@ -345,6 +369,7 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
                                 r if str(r).startswith("#") else _RING_COLOR_MAP.get(str(r).lower(), "#212121")
                                 for r in rings_raw
                             ]
+                            c_sub = cg.get("fake_style") or v_state
                             victims.append(
                                 VictimSpec(
                                     id=v_id,
@@ -352,7 +377,8 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
                                     row=gy,
                                     wall_side=c_dir,
                                     type="cognitive",
-                                    subtype=v_state,
+                                    subtype=c_sub,
+                                    elevation_level=lvl,
                                     offset_xy=(along_m, 0.0),
                                     rotation_deg=0.0,
                                     scale=1.0,
@@ -363,7 +389,7 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
                                 )
                             )
 
-                raw_tiles[(gx, gy)] = TileSpec(
+                raw_tiles[(gx, gy, lvl)] = TileSpec(
                     col=gx,
                     row=gy,
                     floor=surf,
@@ -377,18 +403,18 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
                     walls=walls_dict,
                 )
 
-    # Mirror solid walls onto adjacent cells (without duplicating victims)
-    for (gx, gy), tile in list(raw_tiles.items()):
+    # Mirror solid walls onto adjacent cells on the same floor level (without duplicating victims)
+    for (gx, gy, lvl), tile in list(raw_tiles.items()):
         for d, has_w in tile.walls.items():
             if not has_w:
                 continue
             dx, dy = _DIR_DELTA[d]
-            nb = raw_tiles.get((gx + dx, gy + dy))
-            if nb is not None and abs(nb.elevation_m - tile.elevation_m) < 0.02:
+            nb = raw_tiles.get((gx + dx, gy + dy, lvl))
+            if nb is not None:
                 nb.walls[_OPPOSITE_DIR[d]] = True
 
     # Add ramp / stairs connection tiles and record open portal edges
-    portal_edges: set[tuple[int, int, CardinalDir]] = set()
+    portal_edges: set[tuple[int, int, int, CardinalDir]] = set()
     for conn in connections:
         fr = conn["from"]
         to = conn["to"]
@@ -399,8 +425,8 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
         tox, toy = floor_offsets[t_lvl]
         f_dir = _DIR_MAP.get(fr.get("exit_dir", "E"), "east")
         t_dir = _DIR_MAP.get(to.get("entry_dir", "W"), "west")
-        portal_edges.add((fox + int(fr["x"]), foy + int(fr["y"]), f_dir))
-        portal_edges.add((tox + int(to["x"]), toy + int(to["y"]), t_dir))
+        portal_edges.add((fox + int(fr["x"]), foy + int(fr["y"]), f_lvl, f_dir))
+        portal_edges.add((tox + int(to["x"]), toy + int(to["y"]), t_lvl, t_dir))
         f_elev = float(floors_by_level[f_lvl].get("elevation_mm", 0.0)) * 0.001
         t_elev = float(floors_by_level[t_lvl].get("elevation_mm", 0.0)) * 0.001
         length = max(1, int(conn.get("length_tiles", 1)))
@@ -413,21 +439,33 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
                 orientation=str(conn["speed_bump"].get("orientation", "N-S")),
             )
 
+        # Ensure portal entrance/exit walls are open
+        fr_tile = raw_tiles.get((fox + int(fr["x"]), foy + int(fr["y"]), f_lvl))
+        if fr_tile is not None:
+            fr_tile.walls[f_dir] = False
+        to_tile = raw_tiles.get((tox + int(to["x"]), toy + int(to["y"]), t_lvl))
+        if to_tile is not None:
+            to_tile.walls[t_dir] = False
+
         for step in range(1, length + 1):
             rx = fox + int(fr["x"]) + dx * step
             ry = foy + int(fr["y"]) + dy * step
+            # Keep normal Ground Floor tile under ramp, just open its entry face at step 1
+            if step == 1:
+                under = raw_tiles.get((rx, ry, f_lvl))
+                if under is not None:
+                    under.walls[_OPPOSITE_DIR[f_dir]] = False
             t0 = (step - 1) / length
             t1 = step / length
             e0 = f_elev + (t_elev - f_elev) * t0
             e1 = f_elev + (t_elev - f_elev) * t1
-            # Side guard walls along ramp sides
             side_walls: dict[CardinalDir, bool] = {
                 "north": d_card in ("east", "west"),
                 "south": d_card in ("east", "west"),
                 "east": d_card in ("north", "south"),
                 "west": d_card in ("north", "south"),
             }
-            raw_tiles[(rx, ry)] = TileSpec(
+            raw_tiles[(rx, ry, 100 + f_lvl)] = TileSpec(
                 col=rx,
                 row=ry,
                 floor="ramp",
@@ -440,30 +478,30 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
                 walls=side_walls,
             )
 
-    # Enforce solid outer perimeter walls (Sec. 4.1) on all non-portal boundary edges
-    for (gx, gy), tile in raw_tiles.items():
+    # Enforce solid outer perimeter walls (Sec. 4.1) on each floor level (except portal edges)
+    for (gx, gy, lvl), tile in raw_tiles.items():
         if tile.floor == "ramp":
             continue
         for d, (dx, dy) in _DIR_DELTA.items():
-            if (gx, gy, d) in portal_edges:
+            if (gx, gy, lvl, d) in portal_edges:
                 continue
-            nb = raw_tiles.get((gx + dx, gy + dy))
+            nb = raw_tiles.get((gx + dx, gy + dy, lvl))
             if nb is None:
-                tile.walls[d] = True
-            elif nb.floor != "ramp" and abs(nb.elevation_m - tile.elevation_m) > 0.02:
                 tile.walls[d] = True
 
     # Normalize grid to non-negative (0..cols-1, 0..rows-1)
-    min_c = min(c for c, _ in raw_tiles) if raw_tiles else 0
-    min_r = min(r for _, r in raw_tiles) if raw_tiles else 0
-    tiles: dict[tuple[int, int], TileSpec] = {}
-    max_c, max_r = 0, 0
-    for (c, r), t in raw_tiles.items():
+    min_c = min(c for c, _, _ in raw_tiles) if raw_tiles else 0
+    min_r = min(r for _, r, _ in raw_tiles) if raw_tiles else 0
+    tiles: dict[tuple[int, int, int], TileSpec] = {}
+    max_c, max_r, max_lvl = 0, 0, 0
+    for (c, r, lvl_key), t in raw_tiles.items():
         nc, nr = c - min_c, r - min_r
         t.col, t.row = nc, nr
-        tiles[(nc, nr)] = t
+        tiles[(nc, nr, lvl_key)] = t
         max_c = max(max_c, nc)
         max_r = max(max_r, nr)
+        if t.floor != "ramp":
+            max_lvl = max(max_lvl, t.elevation_level)
     for v in victims:
         v.col -= min_c
         v.row -= min_r
@@ -484,6 +522,7 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
         tiles=tiles,
         victims=victims,
         spawn=spawn,
+        max_level=max_lvl,
     )
 
 
@@ -505,14 +544,14 @@ def load_maze(path: str | Path) -> MazeData:
     cols = int(data["grid"]["cols"])
     rows = int(data["grid"]["rows"])
 
-    tiles: dict[tuple[int, int], TileSpec] = {}
+    tiles: dict[tuple[int, int, int], TileSpec] = {}
     for t in data.get("tiles", []):
         col = int(t["col"])
         row = int(t["row"])
         elev_lvl = int(t.get("elevation_level", 0))
         elev_m = elev_lvl * settings.ramp_elevation_m
         w = t.get("walls", {})
-        tiles[(col, row)] = TileSpec(
+        tiles[(col, row, elev_lvl)] = TileSpec(
             col=col,
             row=row,
             floor=t.get("floor", "white"),
