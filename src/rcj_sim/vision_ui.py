@@ -533,6 +533,7 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
                 state.status_msg = f"C++ err: {exc}"
         imgui.same_line()
         if imgui.button("Deploy C++ -> CM5"):
+            root_p = Path(__file__).resolve().parents[2]
             state.status_msg = "Deploying C++ to CM5..."
             def _bg_deploy(g=state.graph, rp=root_p):
                 try:
