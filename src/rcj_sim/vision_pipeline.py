@@ -203,7 +203,7 @@ NODE_CATALOG: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, s
     (
         "ROI / Smiley",
         "ellipse_filter",
-        "Smiley Ellipse Filter",
+        "Ellipse Filter",
         [("Contours", "contours"), ("Base", "image")],
         [("Overlay", "image"), ("Contours", "contours"), ("Mask", "mask")],
         {
@@ -1454,15 +1454,16 @@ def _wire_modular_ellipse_roi(
     binarize: bool = True,
 ) -> None:
     """Wire modular ellipse-mask (white outside) -> tight crop -> pad square -> resize -> CLAHE/thresh -> output."""
+    step = 220
     mask_w = g.add_node("bitwise", (x0, y0))
     mask_w.params["op"] = 5  # Mask (White BG)
-    crop = g.add_node("roi_crop", (x0 + 190, y0))
+    crop = g.add_node("roi_crop", (x0 + step, y0))
     crop.params.update({"index": 0, "pad": 0, "square_pad": False, "fit_view": False})
-    pad_sq = g.add_node("pad_square", (x0 + 380, y0))
+    pad_sq = g.add_node("pad_square", (x0 + step * 2, y0))
     pad_sq.params["color"] = 0  # White (255)
-    scale = g.add_node("resize", (x0 + 570, y0))
+    scale = g.add_node("resize", (x0 + step * 3, y0))
     scale.params.update({"preset": size_preset, "interp": 0})
-    clahe_roi = g.add_node("clahe", (x0 + 760, y0))
+    clahe_roi = g.add_node("clahe", (x0 + step * 4, y0))
     clahe_roi.params.update({"clip_limit": 2.2, "tile_grid": 4})
 
     g.add_link(img_node.outputs[0].id, mask_w.inputs[0].id)
@@ -1474,13 +1475,13 @@ def _wire_modular_ellipse_roi(
     g.add_link(scale.outputs[0].id, clahe_roi.inputs[0].id)
 
     if binarize:
-        ath_roi = g.add_node("adaptive_thresh", (x0 + 950, y0))
+        ath_roi = g.add_node("adaptive_thresh", (x0 + step * 5, y0))
         ath_roi.params.update({"method": 1, "block_size": 9, "c_val": 2, "invert": False})
-        out = g.add_node("output", (x0 + 1140, y0))
+        out = g.add_node("output", (x0 + step * 6, y0))
         g.add_link(clahe_roi.outputs[0].id, ath_roi.inputs[0].id)
         g.add_link(ath_roi.outputs[0].id, out.inputs[0].id)
     else:
-        out = g.add_node("output", (x0 + 950, y0))
+        out = g.add_node("output", (x0 + step * 5, y0))
         g.add_link(clahe_roi.outputs[0].id, out.inputs[0].id)
 
 

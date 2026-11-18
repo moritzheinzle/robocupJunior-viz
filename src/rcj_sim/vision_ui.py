@@ -410,10 +410,10 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
         ed.push_style_var(ed.StyleVar.node_border_width, 1.5)
         ed.push_style_var(ed.StyleVar.hovered_node_border_width, 2.5)
         ed.push_style_var(ed.StyleVar.selected_node_border_width, 3.0)
-        ed.push_style_var(ed.StyleVar.link_strength, 65.0)
+        ed.push_style_var(ed.StyleVar.link_strength, 95.0)
         ed.push_style_var(ed.StyleVar.source_direction, imgui.ImVec2(1.0, 0.0))
         ed.push_style_var(ed.StyleVar.target_direction, imgui.ImVec2(-1.0, 0.0))
-        ed.push_style_var(ed.StyleVar.snap_link_to_pin_dir, 0.0)
+        ed.push_style_var(ed.StyleVar.snap_link_to_pin_dir, 1.0)
         ed.push_style_var(ed.StyleVar.pin_arrow_size, 0.0)
         ed.push_style_var(ed.StyleVar.pin_arrow_width, 0.0)
         ed.push_style_var(ed.StyleVar.highlight_connected_links, 1.0)
@@ -442,10 +442,13 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
             hcol = CAT_COLORS.get(cat, (0.3, 0.5, 0.7, 1.0))
 
             ed.begin_node(ed.NodeId(node.id))
-            imgui.text_colored(hcol, f"■ {node.title}")
-            if node.last_info:
-                imgui.same_line()
-                imgui.text_colored((0.14, 0.68, 0.42, 1.0), f"[{node.last_info}]")
+            node_row_start_x = imgui.get_cursor_pos_x()
+            node_pin_w = 176.0
+            dot_sp = imgui.get_cursor_screen_pos()
+            dl.add_circle_filled((dot_sp.x + 5.0, dot_sp.y + 8.0), 4.5, imgui.get_color_u32(hcol))
+            imgui.dummy((12.0, 14.0))
+            imgui.same_line(spacing=4.0)
+            imgui.text_colored(hcol, node.title)
             if node.inputs and node.outputs:
                 imgui.same_line()
                 if node.bypass:
@@ -459,10 +462,10 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
                 imgui.same_line()
                 if imgui.small_button(f"x##d{node.id}"):
                     to_delete.append(node.id)
+            if node.last_info:
+                imgui.text_colored((0.18, 0.78, 0.48, 1.0), node.last_info)
 
-            # Clean 2-column pin layout with circular sockets & exact pivot rects
-            node_row_start_x = imgui.get_cursor_pos_x()
-            node_pin_w = 152.0
+            # Clean 2-column pin layout with circular sockets & generous hit rects
             max_pins = max(len(node.inputs), len(node.outputs))
             for idx in range(max_pins):
                 if idx < len(node.inputs):
