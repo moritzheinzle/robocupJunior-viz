@@ -227,7 +227,10 @@ void handle_client(int cfd, SharedState& st) {
         std::vector<uchar> jpg;
         {
             std::unique_lock<std::mutex> lk(st.out_mtx);
-            st.out_cv.wait_for(lk, std::chrono::milliseconds(150), [&] { return !st.latest_jpeg.empty(); });
+            uint64_t seen = st.out_seq;
+            st.out_cv.wait_for(lk, std::chrono::milliseconds(200), [&] {
+                return st.out_seq != seen && !st.latest_jpeg.empty();
+            });
             jpg = st.latest_jpeg;
         }
         st.image_clients--;
