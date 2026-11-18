@@ -1254,29 +1254,25 @@ def generate_synthetic_2d_smiley_patch(
         warped_fg = cv2.warpPerspective(gray_fg, M, (hi, hi), borderMode=cv2.BORDER_CONSTANT, borderValue=245.0)
         warped_alpha = cv2.warpPerspective(alpha, M, (hi, hi), borderMode=cv2.BORDER_CONSTANT, borderValue=0.0)
 
-        # Bright white/off-white wall outside the smiley (matching real ROI crops)
-        bg_val = rng.uniform(218.0, 250.0)
-        yy, xx = np.mgrid[0:hi, 0:hi].astype(np.float32) / float(hi)
-        bg = np.clip(
-            bg_val + rng.uniform(-12.0, 12.0) * (xx - 0.5) + rng.uniform(-12.0, 12.0) * (yy - 0.5),
-            195.0,
-            255.0,
-        )
-        comp = warped_fg * warped_alpha + bg * (1.0 - warped_alpha)
+        # Global brightness / contrast jitter on the smiley disc itself (outside stays pure white 255)
+        gain = rng.uniform(0.78, 1.18)
+        bias = rng.uniform(-14.0, 14.0)
+        warped_fg_j = np.clip(warped_fg * gain + bias, 0.0, 255.0)
+        comp = warped_fg_j * warped_alpha + 255.0 * (1.0 - warped_alpha)
 
         # Scale biggest axis to the rim (matching ROI crop behavior)
         ys_nz, xs_nz = np.where(warped_alpha > 0.25)
+        crop_alpha = warped_alpha
         if len(xs_nz) > 0 and len(ys_nz) > 0:
             x0, x1 = int(xs_nz.min()), int(xs_nz.max()) + 1
             y0, y1 = int(ys_nz.min()), int(ys_nz.max()) + 1
             bw, bh = x1 - x0, y1 - y0
-            side = max(16, int(round(max(bw, bh) * rng.uniform(1.01, 1.06))))
+            side = max(16, int(round(max(bw, bh) * rng.uniform(1.01, 1.05))))
             cx_b, cy_b = (x0 + x1) * 0.5, (y0 + y1) * 0.5
             rx0 = int(round(cx_b - side * 0.5))
             ry0 = int(round(cy_b - side * 0.5))
             rx1 = rx0 + side
             ry1 = ry0 + side
-            # Pad with white wall color if crop touches border
             pad_l = max(0, -rx0)
             pad_t = max(0, -ry0)
             pad_r = max(0, rx1 - hi)
@@ -1284,16 +1280,19 @@ def generate_synthetic_2d_smiley_patch(
             if pad_l or pad_t or pad_r or pad_b:
                 comp_p = cv2.copyMakeBorder(
                     comp.astype(np.uint8), pad_t, pad_b, pad_l, pad_r,
-                    cv2.BORDER_CONSTANT, value=int(round(bg_val)),
+                    cv2.BORDER_CONSTANT, value=255,
+                )
+                alpha_p = cv2.copyMakeBorder(
+                    warped_alpha, pad_t, pad_b, pad_l, pad_r,
+                    cv2.BORDER_CONSTANT, value=0.0,
                 )
                 comp = comp_p[ry0 + pad_t : ry1 + pad_t, rx0 + pad_l : rx1 + pad_l].astype(np.float32)
+                crop_alpha = alpha_p[ry0 + pad_t : ry1 + pad_t, rx0 + pad_l : rx1 + pad_l]
             else:
                 comp = comp[ry0:ry1, rx0:rx1]
+                crop_alpha = warped_alpha[ry0:ry1, rx0:rx1]
 
-        # Global brightness / contrast jitter
-        gain = rng.uniform(0.78, 1.18)
-        bias = rng.uniform(-14.0, 14.0)
-        warped = np.clip(comp * gain + bias, 0.0, 255.0).astype(np.uint8)
+        warped = np.clip(comp, 0.0, 255.0).astype(np.uint8)
 
         if rng.random() < blur_prob:
             k = rng.choice((3, 5))
@@ -1308,8 +1307,11 @@ def generate_synthetic_2d_smiley_patch(
                     warped = dec
 
         patch = cv2.resize(warped, (sz, sz), interpolation=cv2.INTER_AREA)
+        alpha_sz = cv2.resize(crop_alpha, (sz, sz), interpolation=cv2.INTER_AREA)
         sigma = rng.uniform(0.5, max(1.0, float(noise_max)))
         patch = np.clip(patch.astype(np.float32) + np_rng.normal(0.0, sigma, patch.shape), 0.0, 255.0).astype(np.uint8)
+        # Keep everything outside the smiley disc pure white (255)
+        patch[alpha_sz < 0.15] = 255
         if bw_mode:
             _, patch = cv2.threshold(patch, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
 
