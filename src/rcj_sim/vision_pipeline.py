@@ -935,16 +935,15 @@ class VisionGraph:
                 kept.append(c)
                 cv2.ellipse(mask_out, ellipse, 255, -1)
                 x, y, bw, bh = cv2.boundingRect(c)
-                if len(self.last_rois) < 6:
-                    pad = 6
-                    y0, y1 = max(0, y - pad), min(src_bgr.shape[0], y + bh + pad)
-                    x0, x1 = max(0, x - pad), min(src_bgr.shape[1], x + bw + pad)
-                    self.last_rois.append({
-                        "cx": float(cx), "cy": float(cy), "area": float(area),
-                        "aspect": float(asp), "circ": float(circ), "sol": float(solidity),
-                        "bbox": (int(x), int(y), int(x + bw), int(y + bh)),
-                        "crop": src_bgr[y0:y1, x0:x1].copy(),
-                    })
+                pad = 6
+                y0, y1 = max(0, y - pad), min(src_bgr.shape[0], y + bh + pad)
+                x0, x1 = max(0, x - pad), min(src_bgr.shape[1], x + bw + pad)
+                self.last_rois.append({
+                    "cx": float(cx), "cy": float(cy), "area": float(area),
+                    "aspect": float(asp), "circ": float(circ), "sol": float(solidity),
+                    "bbox": (int(x), int(y), int(x + bw), int(y + bh)),
+                    "crop": src_bgr[y0:y1, x0:x1].copy(),
+                })
                 if bool(p.get("draw_ellipse", True)):
                     cv2.ellipse(vis, ellipse, (60, 255, 110), 2)
                 if bool(p.get("draw_bbox", True)):
@@ -952,6 +951,8 @@ class VisionGraph:
                 if bool(p.get("draw_center", True)):
                     cv2.circle(vis, (int(cx), int(cy)), 3, (40, 80, 255), -1)
 
+            self.last_rois.sort(key=lambda r: r["area"], reverse=True)
+            self.last_rois = self.last_rois[:6]
             self.last_roi_count = len(kept)
             node.last_info = f"ROI={len(kept)}"
             pin_values[node.outputs[0].id] = vis

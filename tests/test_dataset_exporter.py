@@ -62,6 +62,10 @@ def test_export_32x32_dataset_end_to_end(tmp_path: Path, gl_ctx: moderngl.Contex
     assert first["difficulty"] == "medium"
     assert first["curriculum_seed"] == 99
     assert "occluded" in first and "glare" in first and "low_contrast" in first
+    for ln in lines:
+        rec = json.loads(ln)
+        expected_lbl = f"cognitive_{rec['subtype']}" if rec["type"] == "cognitive" and not rec["subtype"].startswith("fake") else rec["subtype"]
+        assert rec["label"] == expected_lbl
 
     # Also test Vision ROI + IoU Check mode (roi_mode=0)
     out_iou = tmp_path / "ds_iou"

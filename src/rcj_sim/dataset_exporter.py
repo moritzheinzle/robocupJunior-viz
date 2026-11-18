@@ -660,7 +660,8 @@ def export_32x32_dataset(
         gt_box = None
 
         if use_studio_1wall:
-            if include_fakes and preset.decoy_prob > 0.0 and cur_rng.random() < preset.decoy_prob:
+            pool_has_fakes = any(s.startswith("fake") for s in synth_pool)
+            if include_fakes and pool_has_fakes and preset.decoy_prob > 0.0 and cur_rng.random() < preset.decoy_prob:
                 subtype = cur_rng.choice(SYNTH_FAKE_SUBTYPES)
             else:
                 subtype = synth_pool[idx % len(synth_pool)]
@@ -675,6 +676,7 @@ def export_32x32_dataset(
             )
             v = cand_v
             lbl = victim_label(v)
+            rendered_subtype = v.subtype
             gt_box = project_victim_bbox_fisheye(
                 sp.v_pos, sp.r_wall, max(0.015, v.diameter_m * 0.5),
                 sp.c_pos, sp.c_rot, fisheye, rig.out_width, rig.out_height,
@@ -718,6 +720,7 @@ def export_32x32_dataset(
             )
 
             lbl = victim_label(v)
+            rendered_subtype = v.subtype
             # Vary this victim's appearance after it was visited so the next visit sees a fresh image
             if synthesize_variations:
                 randomize_victim_in_place(v, rng=rng, vary_subtype=True, smiley_var=smiley_var)
@@ -798,7 +801,7 @@ def export_32x32_dataset(
                 "label": lbl,
                 "victim_id": v.id,
                 "type": v.type,
-                "subtype": v.subtype,
+                "subtype": rendered_subtype,
                 "dist_cm": round(sp.dist_m * 100.0, 2),
                 "yaw_deg": round(sp.yaw_deg, 2),
                 "surface_noise": round(sp.lighting.surface_noise, 3),
