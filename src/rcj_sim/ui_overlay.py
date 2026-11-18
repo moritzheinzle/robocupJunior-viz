@@ -1,13 +1,17 @@
-"""ImGui HUD overlay: Responsive 4:3 Fisheye PiP feeds, 4K wall toggle, lighting, and PID."""
+"""Clean docked ImGui HUD: 3D Simulator tab, 2D Maze & Generator tab, and 4:3 PiP feeds."""
 
 from __future__ import annotations
 from dataclasses import dataclass, field
 import math
-from imgui_bundle import imgui
+import random
+from imgui_bundle import hello_imgui, imgui
 from .fisheye_rig import DualFisheyeRig, FisheyeParams
+from .maze_2d_view import Editor2DState, draw_2d_maze_canvas
+from .maze_generator import GeneratorConfig
+from .maze_schema import MazeData
 from .pbr_renderer import LightingSettings, MAX_OVERHEAD_LIGHTS, OverheadLight
 from .robot_controller import RobotController
-
+from .vision_ui import VisionState, draw_vision_tab
 
 WALL_PRESETS = [
     "White-Painted 4K Plywood",
@@ -27,9 +31,41 @@ FLOOR_PRESETS = [
     "Scuffed Arena White",
 ]
 
+_TOOL_NAMES = ["Inspect", "Toggle Wall", "Paint Tile", "Place / Remove Victim", "Set Start Tile"]
+_SURFACE_LIST = ["white", "silver", "blue", "red", "black"]
+_VICTIM_PRESETS = [
+    "Smiley (Happy / Unharmed)",
+    "Smiley (Sad / Harmed)",
+    "Cognitive (Harmed, +2)",
+    "Cognitive (Stable, +1)",
+    "Cognitive (Fake Decoy)",
+]
+
+
+@dataclass
+class LightingVarianceConfig:
+    enabled: bool = True
+    overhead_scale_min: float = 0.65
+    overhead_scale_max: float = 1.95
+    led_min: float = 1.10
+    led_max: float = 3.40
+    kelvin_min: float = 3600.0
+    kelvin_max: float = 7000.0
+    exposure_min: float = 1.15
+    exposure_max: float = 1.85
+    diffuser_jitter: bool = True
+
+
+@dataclass
+class RobotPoseRangeConfig:
+    dist_min_cm: float = 2.0
+    dist_max_cm: float = 14.0
+    yaw_max_deg: float = 24.0
+
 
 @dataclass
 class UIState:
+    active_workspace: int = 0  # 0 = 3D Simulator, 1 = 2D Maze & Generator
     wall_preset_idx: int = 0
     alu_preset_idx: int = 0
     floor_preset_idx: int = 0
@@ -39,35 +75,237 @@ class UIState:
     selected_maze_idx: int = 0
     custom_maze_path: str = ""
     maze_status: str = ""
+    export_filename: str = "assets/generated-2027.rcjmaze.json"
+    gen_cfg: GeneratorConfig = field(default_factory=GeneratorConfig)
+    editor_2d: Editor2DState = field(default_factory=Editor2DState)
+    dirty_2d: bool = False
+    follow_robot: bool = False
+    victim_category_idx: int = 0  # 0=All, 1=Valid Smileys, 2=Valid Cognitive, 3=Fake/Decoys
+    victim_view_idx: int = 0
+    victim_view_info: str = "Press the button to capture a randomized 3D fisheye view of a victim."
+    light_var: LightingVarianceConfig = field(default_factory=LightingVarianceConfig)
+    pose_range: RobotPoseRangeConfig = field(default_factory=RobotPoseRangeConfig)
+    vision: VisionState = field(default_factory=VisionState)
+    theme_idx: int = 0
+    dark_theme: bool = False
+    sim_view_tex_glo: int = 0
+    sim_view_size: tuple[int, int] = (800, 600)
+    sim_view_hovered: bool = False
+    dock_inited: set[int] = field(default_factory=set)
 
 
-def _draw_responsive_cam_window(
-    title: str,
-    tex_glo: int,
-    default_pos: tuple[float, float],
-    default_size: tuple[float, float],
-    aspect: float = 4.0 / 3.0,
+def filter_victims_by_category(victims: list, category_idx: int) -> list:
+    if category_idx == 1:
+        return [v for v in victims if v.type == "smiley" and not v.subtype.startswith("fake")]
+    if category_idx == 2:
+        return [v for v in victims if v.type == "cognitive" and not v.subtype.startswith("fake")]
+    if category_idx == 3:
+        return [v for v in victims if v.subtype.startswith("fake")]
+    return list(victims)
+
+
+@dataclass
+class UIActions:
+    wall_changed: bool = False
+    alu_changed: bool = False
+    floor_changed: bool = False
+    maze_to_load: str | None = None
+    generate_requested: bool = False
+    export_path: str | None = None
+    rebuild_3d_from_maze: bool = False
+    center_camera: bool = False
+    capture_victim_view: bool = False
+
+
+PREBUILT_THEMES: list[tuple[str, hello_imgui.ImGuiTheme_, bool]] = [
+    ("Light Rounded", hello_imgui.ImGuiTheme_.light_rounded, False),
+    ("White", hello_imgui.ImGuiTheme_.white_is_white, False),
+    ("Microsoft", hello_imgui.ImGuiTheme_.microsoft_style, False),
+    ("Gray", hello_imgui.ImGuiTheme_.gray_variations, True),
+    ("Dark Slate", hello_imgui.ImGuiTheme_.so_dark_accent_blue, True),
+    ("Darcula", hello_imgui.ImGuiTheme_.darcula, True),
+    ("Material Flat", hello_imgui.ImGuiTheme_.material_flat, True),
+    ("Photoshop", hello_imgui.ImGuiTheme_.photoshop_style, True),
+]
+PREBUILT_THEME_NAMES = [t[0] for t in PREBUILT_THEMES]
+
+
+def apply_ui_theme(theme_idx: int = 0) -> bool:
+    """Apply a prebuilt ImGui/HelloImGui theme and return whether it is dark."""
+    _, theme_enum, is_dark = PREBUILT_THEMES[theme_idx % len(PREBUILT_THEMES)]
+    hello_imgui.apply_theme(theme_enum)
+    style = imgui.get_style()
+    style.window_rounding = 6.0
+    style.child_rounding = 6.0
+    style.frame_rounding = 5.0
+    style.popup_rounding = 6.0
+    style.grab_rounding = 4.0
+    style.tab_rounding = 5.0
+    style.window_padding = (10.0, 10.0)
+    style.frame_padding = (8.0, 5.0)
+    style.item_spacing = (8.0, 6.0)
+    return is_dark
+
+
+def _draw_fitted_cam(tex_glo: int, label: str, aspect: float, max_h: float) -> None:
+    imgui.text_disabled(label)
+    avail = imgui.get_content_region_avail()
+    aw = max(64.0, avail.x)
+    ah = max(48.0, min(max_h, avail.y))
+    if aw / ah > aspect:
+        img_h = ah
+        img_w = img_h * aspect
+    else:
+        img_w = aw
+        img_h = img_w / aspect
+    cur_x = imgui.get_cursor_pos_x()
+    imgui.set_cursor_pos_x(cur_x + (aw - img_w) * 0.5)
+    imgui.image(imgui.ImTextureRef(tex_glo), (img_w, img_h), uv0=(0, 1), uv1=(1, 0))
+
+
+def _draw_top_bar(
+    win_w: int,
+    fps: float,
+    maze: MazeData,
+    robot: RobotController,
+    ui_state: UIState,
+) -> bool:
+    center_cam = False
+    flags = (
+        imgui.WindowFlags_.no_title_bar
+        | imgui.WindowFlags_.no_resize
+        | imgui.WindowFlags_.no_move
+        | imgui.WindowFlags_.no_scrollbar
+        | imgui.WindowFlags_.no_docking
+    )
+    imgui.set_next_window_pos((0, 0), imgui.Cond_.always)
+    imgui.set_next_window_size((float(win_w), 46.0), imgui.Cond_.always)
+    if imgui.begin("##TopNavBar", None, flags):
+        # Left: Workspace Navigation Tabs
+        for idx, title in enumerate(("  3D Simulator  ", "  2D Maze & Generator  ", "  View Victims  ", "  Vision  ")):
+            if idx > 0:
+                imgui.same_line()
+            is_active = ui_state.active_workspace == idx
+            if is_active:
+                imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
+                imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
+            if imgui.button(title):
+                ui_state.active_workspace = idx
+            if is_active:
+                imgui.pop_style_color(2)
+
+        # Right-aligned: Robot Controls + Theme + Reset Layout + FPS (clearly separated from tabs)
+        fps_text = f"{fps:.0f} FPS"
+        right_w = 520.0 if ui_state.active_workspace == 0 else 360.0
+        target_x = max(imgui.get_cursor_pos_x() + 24.0, float(win_w) - right_w)
+        imgui.same_line()
+        imgui.set_cursor_pos_x(target_x)
+
+        was_auto = robot.auto_explore
+        auto_lbl = "Auto-Drive: ON" if was_auto else "Auto-Drive: OFF"
+        if was_auto:
+            imgui.push_style_color(imgui.Col_.button, (0.14, 0.62, 0.36, 1.0))
+            imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
+        if imgui.button(auto_lbl):
+            robot.auto_explore = not robot.auto_explore
+        if was_auto:
+            imgui.pop_style_color(2)
+
+        imgui.same_line()
+        if imgui.button("Reset"):
+            robot.reset_to_spawn()
+
+        if ui_state.active_workspace == 0:
+            imgui.same_line()
+            was_follow = ui_state.follow_robot
+            if was_follow:
+                imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
+                imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
+            if imgui.button("Follow"):
+                ui_state.follow_robot = not ui_state.follow_robot
+            if was_follow:
+                imgui.pop_style_color(2)
+            imgui.same_line()
+            if imgui.button("Center"):
+                ui_state.follow_robot = False
+                center_cam = True
+
+        imgui.same_line(spacing=12.0)
+        imgui.push_item_width(115.0)
+        th_c, new_th = imgui.combo("##ThemeCombo", ui_state.theme_idx, PREBUILT_THEME_NAMES)
+        imgui.pop_item_width()
+        if th_c:
+            ui_state.theme_idx = new_th
+            ui_state.dark_theme = apply_ui_theme(new_th)
+
+        imgui.same_line()
+        if imgui.button("Layout"):
+            ui_state.dock_inited.discard(ui_state.active_workspace)
+
+        imgui.same_line(spacing=10.0)
+        imgui.text_disabled(fps_text)
+    imgui.end()
+    return center_cam
+
+
+def _setup_workspace_dockspace(
+    ws_id: int,
+    win_w: int,
+    win_h: int,
+    top_h: float,
+    ui_state: UIState,
 ) -> None:
-    imgui.set_next_window_pos(default_pos, imgui.Cond_.first_use_ever)
-    imgui.set_next_window_size(default_size, imgui.Cond_.first_use_ever)
-    if imgui.begin(title):
-        avail = imgui.get_content_region_avail()
-        aw = max(32.0, avail.x)
-        ah = max(24.0, avail.y)
-        if aw / ah > aspect:
-            img_h = ah
-            img_w = img_h * aspect
-        else:
-            img_w = aw
-            img_h = img_w / aspect
-        cur = imgui.get_cursor_pos()
-        imgui.set_cursor_pos((cur.x + (aw - img_w) * 0.5, cur.y + (ah - img_h) * 0.5))
-        imgui.image(
-            imgui.ImTextureRef(tex_glo),
-            (img_w, img_h),
-            uv0=(0, 1),
-            uv1=(1, 0),
-        )
+    """Create a full-body DockSpace host window and initialize default splits per workspace."""
+    host_flags = (
+        imgui.WindowFlags_.no_title_bar
+        | imgui.WindowFlags_.no_collapse
+        | imgui.WindowFlags_.no_resize
+        | imgui.WindowFlags_.no_move
+        | imgui.WindowFlags_.no_bring_to_front_on_focus
+        | imgui.WindowFlags_.no_nav_focus
+        | imgui.WindowFlags_.no_docking
+    )
+    body_h = max(200.0, float(win_h) - top_h)
+    imgui.set_next_window_pos((0.0, top_h), imgui.Cond_.always)
+    imgui.set_next_window_size((float(win_w), body_h), imgui.Cond_.always)
+    imgui.push_style_var(imgui.StyleVar_.window_padding, (0.0, 0.0))
+    imgui.push_style_var(imgui.StyleVar_.window_border_size, 0.0)
+    imgui.begin(f"##DockHost_{ws_id}", None, host_flags)
+    imgui.pop_style_var(2)
+
+    dockspace_id = imgui.get_id(f"DockSpace_{ws_id}")
+    imgui.dock_space(dockspace_id, (0.0, 0.0))
+
+    if ws_id not in ui_state.dock_inited:
+        ui_state.dock_inited.add(ws_id)
+        db = imgui.internal
+        db.dock_builder_remove_node(dockspace_id)
+        db.dock_builder_add_node(dockspace_id, imgui.internal.DockNodeFlagsPrivate_.dock_space)
+        db.dock_builder_set_node_size(dockspace_id, (float(win_w), body_h))
+
+        if ws_id == 0:
+            _, left_id, rem_id = db.dock_builder_split_node_py(dockspace_id, imgui.Dir.left, 0.24)
+            _, right_id, center_id = db.dock_builder_split_node_py(rem_id, imgui.Dir.right, 0.30)
+            _, r_top_id, r_bot_id = db.dock_builder_split_node_py(right_id, imgui.Dir.up, 0.50)
+            db.dock_builder_dock_window("Simulator Controls", left_id)
+            db.dock_builder_dock_window("3D Viewport", center_id)
+            db.dock_builder_dock_window("Left Fisheye (160°)", r_top_id)
+            db.dock_builder_dock_window("Right Fisheye (160°)", r_bot_id)
+        elif ws_id == 1:
+            _, left_id, right_id = db.dock_builder_split_node_py(dockspace_id, imgui.Dir.left, 0.25)
+            db.dock_builder_dock_window("Maze & Generator", left_id)
+            db.dock_builder_dock_window("2D Maze Canvas", right_id)
+        elif ws_id == 2:
+            _, left_id, right_id = db.dock_builder_split_node_py(dockspace_id, imgui.Dir.left, 0.25)
+            db.dock_builder_dock_window("Victim Inspector", left_id)
+            db.dock_builder_dock_window("Victim 3D Render", right_id)
+        elif ws_id == 3:
+            _, left_id, right_id = db.dock_builder_split_node_py(dockspace_id, imgui.Dir.left, 0.48)
+            db.dock_builder_dock_window("Vision Cameras", left_id)
+            db.dock_builder_dock_window("Vision Node Graph", right_id)
+
+        db.dock_builder_finish(dockspace_id)
+
     imgui.end()
 
 
@@ -75,185 +313,364 @@ def draw_hud(
     win_w: int,
     win_h: int,
     fps: float,
+    maze: MazeData,
     robot: RobotController,
     lighting: LightingSettings,
     fisheye: FisheyeParams,
     rig: DualFisheyeRig,
     ui_state: UIState,
-) -> tuple[bool, bool, bool, str | None]:
-    """Render ImGui HUD. Returns (wall_changed, alu_changed, floor_changed, maze_to_load)."""
-    wall_changed = False
-    alu_changed = False
-    floor_changed = False
-    maze_to_load: str | None = None
+) -> UIActions:
+    """Render dockable HUD across all 4 workspaces."""
+    actions = UIActions()
+    top_h = 46.0
+    body_h = max(200.0, float(win_h) - top_h)
 
-    imgui.set_next_window_pos((12, 12), imgui.Cond_.first_use_ever)
-    imgui.set_next_window_size((360, 740), imgui.Cond_.first_use_ever)
-    if imgui.begin("RCJ 2027 Simulator Controls"):
-        imgui.text(f"FPS: {fps:.1f}")
-        imgui.text_disabled("Drive: WASD / Arrows | Orbit: Drag + Scroll")
-        imgui.separator()
+    actions.center_camera = _draw_top_bar(win_w, fps, maze, robot, ui_state)
+    _setup_workspace_dockspace(ui_state.active_workspace, win_w, win_h, top_h, ui_state)
 
-        if imgui.collapsing_header("Maze Import (.rcjmaze / .json)", imgui.TreeNodeFlags_.default_open):
-            if ui_state.available_mazes:
-                _, ui_state.selected_maze_idx = imgui.combo(
-                    "Preset", ui_state.selected_maze_idx, ui_state.available_mazes
-                )
-                imgui.same_line()
-                if imgui.button("Load"):
-                    maze_to_load = ui_state.available_mazes[ui_state.selected_maze_idx]
-            _, ui_state.custom_maze_path = imgui.input_text(
-                "File Path", ui_state.custom_maze_path
-            )
-            imgui.same_line()
-            if imgui.button("Import") and ui_state.custom_maze_path.strip():
-                maze_to_load = ui_state.custom_maze_path.strip()
-            if ui_state.maze_status:
-                imgui.text_wrapped(ui_state.maze_status)
+    if ui_state.active_workspace == 0:
+        # ---- 3D SIMULATOR MODE ----
+        if imgui.begin("Simulator Controls"):
+            if imgui.begin_tab_bar("SimTabs"):
+                if imgui.begin_tab_item("Maze")[0]:
+                    if ui_state.available_mazes:
+                        _, ui_state.selected_maze_idx = imgui.combo(
+                            "Preset", ui_state.selected_maze_idx, ui_state.available_mazes
+                        )
+                        if imgui.button("Load Selected", (-1, 0)):
+                            actions.maze_to_load = ui_state.available_mazes[ui_state.selected_maze_idx]
+                    imgui.separator()
+                    _, ui_state.custom_maze_path = imgui.input_text(
+                        "File Path", ui_state.custom_maze_path
+                    )
+                    if imgui.button("Import .rcjmaze / .json", (-1, 0)) and ui_state.custom_maze_path.strip():
+                        actions.maze_to_load = ui_state.custom_maze_path.strip()
+                    if ui_state.maze_status:
+                        imgui.spacing()
+                        imgui.text_wrapped(ui_state.maze_status)
+                    imgui.end_tab_item()
 
-        if imgui.collapsing_header("Materials (4K PBR & Presets)", imgui.TreeNodeFlags_.default_open):
-            wc, w_idx = imgui.combo("Wall", ui_state.wall_preset_idx, WALL_PRESETS)
-            if wc:
-                ui_state.wall_preset_idx = w_idx
-                wall_changed = True
+                if imgui.begin_tab_item("Robot")[0]:
+                    imgui.text_disabled("WASD / Arrows to drive | Drag + Scroll to orbit")
+                    _, ui_state.show_debug_rays = imgui.checkbox(
+                        "Show ToF & Nav Arrows", ui_state.show_debug_rays
+                    )
+                    _, robot.pid.manual_speed = imgui.slider_float(
+                        "Manual Speed", robot.pid.manual_speed, 0.05, 0.40, "%.2f m/s"
+                    )
+                    imgui.separator()
+                    imgui.text(
+                        f"State: {robot.nav_state} | Yaw: {math.degrees(robot.yaw_rad):.1f} deg"
+                    )
+                    imgui.text(f"Pos: ({robot.x:.2f}, {robot.y:.2f}, {robot.z:.2f}) m")
+                    imgui.text(
+                        f"ToF (cm) L:{robot.tof_left*100:.1f} FL:{robot.tof_fl*100:.1f} "
+                        f"F:{robot.tof_front*100:.1f} FR:{robot.tof_fr*100:.1f} R:{robot.tof_right*100:.1f}"
+                    )
+                    imgui.separator()
+                    imgui.text("PID Gains & Imperfections")
+                    _, robot.pid.target_speed = imgui.slider_float(
+                        "Auto Speed", robot.pid.target_speed, 0.06, 0.36, "%.2f m/s"
+                    )
+                    _, robot.pid.kp = imgui.slider_float("Kp", robot.pid.kp, 0.5, 10.0, "%.2f")
+                    _, robot.pid.ki = imgui.slider_float("Ki", robot.pid.ki, 0.0, 2.0, "%.2f")
+                    _, robot.pid.kd = imgui.slider_float("Kd", robot.pid.kd, 0.0, 3.0, "%.2f")
+                    _, robot.pid.sensor_noise_mm = imgui.slider_float(
+                        "ToF Noise", robot.pid.sensor_noise_mm, 0.0, 15.0, "%.1f mm"
+                    )
+                    _, robot.pid.steering_bias = imgui.slider_float(
+                        "Steering Bias", robot.pid.steering_bias, -0.5, 0.5, "%.2f"
+                    )
+                    _, robot.pid.wobble_amp = imgui.slider_float(
+                        "Motor Wobble", robot.pid.wobble_amp, 0.0, 0.6, "%.2f"
+                    )
+                    _, robot.pid.wall_offset_cm = imgui.slider_float(
+                        "Wall Offset", robot.pid.wall_offset_cm, -5.0, 5.0, "%.1f cm"
+                    )
+                    imgui.end_tab_item()
 
-            ac, a_idx = imgui.combo("2020 Alu", ui_state.alu_preset_idx, ALU_PRESETS)
-            if ac:
-                ui_state.alu_preset_idx = a_idx
-                alu_changed = True
+                if imgui.begin_tab_item("Materials")[0]:
+                    wc, w_idx = imgui.combo("Wall", ui_state.wall_preset_idx, WALL_PRESETS)
+                    if wc:
+                        ui_state.wall_preset_idx = w_idx
+                        actions.wall_changed = True
+                    ac, a_idx = imgui.combo("2020 Alu", ui_state.alu_preset_idx, ALU_PRESETS)
+                    if ac:
+                        ui_state.alu_preset_idx = a_idx
+                        actions.alu_changed = True
+                    fc, f_idx = imgui.combo("Floor", ui_state.floor_preset_idx, FLOOR_PRESETS)
+                    if fc:
+                        ui_state.floor_preset_idx = f_idx
+                        actions.floor_changed = True
+                    imgui.end_tab_item()
 
-            fc, f_idx = imgui.combo("Floor", ui_state.floor_preset_idx, FLOOR_PRESETS)
-            if fc:
-                ui_state.floor_preset_idx = f_idx
-                floor_changed = True
+                if imgui.begin_tab_item("Lights")[0]:
+                    _, lighting.show_light_fixtures = imgui.checkbox(
+                        "Show Overhead Light Fixtures", lighting.show_light_fixtures
+                    )
+                    lights = lighting.overhead_lights
+                    if len(lights) < MAX_OVERHEAD_LIGHTS and imgui.button("+ Add Diffuser"):
+                        n = len(lights)
+                        ox = 0.55 if n % 2 == 1 else -0.55
+                        oz = 0.45 if (n // 2) % 2 == 0 else -0.45
+                        lights.append(OverheadLight(offset_x=ox, offset_z=oz, intensity=2.4, size=0.8))
+                        ui_state.selected_light_idx = len(lights) - 1
+                    if len(lights) > 1:
+                        imgui.same_line()
+                        if imgui.button("Remove"):
+                            lights.pop(ui_state.selected_light_idx)
+                            ui_state.selected_light_idx = min(ui_state.selected_light_idx, len(lights) - 1)
 
-        if imgui.collapsing_header("Navigation & PID Controller", imgui.TreeNodeFlags_.default_open):
-            _, robot.auto_explore = imgui.checkbox("Auto-PID Maze Nav (Space)", robot.auto_explore)
-            imgui.same_line()
-            if imgui.button("Reset"):
-                robot.reset_to_spawn()
-
-            _, ui_state.show_debug_rays = imgui.checkbox(
-                "Show ToF & Nav Arrows", ui_state.show_debug_rays
-            )
-            _, robot.pid.manual_speed = imgui.slider_float(
-                "Manual Speed (m/s)", robot.pid.manual_speed, 0.05, 0.40, "%.2f"
-            )
-            imgui.text(
-                f"State: {robot.nav_state} | Yaw: {math.degrees(robot.yaw_rad):.1f} deg | "
-                f"Pos: ({robot.x:.2f}, {robot.z:.2f})"
-            )
-            imgui.text(
-                f"ToF (cm) L:{robot.tof_left*100:.1f} FL:{robot.tof_fl*100:.1f} "
-                f"F:{robot.tof_front*100:.1f} FR:{robot.tof_fr*100:.1f} R:{robot.tof_right*100:.1f}"
-            )
-
-            if imgui.tree_node("PID Gains & Imperfections"):
-                _, robot.pid.target_speed = imgui.slider_float(
-                    "Auto Speed (m/s)", robot.pid.target_speed, 0.06, 0.36, "%.2f"
-                )
-                _, robot.pid.kp = imgui.slider_float("Kp", robot.pid.kp, 0.5, 10.0, "%.2f")
-                _, robot.pid.ki = imgui.slider_float("Ki", robot.pid.ki, 0.0, 2.0, "%.2f")
-                _, robot.pid.kd = imgui.slider_float("Kd", robot.pid.kd, 0.0, 3.0, "%.2f")
-                imgui.separator()
-                _, robot.pid.sensor_noise_mm = imgui.slider_float(
-                    "ToF Noise (mm)", robot.pid.sensor_noise_mm, 0.0, 15.0, "%.1f"
-                )
-                _, robot.pid.steering_bias = imgui.slider_float(
-                    "Steering Bias", robot.pid.steering_bias, -0.5, 0.5, "%.2f"
-                )
-                _, robot.pid.wobble_amp = imgui.slider_float(
-                    "Motor Wobble", robot.pid.wobble_amp, 0.0, 0.6, "%.2f"
-                )
-                _, robot.pid.wall_offset_cm = imgui.slider_float(
-                    "Wall Offset (cm)", robot.pid.wall_offset_cm, -5.0, 5.0, "%.1f"
-                )
-                imgui.tree_pop()
-
-        if imgui.collapsing_header("Overhead Diffusers & Lights", imgui.TreeNodeFlags_.default_open):
-            _, lighting.show_light_fixtures = imgui.checkbox(
-                "Show Overhead Light Fixtures", lighting.show_light_fixtures
-            )
-
-            lights = lighting.overhead_lights
-            if len(lights) < MAX_OVERHEAD_LIGHTS and imgui.button("+ Add Diffuser"):
-                # Place new diffuser offset from center so it's immediately visible
-                n = len(lights)
-                ox = 0.55 if n % 2 == 1 else -0.55
-                oz = 0.45 if (n // 2) % 2 == 0 else -0.45
-                lights.append(OverheadLight(offset_x=ox, offset_z=oz, intensity=2.4, size=0.8))
-                ui_state.selected_light_idx = len(lights) - 1
-            if len(lights) > 1:
-                imgui.same_line()
-                if imgui.button("Remove Selected"):
-                    lights.pop(ui_state.selected_light_idx)
                     ui_state.selected_light_idx = min(ui_state.selected_light_idx, len(lights) - 1)
+                    names = [f"Diffuser {i + 1}" + (" (Shadow)" if i == 0 else "") for i in range(len(lights))]
+                    _, ui_state.selected_light_idx = imgui.combo("Light", ui_state.selected_light_idx, names)
+                    cur_l = lights[ui_state.selected_light_idx]
+                    _, cur_l.enabled = imgui.checkbox("Enabled", cur_l.enabled)
+                    _, cur_l.intensity = imgui.slider_float("Intensity", cur_l.intensity, 0.0, 6.0, "%.2f")
+                    _, cur_l.height = imgui.slider_float("Height", cur_l.height, 0.4, 3.5, "%.2f m")
+                    _, cur_l.offset_x = imgui.slider_float("Offset X", cur_l.offset_x, -1.5, 1.5, "%.2f m")
+                    _, cur_l.offset_z = imgui.slider_float("Offset Z", cur_l.offset_z, -1.5, 1.5, "%.2f m")
+                    _, cur_l.size = imgui.slider_float("Panel Size", cur_l.size, 0.25, 2.5, "%.2f m")
+                    _, cur_l.kelvin = imgui.slider_float("Color Temp", cur_l.kelvin, 2700.0, 8500.0, "%.0f K")
+                    imgui.separator()
+                    _, lighting.shadow_softness = imgui.slider_float("Shadow Softness", lighting.shadow_softness, 0.5, 4.0, "%.2f")
+                    _, lighting.bounce_intensity = imgui.slider_float("Floor Bounce", lighting.bounce_intensity, 0.0, 1.5, "%.2f")
+                    _, lighting.exposure = imgui.slider_float("Exposure", lighting.exposure, 0.4, 2.5, "%.2f")
+                    _, lighting.led_left_brightness = imgui.slider_float("Left LED", lighting.led_left_brightness, 0.0, 4.0, "%.2f")
+                    _, lighting.led_right_brightness = imgui.slider_float("Right LED", lighting.led_right_brightness, 0.0, 4.0, "%.2f")
+                    _, lighting.led_falloff = imgui.slider_float("LED Falloff", lighting.led_falloff, 0.2, 3.0, "%.2f")
+                    _, lighting.led_cone_deg = imgui.slider_float("LED Cone", lighting.led_cone_deg, 60.0, 170.0, "%.0f deg")
+                    imgui.end_tab_item()
 
-            ui_state.selected_light_idx = min(ui_state.selected_light_idx, len(lights) - 1)
-            names = [f"Diffuser {i + 1}" + (" (Shadow)" if i == 0 else "") for i in range(len(lights))]
-            _, ui_state.selected_light_idx = imgui.combo(
-                "Edit Light", ui_state.selected_light_idx, names
-            )
-            cur_l = lights[ui_state.selected_light_idx]
-            _, cur_l.enabled = imgui.checkbox("Enabled", cur_l.enabled)
-            _, cur_l.intensity = imgui.slider_float("Intensity", cur_l.intensity, 0.0, 6.0, "%.2f")
-            _, cur_l.height = imgui.slider_float("Height (m)", cur_l.height, 0.4, 3.5, "%.2f")
-            _, cur_l.offset_x = imgui.slider_float("Offset X (m)", cur_l.offset_x, -1.5, 1.5, "%.2f")
-            _, cur_l.offset_z = imgui.slider_float("Offset Z (m)", cur_l.offset_z, -1.5, 1.5, "%.2f")
-            _, cur_l.size = imgui.slider_float("Panel Size (m)", cur_l.size, 0.25, 2.5, "%.2f")
-            _, cur_l.kelvin = imgui.slider_float("Color Temp (K)", cur_l.kelvin, 2700.0, 8500.0, "%.0f K")
+                if imgui.begin_tab_item("Lens")[0]:
+                    _, fisheye.fov_deg = imgui.slider_float("FOV", fisheye.fov_deg, 100.0, 190.0, "%.1f deg")
+                    _, fisheye.k1 = imgui.slider_float("k1", fisheye.k1, -0.25, 0.25, "%.4f")
+                    _, fisheye.k2 = imgui.slider_float("k2", fisheye.k2, -0.10, 0.10, "%.4f")
+                    _, fisheye.k3 = imgui.slider_float("k3", fisheye.k3, -0.05, 0.05, "%.4f")
+                    _, fisheye.k4 = imgui.slider_float("k4", fisheye.k4, -0.02, 0.02, "%.4f")
+                    if imgui.button("Reset Lens Defaults", (-1, 0)):
+                        fisheye.reset_defaults()
+                    imgui.end_tab_item()
 
+                imgui.end_tab_bar()
+        imgui.end()
+
+        # Dockable 3D Viewport window
+        imgui.push_style_var(imgui.StyleVar_.window_padding, (0.0, 0.0))
+        if imgui.begin("3D Viewport"):
+            avail_vp = imgui.get_content_region_avail()
+            vw = max(128, int(avail_vp.x))
+            vh = max(128, int(avail_vp.y))
+            ui_state.sim_view_size = (vw, vh)
+            ui_state.sim_view_hovered = imgui.is_window_hovered()
+            if ui_state.sim_view_tex_glo != 0:
+                imgui.image(imgui.ImTextureRef(ui_state.sim_view_tex_glo), (float(vw), float(vh)), uv0=(0, 1), uv1=(1, 0))
+        else:
+            ui_state.sim_view_hovered = False
+        imgui.end()
+        imgui.pop_style_var()
+
+        # Separate detachable/dockable Left & Right Fisheye Camera windows
+        sensor_aspect = rig.out_width / max(float(rig.out_height), 1.0)
+        if imgui.begin("Left Fisheye (160°)"):
+            avail_l = imgui.get_content_region_avail()
+            _draw_fitted_cam(rig.left.out_tex.glo, "Left Cam (4:3, 160°)", sensor_aspect, max(120.0, avail_l.y - 24.0))
+        imgui.end()
+
+        if imgui.begin("Right Fisheye (160°)"):
+            avail_r = imgui.get_content_region_avail()
+            _draw_fitted_cam(rig.right.out_tex.glo, "Right Cam (4:3, 160°)", sensor_aspect, max(120.0, avail_r.y - 24.0))
+        imgui.end()
+
+    elif ui_state.active_workspace == 1:
+        # ---- 2D MAZE & GENERATOR MODE ----
+        if imgui.begin("Maze & Generator"):
+            g = ui_state.gen_cfg
+            if imgui.begin_tab_bar("Maze2DTabs"):
+                if imgui.begin_tab_item("Editor")[0]:
+                    ed = ui_state.editor_2d
+                    _, ed.tool_mode = imgui.combo("Tool", ed.tool_mode, _TOOL_NAMES)
+                    if ed.tool_mode == 2:
+                        s_idx = _SURFACE_LIST.index(ed.paint_surface) if ed.paint_surface in _SURFACE_LIST else 0
+                        _, s_idx = imgui.combo("Surface", s_idx, _SURFACE_LIST)
+                        ed.paint_surface = _SURFACE_LIST[s_idx]
+                    elif ed.tool_mode == 3:
+                        _, ed.victim_preset = imgui.combo("Victim", ed.victim_preset, _VICTIM_PRESETS)
+                        imgui.text_disabled("Left-click solid wall to add; Right-click to remove.")
+                    imgui.separator()
+                    _, ed.auto_sync_3d = imgui.checkbox("Auto-Sync Edits to 3D", ed.auto_sync_3d)
+                    if not ed.auto_sync_3d and ui_state.dirty_2d:
+                        if imgui.button("Apply 2D Edits to 3D", (-1, 0)):
+                            actions.rebuild_3d_from_maze = True
+                            ui_state.dirty_2d = False
+                    imgui.end_tab_item()
+
+                if imgui.begin_tab_item("Generator")[0]:
+                    imgui.text("Grid & Dimensions")
+                    _, g.width = imgui.slider_int("Width", g.width, 3, 24)
+                    _, g.height = imgui.slider_int("Height", g.height, 3, 24)
+                    _, g.tile_size_mm = imgui.slider_int("Tile (mm)", g.tile_size_mm, 260, 320)
+                    _, g.wall_height_mm = imgui.slider_int("Wall H (mm)", g.wall_height_mm, 125, 200)
+                    _, g.wall_thickness_mm = imgui.slider_int("Wall T (mm)", g.wall_thickness_mm, 12, 30)
+                    _, g.ceiling_clearance_mm = imgui.slider_int("Ceiling (mm)", g.ceiling_clearance_mm, 250, 400)
+                    imgui.separator()
+                    imgui.text("Topology & Multi-Floor")
+                    _, g.loop_ratio = imgui.slider_float("Loop Ratio", g.loop_ratio, 0.0, 0.65, "%.2f")
+                    _, g.corridor_straightness = imgui.slider_float("Straightness", g.corridor_straightness, 0.0, 0.95, "%.2f")
+                    _, g.room_openness = imgui.slider_float("Room Openness", g.room_openness, 0.0, 0.80, "%.2f")
+                    _, g.void_cutouts = imgui.slider_int("Void Cutouts", g.void_cutouts, 0, 10)
+                    _, g.include_upper_floor = imgui.checkbox("2nd Layer Overpass + Ramp", g.include_upper_floor)
+                    if g.include_upper_floor:
+                        _, g.use_stairs = imgui.checkbox("Use Stairs (instead of Ramp)", g.use_stairs)
+                        _, g.ramp_speed_bump = imgui.checkbox("Speed Bump on Ramp", g.ramp_speed_bump)
+                        _, g.upper_floor_width = imgui.slider_int("Upper W", g.upper_floor_width, 2, 12)
+                        _, g.upper_floor_height = imgui.slider_int("Upper H", g.upper_floor_height, 2, 12)
+                        _, g.upper_floor_elevation_mm = imgui.slider_int("Upper Elev", g.upper_floor_elevation_mm, 200, 380, "%d mm")
+                        _, g.upper_floor_offset_x = imgui.slider_int("Upper X", g.upper_floor_offset_x, 2, max(2, g.width - 1))
+                        _, g.upper_floor_offset_y = imgui.slider_int("Upper Y", g.upper_floor_offset_y, 0, max(0, g.height - 2))
+                        _, g.ramp_length_tiles = imgui.slider_int("Ramp Tiles", g.ramp_length_tiles, 1, 4)
+                    imgui.separator()
+                    imgui.text("Special Tiles & Hazards")
+                    _, g.silver_count = imgui.drag_int("Silver CP", g.silver_count, 0.2, 0, 50)
+                    _, g.blue_count = imgui.drag_int("Blue 5s", g.blue_count, 0.2, 0, 50)
+                    _, g.black_count = imgui.drag_int("Black Traps", g.black_count, 0.2, 0, 50)
+                    _, g.hazard_zone_size = imgui.drag_int("Hazard Zone", g.hazard_zone_size, 0.2, 0, 50)
+                    _, g.debris_count = imgui.drag_int("Debris Tiles", g.debris_count, 0.2, 0, 50)
+                    _, g.speed_bump_count = imgui.drag_int("Speed Bumps", g.speed_bump_count, 0.2, 0, 50)
+                    _, g.obstacle_count = imgui.drag_int("Obstacles", g.obstacle_count, 0.2, 0, 50)
+                    imgui.separator()
+                    _, g.seed = imgui.input_int("Seed", g.seed)
+                    imgui.same_line()
+                    if imgui.button("Rand"):
+                        g.seed = random.randint(1, 99999)
+                    imgui.push_style_color(imgui.Col_.button, (0.20, 0.55, 0.36, 1.0))
+                    if imgui.button("Generate & Load in 3D", (-1, 0)):
+                        actions.generate_requested = True
+                    imgui.pop_style_color()
+                    imgui.end_tab_item()
+
+                if imgui.begin_tab_item("Victims")[0]:
+                    imgui.text("Smiley Counts (drag or double-click)")
+                    _, g.smiley_harmed = imgui.drag_int("Smiley Harmed (2 kits)", g.smiley_harmed, 0.2, 0, 200)
+                    _, g.smiley_stable = imgui.drag_int("Smiley Stable (1 kit)", g.smiley_stable, 0.2, 0, 200)
+                    _, g.smiley_unharmed = imgui.drag_int("Smiley Unharmed", g.smiley_unharmed, 0.2, 0, 200)
+                    imgui.separator()
+                    imgui.text("Cognitive & Decoy Counts")
+                    _, g.cog_harmed = imgui.drag_int("Cog Harmed (+2)", g.cog_harmed, 0.2, 0, 200)
+                    _, g.cog_stable = imgui.drag_int("Cog Stable (+1)", g.cog_stable, 0.2, 0, 200)
+                    _, g.cog_unharmed = imgui.drag_int("Cog Unharmed (0)", g.cog_unharmed, 0.2, 0, 200)
+                    _, g.fake_decoys = imgui.drag_int("Fake Decoys", g.fake_decoys, 0.2, 0, 200)
+                    imgui.separator()
+                    imgui.text("Placement & Visual Variance")
+                    _, g.multiple_victims_per_wall = imgui.checkbox("Allow Multi-Victim Walls", g.multiple_victims_per_wall)
+                    _, g.smiley_diameter_mm = imgui.slider_int("Smiley Diam", g.smiley_diameter_mm, 30, 55, "%d mm")
+                    _, g.cog_diameter_mm = imgui.slider_int("Cog Diam", g.cog_diameter_mm, 40, 65, "%d mm")
+                    _, g.smiley_stroke_width = imgui.slider_float("Smiley Stroke", g.smiley_stroke_width, 2.0, 6.5, "%.1f")
+                    _, g.victim_protrusion_mm = imgui.slider_float("Protrusion", g.victim_protrusion_mm, 0.5, 3.0, "%.1f mm")
+                    _, g.rotation_max_deg = imgui.slider_float("Smiley Rot +/-", g.rotation_max_deg, 0.0, 180.0, "%.0f deg")
+                    _, g.wall_pos_x_min = imgui.slider_float("Wall X Min", g.wall_pos_x_min, 0.0, 1.0, "%.2f")
+                    _, g.wall_pos_x_max = imgui.slider_float("Wall X Max", g.wall_pos_x_max, 0.0, 1.0, "%.2f")
+                    _, g.wall_pos_y_min = imgui.slider_float("Wall Y Min", g.wall_pos_y_min, 0.0, 1.0, "%.2f")
+                    _, g.wall_pos_y_max = imgui.slider_float("Wall Y Max", g.wall_pos_y_max, 0.0, 1.0, "%.2f")
+                    _, g.allow_color_variance = imgui.checkbox("Color & Ring Variance", g.allow_color_variance)
+                    imgui.spacing()
+                    imgui.push_style_color(imgui.Col_.button, (0.20, 0.55, 0.36, 1.0))
+                    if imgui.button("Generate with Victim Settings", (-1, 0)):
+                        actions.generate_requested = True
+                    imgui.pop_style_color()
+                    imgui.end_tab_item()
+
+                if imgui.begin_tab_item("Export")[0]:
+                    _, ui_state.export_filename = imgui.input_text("Output", ui_state.export_filename)
+                    if imgui.button("Save .rcjmaze.json", (-1, 0)) and ui_state.export_filename.strip():
+                        actions.export_path = ui_state.export_filename.strip()
+                    if ui_state.maze_status:
+                        imgui.spacing()
+                        imgui.text_wrapped(ui_state.maze_status)
+                    imgui.end_tab_item()
+
+                imgui.end_tab_bar()
+        imgui.end()
+
+        # Dockable 2D Top-Down Maze Canvas
+        if imgui.begin("2D Maze Canvas"):
+            if draw_2d_maze_canvas(maze, robot.x, robot.z, robot.yaw_rad, ui_state.editor_2d):
+                if ui_state.editor_2d.auto_sync_3d:
+                    actions.rebuild_3d_from_maze = True
+                else:
+                    ui_state.dirty_2d = True
+        imgui.end()
+
+    elif ui_state.active_workspace == 2:
+        # ---- VIEW VICTIMS MODE ----
+        if imgui.begin("Victim Inspector"):
+            imgui.text("Victim 3D Fisheye Inspector")
+            imgui.text_disabled("Captures a real 3D PBR fisheye view from a")
+            imgui.text_disabled("physically valid, randomized camera pose.")
             imgui.separator()
-            _, lighting.shadow_softness = imgui.slider_float(
-                "Shadow Softness", lighting.shadow_softness, 0.5, 4.0, "%.2f"
-            )
-            _, lighting.bounce_intensity = imgui.slider_float(
-                "Floor Bounce", lighting.bounce_intensity, 0.0, 1.0, "%.2f"
-            )
-            _, lighting.led_left_brightness = imgui.slider_float(
-                "Left Robot LED", lighting.led_left_brightness, 0.0, 4.0, "%.2f"
-            )
-            _, lighting.led_right_brightness = imgui.slider_float(
-                "Right Robot LED", lighting.led_right_brightness, 0.0, 4.0, "%.2f"
-            )
-            _, lighting.led_falloff = imgui.slider_float(
-                "LED Falloff", lighting.led_falloff, 0.2, 3.0, "%.2f"
-            )
-            _, lighting.led_cone_deg = imgui.slider_float(
-                "LED Cone (deg)", lighting.led_cone_deg, 60.0, 170.0, "%.0f"
-            )
+            cat_labels = [
+                f"All Victims ({len(maze.victims)})",
+                f"Valid Smileys ({len(filter_victims_by_category(maze.victims, 1))})",
+                f"Valid Cognitive ({len(filter_victims_by_category(maze.victims, 2))})",
+                f"Fake / Decoys ({len(filter_victims_by_category(maze.victims, 3))})",
+            ]
+            cat_c, new_cat = imgui.combo("Category", ui_state.victim_category_idx, cat_labels)
+            if cat_c:
+                ui_state.victim_category_idx = new_cat
+                ui_state.victim_view_idx = 0
 
-        if imgui.collapsing_header("Fisheye Lens (Kannala-Brandt)"):
-            _, fisheye.fov_deg = imgui.slider_float("FOV (deg)", fisheye.fov_deg, 100.0, 190.0, "%.1f")
-            _, fisheye.k1 = imgui.slider_float("k1", fisheye.k1, -0.25, 0.25, "%.4f")
-            _, fisheye.k2 = imgui.slider_float("k2", fisheye.k2, -0.10, 0.10, "%.4f")
-            _, fisheye.k3 = imgui.slider_float("k3", fisheye.k3, -0.05, 0.05, "%.4f")
-            _, fisheye.k4 = imgui.slider_float("k4", fisheye.k4, -0.02, 0.02, "%.4f")
-            if imgui.button("Reset Lens Defaults"):
-                fisheye.reset_defaults()
+            filtered_v = filter_victims_by_category(maze.victims, ui_state.victim_category_idx)
+            v_labels = ["Random in Category"] + [
+                f"{v.id} ({v.type}: {v.subtype})" for v in filtered_v
+            ]
+            ui_state.victim_view_idx = min(ui_state.victim_view_idx, len(v_labels) - 1)
+            _, ui_state.victim_view_idx = imgui.combo(
+                "Target", ui_state.victim_view_idx, v_labels
+            )
+            imgui.spacing()
+            imgui.push_style_color(imgui.Col_.button, (0.20, 0.52, 0.82, 1.0))
+            if imgui.button("Capture Random Victim View (N)", (-1, 36.0)):
+                actions.capture_victim_view = True
+            if not imgui.get_io().want_capture_keyboard and imgui.is_key_pressed(imgui.Key.n, False):
+                actions.capture_victim_view = True
+            imgui.pop_style_color()
+            imgui.spacing()
+            imgui.separator()
+            pr = ui_state.pose_range
+            if imgui.collapsing_header("Pose Variance (Physical Limits)", imgui.TreeNodeFlags_.default_open):
+                _, pr.dist_min_cm = imgui.slider_float("Dist Min", pr.dist_min_cm, 1.5, 14.0, "%.1f cm")
+                _, pr.dist_max_cm = imgui.slider_float("Dist Max", pr.dist_max_cm, 2.5, 22.0, "%.1f cm")
+                _, pr.yaw_max_deg = imgui.slider_float("Angle +/-", pr.yaw_max_deg, 0.0, 45.0, "%.0f deg")
+            lv = ui_state.light_var
+            if imgui.collapsing_header("Lighting Variance", imgui.TreeNodeFlags_.default_open):
+                _, lv.enabled = imgui.checkbox("Randomize Lighting", lv.enabled)
+                if lv.enabled:
+                    _, lv.diffuser_jitter = imgui.checkbox("Jitter Overhead Position", lv.diffuser_jitter)
+                    _, lv.overhead_scale_min = imgui.slider_float("Overhead Min", lv.overhead_scale_min, 0.1, 1.5, "%.2fx")
+                    _, lv.overhead_scale_max = imgui.slider_float("Overhead Max", lv.overhead_scale_max, 0.5, 3.0, "%.2fx")
+                    _, lv.led_min = imgui.slider_float("LED Min", lv.led_min, 0.0, 2.0, "%.2f")
+                    _, lv.led_max = imgui.slider_float("LED Max", lv.led_max, 0.5, 4.5, "%.2f")
+                    _, lv.kelvin_min = imgui.slider_float("Kelvin Min", lv.kelvin_min, 2700.0, 6000.0, "%.0f K")
+                    _, lv.kelvin_max = imgui.slider_float("Kelvin Max", lv.kelvin_max, 4000.0, 8500.0, "%.0f K")
+                    _, lv.exposure_min = imgui.slider_float("Exposure Min", lv.exposure_min, 0.5, 1.5, "%.2f")
+                    _, lv.exposure_max = imgui.slider_float("Exposure Max", lv.exposure_max, 0.8, 2.5, "%.2f")
+            imgui.separator()
+            imgui.text_wrapped(ui_state.victim_view_info)
+        imgui.end()
 
-    imgui.end()
+        if imgui.begin("Victim 3D Render"):
+            sensor_aspect = rig.out_width / max(float(rig.out_height), 1.0)
+            avail_v = imgui.get_content_region_avail()
+            _draw_fitted_cam(
+                rig.victim_cam.out_tex.glo,
+                "Real 3D PBR 160° Fisheye Render (640x480)",
+                sensor_aspect,
+                max(200.0, avail_v.y - 28.0),
+            )
+        imgui.end()
 
-    # Rectangular 4:3 PiP feeds that follow window resizing
-    pip_w = min(380.0, max(240.0, win_w * 0.26))
-    pip_h = pip_w * (3.0 / 4.0) + 34.0
-    pad = 12.0
-    x_pos = max(350.0, win_w - pip_w - pad)
+    elif ui_state.active_workspace == 3:
+        if draw_vision_tab(ui_state.vision, ui_state.dark_theme):
+            actions.capture_victim_view = True
 
-    sensor_aspect = rig.out_width / max(float(rig.out_height), 1.0)
-    _draw_responsive_cam_window(
-        "Left Fisheye Feed (4:3, 160 deg)",
-        rig.left.out_tex.glo,
-        (x_pos, pad),
-        (pip_w, pip_h),
-        aspect=sensor_aspect,
-    )
-    _draw_responsive_cam_window(
-        "Right Fisheye Feed (4:3, 160 deg)",
-        rig.right.out_tex.glo,
-        (x_pos, pad + pip_h + 10.0),
-        (pip_w, pip_h),
-        aspect=sensor_aspect,
-    )
-
-    return wall_changed, alu_changed, floor_changed, maze_to_load
+    return actions
