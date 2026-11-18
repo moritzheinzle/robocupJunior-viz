@@ -414,10 +414,9 @@ def _draw_confusion_matrix(cm: list[list[int]], classes: list[str]) -> None:
         imgui.end_table()
 
 
-def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> None:
-    """Draw the dockable Dataset Grid and Sample Inspector windows."""
-    # ---- WINDOW 1: Dataset Grid ----
-    if imgui.begin("Dataset Grid"):
+def draw_dataset_grid_panel(state: DatasetExplorerState, root_dir: Path) -> None:
+    """Render the Dataset Grid panel (inside any window or child)."""
+    if True:
         imgui.push_item_width(240.0)
         _, state.dataset_dir = imgui.input_text("##DsDir", state.dataset_dir)
         imgui.pop_item_width()
@@ -520,10 +519,11 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
             imgui.end_table()
         elif not page_items:
             imgui.text_disabled("No samples loaded.")
-    imgui.end()
 
-    # ---- WINDOW 2: Sample Inspector ----
-    if imgui.begin("Sample Inspector"):
+
+def draw_sample_inspector_panel(state: DatasetExplorerState, root_dir: Path) -> None:
+    """Render the Sample Inspector & Class Distribution panel."""
+    if True:
         if state.selected_sample_idx is not None and 0 <= state.selected_sample_idx < len(state.samples):
             sel = state.samples[state.selected_sample_idx]
             imgui.text(f"Sample #{sel.idx}  ({sel.label})")
@@ -561,10 +561,11 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
                     imgui.table_set_column_index(0); imgui.text(c)
                     imgui.table_set_column_index(1); imgui.text(str(cnt))
                 imgui.end_table()
-    imgui.end()
 
-    # ---- WINDOW 3: Train CM5 Tiny-CNN & ONNX Benchmark ----
-    if imgui.begin("Train CNN & Export ONNX"):
+
+def draw_cnn_train_config_panel(state: DatasetExplorerState, root_dir: Path) -> None:
+    """Render CNN Training configuration, presets, progress, and CM5 deploy."""
+    if True:
         ts = state.train_state
         tr_presets_dir = root_dir / "models" / "presets"
         tr_pname = str(getattr(ts, "_preset_file", "train_preset.json"))
@@ -695,36 +696,63 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
         if ts.bench_summary:
             imgui.text_colored((0.18, 0.78, 0.45, 1.0), ts.bench_summary)
 
-        if ts.train_acc_hist or ts.train_loss_hist:
-            imgui.separator()
-            _draw_dual_curve_chart(
-                "Accuracy",
-                ts.train_acc_hist,
-                ts.val_acc_hist,
-                "Train",
-                "Val",
-                (70, 200, 255, 255),
-                (70, 235, 130, 255),
-                (28, 118, 215, 255),
-                (20, 155, 78, 255),
-                y_min=0.0,
-                y_max=1.0,
-                as_pct=True,
-            )
-            _draw_dual_curve_chart(
-                "Loss",
-                ts.train_loss_hist,
-                ts.val_loss_hist,
-                "Train",
-                "Val",
-                (255, 175, 65, 255),
-                (245, 85, 95, 255),
-                (210, 110, 15, 255),
-                (200, 42, 62, 255),
-                y_min=0.0,
-            )
+        imgui.separator()
+        imgui.text("Deploy to CM5 (robobert)")
+        _, ts.cm5_host = imgui.input_text("Host##trcm5", ts.cm5_host)
+        _, ts.cm5_dir = imgui.input_text("Remote Dir##trcm5", ts.cm5_dir)
+        if imgui.button("Deploy .onnx to CM5", (-1, 28.0)):
+            deploy_onnx_to_cm5(ts, root_dir)
 
-        if ts.per_class_rows and imgui.begin_table("##BenchTable", 5, imgui.TableFlags_.borders | imgui.TableFlags_.row_bg):
+
+def draw_cnn_train_graphs_panel(state: DatasetExplorerState) -> None:
+    """Render live Accuracy/Loss graphs, Per-Class F1 table, and Confusion Matrix."""
+    ts = state.train_state
+    if not (ts.train_acc_hist or ts.train_loss_hist or ts.per_class_rows or ts.confusion_matrix):
+        imgui.text_disabled("Start training on the left to see live Accuracy & Loss curves, Per-Class F1, and Confusion Matrix.")
+        return
+
+    if ts.param_count > 0:
+        imgui.text_disabled(
+            f"Params: {ts.param_count / 1000.0:.1f}K  |  Best Val: {ts.best_val_acc*100:.1f}%  |  "
+            f"Time: {ts.elapsed_s:.1f}s" + (f"  |  ONNX: {ts.onnx_size_kb:.1f} KB" if ts.onnx_size_kb > 0 else "")
+        )
+    if ts.bench_summary:
+        imgui.text_colored((0.18, 0.78, 0.45, 1.0), ts.bench_summary)
+
+    if ts.train_acc_hist or ts.train_loss_hist:
+        _draw_dual_curve_chart(
+            "Accuracy",
+            ts.train_acc_hist,
+            ts.val_acc_hist,
+            "Train",
+            "Val",
+            (70, 200, 255, 255),
+            (70, 235, 130, 255),
+            (28, 118, 215, 255),
+            (20, 155, 78, 255),
+            y_min=0.0,
+            y_max=1.0,
+            as_pct=True,
+            height=135.0,
+        )
+        imgui.spacing()
+        _draw_dual_curve_chart(
+            "Loss",
+            ts.train_loss_hist,
+            ts.val_loss_hist,
+            "Train",
+            "Val",
+            (255, 175, 65, 255),
+            (245, 85, 95, 255),
+            (210, 110, 15, 255),
+            (200, 42, 62, 255),
+            y_min=0.0,
+            height=135.0,
+        )
+
+    if ts.per_class_rows:
+        imgui.separator()
+        if imgui.begin_table("##BenchTable", 5, imgui.TableFlags_.borders | imgui.TableFlags_.row_bg):
             for col_name in ("Class", "Prec", "Rec", "F1", "N"):
                 imgui.table_setup_column(col_name)
             imgui.table_headers_row()
@@ -737,19 +765,14 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
                 imgui.table_set_column_index(4); imgui.text(str(r["support"]))
             imgui.end_table()
 
-        if ts.confusion_matrix and imgui.collapsing_header("Confusion Matrix##tr", imgui.TreeNodeFlags_.default_open):
-            _draw_confusion_matrix(ts.confusion_matrix, ts.confusion_classes)
+    if ts.confusion_matrix and imgui.collapsing_header("Confusion Matrix##tr", imgui.TreeNodeFlags_.default_open):
+        _draw_confusion_matrix(ts.confusion_matrix, ts.confusion_classes)
 
-        imgui.separator()
-        imgui.text("Deploy to CM5 (robobert)")
-        _, ts.cm5_host = imgui.input_text("Host##trcm5", ts.cm5_host)
-        _, ts.cm5_dir = imgui.input_text("Remote Dir##trcm5", ts.cm5_dir)
-        if imgui.button("Deploy .onnx to CM5", (-1, 28.0)):
-            deploy_onnx_to_cm5(ts, root_dir)
-    imgui.end()
 
-    # ---- WINDOW 4: CNN Tester (ONNX) ----
-    if imgui.begin("CNN Tester (ONNX)"):
+def draw_cnn_tester_panel(state: DatasetExplorerState, root_dir: Path) -> None:
+    """Render the ONNX CNN Tester panel."""
+    ts = state.train_state
+    if True:
         tst = state.tester
 
         def _load_tester_model(raw_path: str) -> None:
@@ -953,5 +976,77 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
                 imgui.end_tab_item()
 
             imgui.end_tab_bar()
+
+
+def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> None:
+    """Legacy docked-window wrapper."""
+    if imgui.begin("Dataset Grid"):
+        draw_dataset_grid_panel(state, root_dir)
     imgui.end()
+    if imgui.begin("Sample Inspector"):
+        draw_sample_inspector_panel(state, root_dir)
+    imgui.end()
+    if imgui.begin("Train CNN & Export ONNX"):
+        draw_cnn_train_config_panel(state, root_dir)
+        draw_cnn_train_graphs_panel(state)
+    imgui.end()
+    if imgui.begin("CNN Tester (ONNX)"):
+        draw_cnn_tester_panel(state, root_dir)
+    imgui.end()
+    draw_file_browser_modal(state.file_browser)
+
+
+def draw_dataset_studio_tabs(
+    ui_state: Any,
+    actions: Any,
+    root_dir: Path,
+    roi_opts: list[tuple[str, str, int | Path | None]],
+) -> None:
+    """Render the unified 3-step Dataset Studio (1. Generate, 2. Explore, 3. Train & Test)."""
+    from .dataset_gen_ui import draw_dataset_generator_panel
+
+    state: DatasetExplorerState = ui_state.dataset_explorer
+    avail = imgui.get_content_region_avail()
+    if imgui.begin_tab_bar("##DatasetStudioTabs"):
+        if imgui.begin_tab_item("1. Generate Dataset")[0]:
+            left_w = min(450.0, max(340.0, avail.x * 0.36))
+            imgui.begin_child("##DsGenLeft", (left_w, 0.0), imgui.ChildFlags_.borders)
+            draw_dataset_generator_panel(ui_state, actions, root_dir, roi_opts)
+            imgui.end_child()
+            imgui.same_line()
+            imgui.begin_child("##DsGenRight", (0.0, 0.0), imgui.ChildFlags_.borders)
+            draw_dataset_grid_panel(state, root_dir)
+            imgui.end_child()
+            imgui.end_tab_item()
+
+        if imgui.begin_tab_item("2. Explore & Clean")[0]:
+            left_w = max(420.0, avail.x * 0.64)
+            imgui.begin_child("##DsExpLeft", (left_w, 0.0), imgui.ChildFlags_.borders)
+            draw_dataset_grid_panel(state, root_dir)
+            imgui.end_child()
+            imgui.same_line()
+            imgui.begin_child("##DsExpRight", (0.0, 0.0), imgui.ChildFlags_.borders)
+            draw_sample_inspector_panel(state, root_dir)
+            imgui.end_child()
+            imgui.end_tab_item()
+
+        if imgui.begin_tab_item("3. Train & Test CNN")[0]:
+            left_w = min(440.0, max(330.0, avail.x * 0.36))
+            imgui.begin_child("##DsTrLeft", (left_w, 0.0), imgui.ChildFlags_.borders)
+            draw_cnn_train_config_panel(state, root_dir)
+            imgui.end_child()
+            imgui.same_line()
+            imgui.begin_child("##DsTrRight", (0.0, 0.0), imgui.ChildFlags_.borders)
+            if imgui.begin_tab_bar("##TrainRightTabs"):
+                if imgui.begin_tab_item("Training Graphs & Metrics")[0]:
+                    draw_cnn_train_graphs_panel(state)
+                    imgui.end_tab_item()
+                if imgui.begin_tab_item("CNN Tester (ONNX)")[0]:
+                    draw_cnn_tester_panel(state, root_dir)
+                    imgui.end_tab_item()
+                imgui.end_tab_bar()
+            imgui.end_child()
+            imgui.end_tab_item()
+
+        imgui.end_tab_bar()
     draw_file_browser_modal(state.file_browser)

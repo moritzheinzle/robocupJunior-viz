@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 import random
 from imgui_bundle import imgui
-from .dataset_explorer import DatasetExplorerState, draw_dataset_explorer_tab, load_dataset
+from .dataset_explorer import DatasetExplorerState, draw_dataset_studio_tabs, load_dataset
 from .victim_presets import (
     delete_victim_preset,
     list_victim_presets,
@@ -14,7 +14,6 @@ from .victim_presets import (
     save_victim_preset,
 )
 from .dataset_exporter import SYNTH_CLASS_PRESETS
-from .dataset_gen_ui import draw_dataset_generator_window
 from .fisheye_rig import DualFisheyeRig, FisheyeParams, calibrate_fisheye_from_checkerboards
 from .cm5_vision_hub import CM5VisionState, draw_cm5_vision_panel
 from .live_api import LiveRunServer
@@ -1092,8 +1091,7 @@ def draw_hud(
                 ds_check = root_p / ds_check
             if (ds_check / "metadata.jsonl").is_file() or (ds_check / "dataset.npz").is_file():
                 load_dataset(ui_state.dataset_explorer, root_p)
-        draw_dataset_explorer_tab(ui_state.dataset_explorer, root_p)
-        draw_dataset_generator_window(
+        draw_dataset_studio_tabs(
             ui_state,
             actions,
             root_p,

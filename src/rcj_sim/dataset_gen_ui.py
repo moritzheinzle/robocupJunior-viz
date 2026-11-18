@@ -181,17 +181,13 @@ def load_dataset_preset_json(ui_state: Any, path: Path) -> None:
     apply_dataset_settings_dict(ui_state, cfg)
 
 
-def draw_dataset_generator_window(
+def draw_dataset_generator_panel(
     ui_state: Any,
     actions: Any,
     root_p: Path,
     roi_opts: list[tuple[str, str, int | Path | None]],
 ) -> None:
-    """Render the unified, preset-driven Dataset Generator window."""
-    if not imgui.begin("Dataset Generator"):
-        imgui.end()
-        return
-
+    """Render the unified, preset-driven Dataset Generator controls inside any container."""
     presets_dir = root_p / "datasets" / "presets"
 
     # ---- PRESET BAR ----
@@ -366,4 +362,15 @@ def draw_dataset_generator_window(
         imgui.text_wrapped(ui_state.dataset_status)
 
     draw_file_browser_modal(fb)
+
+
+def draw_dataset_generator_window(
+    ui_state: Any,
+    actions: Any,
+    root_p: Path,
+    roi_opts: list[tuple[str, str, int | Path | None]],
+) -> None:
+    """Render the unified, preset-driven Dataset Generator window."""
+    if imgui.begin("Dataset Generator"):
+        draw_dataset_generator_panel(ui_state, actions, root_p, roi_opts)
     imgui.end()
