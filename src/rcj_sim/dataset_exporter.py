@@ -223,7 +223,8 @@ def sample_victim_render_pose(
     r_x, r_z = cx_t, cz_t
     for _ in range(80):
         tgt_d = r.uniform(d_lo, d_hi)
-        tgt_lat = r.uniform(-s_m * 0.22, s_m * 0.22)
+        max_lat = min(s_m * 0.16, tgt_d * 0.65)
+        tgt_lat = r.uniform(-max_lat, max_lat)
         cand_cam = v_pos + n_in * tgt_d + r_wall * tgt_lat
         cand_rx = float(cand_cam[0]) - float(side_dir[0]) * 0.075
         cand_rz = float(cand_cam[2]) - float(side_dir[2]) * 0.075
@@ -366,6 +367,40 @@ def _is_segment_clear_of_walls(
     return True
 
 
+_DARK_COLORS = ("#0a0a0a", "#1a1a1a", "#262626", "#383838", "#4a4a4a")
+_VIBRANT_COLORS = ("#0d47a1", "#b71c1c", "#1b5e20", "#e65100", "#4a148c", "#006064", "#880e4f", "#1565c0", "#c62828")
+_PASTEL_COLORS = ("#6e6e6e", "#8a8a8a", "#7c98b3", "#b08a7a", "#7fa68a", "#9e8bb8")
+
+
+def _sample_smiley_style(r: random.Random, smiley_var: Any = None) -> tuple[float, SmileyStyle]:
+    """Sample rotation and SmileyStyle according to SmileyVarianceConfig."""
+    if smiley_var is not None and not getattr(smiley_var, "enabled", True):
+        return 0.0, SmileyStyle()
+    s_min = float(getattr(smiley_var, "stroke_min", 1.6)) if smiley_var is not None else 1.6
+    s_max = max(s_min, float(getattr(smiley_var, "stroke_max", 7.2)) if smiley_var is not None else 7.2)
+    rot_max = float(getattr(smiley_var, "rot_max_deg", 45.0)) if smiley_var is not None else 45.0
+    cmode = int(getattr(smiley_var, "color_mode", 0)) if smiley_var is not None else 0
+    vary_eye = bool(getattr(smiley_var, "vary_eye_shape", True)) if smiley_var is not None else True
+
+    fg_hex, bg_hex = _random_high_contrast_pair(r)
+    if cmode == 1:
+        fg_hex = r.choice(_DARK_COLORS)
+    elif cmode == 2:
+        fg_hex = r.choice(_VIBRANT_COLORS)
+    elif cmode == 3:
+        fg_hex = r.choice(_PASTEL_COLORS)
+    elif cmode == 0 and r.random() < 0.5:
+        fg_hex = r.choice(_DARK_COLORS + _VIBRANT_COLORS)
+
+    eye_sh = r.choice(["oval", "circle", "arc", "dot"]) if vary_eye else "oval"
+    return r.uniform(-rot_max, rot_max), SmileyStyle(
+        stroke_color=fg_hex,
+        stroke_width=r.uniform(s_min, s_max),
+        bg_color=bg_hex,
+        eye_shape=eye_sh,
+    )
+
+
 def _build_synthetic_victim(
     col: int,
     row: int,
@@ -375,9 +410,10 @@ def _build_synthetic_victim(
     tile_size_m: float,
     wall_height_m: float,
     rng: random.Random,
+    smiley_var: Any = None,
 ) -> VictimSpec:
     """Create a rule-compliant randomized VictimSpec on any solid maze wall."""
-    fg_hex, bg_hex = _random_high_contrast_pair(rng)
+    rot_deg, style = _sample_smiley_style(rng, smiley_var)
     diam = rng.uniform(0.035, 0.050)
     # Rule-compliant wall placement: keep inside tile margins & above floor/below wall top
     max_lat = max(0.02, tile_size_m * 0.34 - diam * 0.5)
@@ -394,13 +430,8 @@ def _build_synthetic_victim(
         mount_y_m=mount_y,
         diameter_m=diam,
         protrusion_m=0.0028,
-        rotation_deg=rng.uniform(-45.0, 45.0),
-        style=SmileyStyle(
-            stroke_color=fg_hex,
-            stroke_width=rng.uniform(2.2, 5.8),
-            bg_color=bg_hex,
-            eye_shape=rng.choice(["circle", "oval", "arc"]),
-        ),
+        rotation_deg=rot_deg,
+        style=style,
     )
 
 
@@ -524,18 +555,12 @@ def randomize_victim_in_place(
     v: VictimSpec,
     rng: random.Random | None = None,
     vary_subtype: bool = True,
+    smiley_var: Any = None,
 ) -> None:
     """Mutate a maze victim's visual style (and optionally subtype) so every visit has a fresh look."""
     r = rng if rng is not None else random
     if v.type == "smiley":
-        fg_hex, bg_hex = _random_high_contrast_pair(r)
-        v.rotation_deg = r.uniform(-45.0, 45.0)
-        v.style = SmileyStyle(
-            stroke_color=fg_hex,
-            stroke_width=r.uniform(2.2, 5.8),
-            bg_color=bg_hex,
-            eye_shape=r.choice(["circle", "oval", "arc"]),
-        )
+        v.rotation_deg, v.style = _sample_smiley_style(r, smiley_var)
         if vary_subtype:
             if v.subtype.startswith("fake"):
                 v.subtype = r.choice(SYNTH_FAKE_SUBTYPES)
@@ -584,6 +609,7 @@ def export_32x32_dataset(
     victim_items: dict[str, GPUDrawItem] | None = None,
     difficulty: str = "medium",
     curriculum_seed: int | None = None,
+    smiley_var: Any = None,
 ) -> dict[str, Any]:
     """Render and export N labeled 32x32 samples with visibility verification."""
     solid_walls = collect_solid_walls(maze)
@@ -626,8 +652,8 @@ def export_32x32_dataset(
                 subtype = synth_pool[idx % len(synth_pool)]
             cand_v = _build_synthetic_victim(
                 0, 0, 0, "north", subtype,
-                maze.settings.tile_size_m, maze.settings.wall_height_m, rng,
-            ) if synthesize_variations else (victims[idx % len(victims)] if victims else _build_synthetic_victim(0, 0, 0, "north", subtype, maze.settings.tile_size_m, maze.settings.wall_height_m, rng))
+                maze.settings.tile_size_m, maze.settings.wall_height_m, rng, smiley_var=smiley_var,
+            ) if synthesize_variations else (victims[idx % len(victims)] if victims else _build_synthetic_victim(0, 0, 0, "north", subtype, maze.settings.tile_size_m, maze.settings.wall_height_m, rng, smiley_var=smiley_var))
             cfg_idx = idx % len(STUDIO_CONFIGS)
             sp, src_bgr, _cfg_name = render_studio_victim_pose(
                 renderer.ctx, cfg_idx, cand_v, maze.settings, rig, fisheye,
@@ -680,7 +706,7 @@ def export_32x32_dataset(
             lbl = victim_label(v)
             # Vary this victim's appearance after it was visited so the next visit sees a fresh image
             if synthesize_variations:
-                randomize_victim_in_place(v, rng=rng, vary_subtype=True)
+                randomize_victim_in_place(v, rng=rng, vary_subtype=True, smiley_var=smiley_var)
                 if victim_items is not None and v.id in victim_items:
                     refresh_victim_gpu_material(renderer, victim_items[v.id], v)
 

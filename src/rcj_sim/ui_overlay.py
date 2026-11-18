@@ -83,6 +83,16 @@ class NoiseVarianceConfig:
 
 
 @dataclass
+class SmileyVarianceConfig:
+    enabled: bool = True
+    stroke_min: float = 1.6
+    stroke_max: float = 7.2
+    color_mode: int = 0  # 0=High-Contrast All, 1=Dark/Black Only, 2=Vibrant Colors, 3=Low-Contrast/Pastel
+    rot_max_deg: float = 45.0
+    vary_eye_shape: bool = True
+
+
+@dataclass
 class UIState:
     active_workspace: int = 0  # 0 = 3D Simulator, 1 = 2D Maze & Generator
     wall_preset_idx: int = 0
@@ -105,6 +115,7 @@ class UIState:
     light_var: LightingVarianceConfig = field(default_factory=LightingVarianceConfig)
     pose_range: RobotPoseRangeConfig = field(default_factory=RobotPoseRangeConfig)
     noise_var: NoiseVarianceConfig = field(default_factory=NoiseVarianceConfig)
+    smiley_var: SmileyVarianceConfig = field(default_factory=SmileyVarianceConfig)
     dataset_out_dir: str = "datasets/smiley_32x32"
     dataset_samples: int = 200
     dataset_seed: int = 123
@@ -901,6 +912,20 @@ def draw_hud(
                     _, nv.motion_blur_max = imgui.slider_int("Motion Blur Max", nv.motion_blur_max, 0, 9)
                     _, nv.vignette_max = imgui.slider_float("Vignette Max", nv.vignette_max, 0.0, 0.65, "%.2f")
                     _, nv.chromatic_max = imgui.slider_float("Chromatic Shift", nv.chromatic_max, 0.0, 2.5, "%.1f px")
+            sv = ui_state.smiley_var
+            if imgui.collapsing_header("Smiley Style Variance", imgui.TreeNodeFlags_.default_open):
+                _, sv.enabled = imgui.checkbox("Randomize Smiley Style", sv.enabled)
+                if sv.enabled:
+                    _, sv.stroke_min = imgui.slider_float("Stroke Min##sv", sv.stroke_min, 1.0, 6.0, "%.1f")
+                    _, sv.stroke_max = imgui.slider_float("Stroke Max##sv", sv.stroke_max, 1.5, 9.5, "%.1f")
+                    sv.stroke_max = max(sv.stroke_min, sv.stroke_max)
+                    _, sv.color_mode = imgui.combo(
+                        "Colors##sv",
+                        sv.color_mode,
+                        ["High-Contrast All", "Dark / Charcoal Only", "Vibrant Colors", "Low-Contrast / Pastel"],
+                    )
+                    _, sv.rot_max_deg = imgui.slider_float("Rotation +/-##sv", sv.rot_max_deg, 0.0, 90.0, "%.0f deg")
+                    _, sv.vary_eye_shape = imgui.checkbox("Vary Eye Shape##sv", sv.vary_eye_shape)
             if imgui.collapsing_header("Batch 32x32 Dataset Export"):
                 _, ui_state.dataset_out_dir = imgui.input_text("Out Dir##ds", ui_state.dataset_out_dir)
                 _, ui_state.dataset_roi_mode = imgui.combo(

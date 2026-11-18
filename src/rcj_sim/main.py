@@ -20,13 +20,14 @@ from .dataset_exporter import (
     STUDIO_CONFIGS,
     SYNTH_CLASS_PRESETS,
     _build_synthetic_victim,
+    _is_segment_clear_of_walls,
     export_32x32_dataset,
     randomize_victim_in_place,
     refresh_victim_gpu_material,
     render_studio_victim_pose,
     sample_victim_render_pose,
 )
-from .fisheye_rig import DualFisheyeRig, FisheyeParams
+from .fisheye_rig import DualFisheyeRig, FisheyeParams, project_victim_bbox_fisheye
 from .math3d import mat4_look_at, mat4_perspective
 from .maze_generator import generate_rcjmaze_2027, maze_data_to_rcjmaze_2027, save_rcjmaze_json
 from .maze_schema import MazeData, load_maze
@@ -715,6 +716,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     v = _build_synthetic_victim(
                         0, 0, 0, "north", random.choice(c_pool),
                         maze.settings.tile_size_m, maze.settings.wall_height_m, random.Random(),
+                        smiley_var=ui_state.smiley_var,
                     )
                 else:
                     v = (
@@ -731,20 +733,32 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     )
                     loc_str = f"Studio: {cfg_name}"
                 else:
-                    sp = sample_victim_render_pose(
-                        maze,
-                        v,
-                        robot.wall_aabbs,
-                        ui_state.pose_range,
-                        ui_state.light_var,
-                        ui_state.noise_var,
-                        lighting,
-                    )
+                    sp = None
+                    tile = maze.tiles.get((v.col, v.row, v.elevation_level))
+                    base_y = tile.elevation_m if tile else 0.0
+                    for _ in range(12):
+                        cand_sp = sample_victim_render_pose(
+                            maze, v, robot.wall_aabbs, ui_state.pose_range,
+                            ui_state.light_var, ui_state.noise_var, lighting,
+                        )
+                        gt = project_victim_bbox_fisheye(
+                            cand_sp.v_pos, cand_sp.r_wall, max(0.015, v.diameter_m * 0.5),
+                            cand_sp.c_pos, cand_sp.c_rot, fisheye, rig.out_width, rig.out_height,
+                        )
+                        if gt is not None and (gt[2] - gt[0]) >= 10 and (gt[3] - gt[1]) >= 10:
+                            if _is_segment_clear_of_walls(cand_sp.c_pos, cand_sp.v_pos, robot.wall_aabbs, base_y, maze.settings.wall_height_m):
+                                sp = cand_sp
+                                break
+                    if sp is None:
+                        sp = sample_victim_render_pose(
+                            maze, v, robot.wall_aabbs, ui_state.pose_range,
+                            ui_state.light_var, ui_state.noise_var, lighting,
+                        )
                     renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
                     rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
                     loc_str = f"Floor {v.elevation_level} | Cell ({v.col},{v.row}) {v.wall_side}"
                     if ui_state.dataset_synth_all:
-                        randomize_victim_in_place(v, vary_subtype=(ui_state.victim_view_idx == 0))
+                        randomize_victim_in_place(v, vary_subtype=(ui_state.victim_view_idx == 0), smiley_var=ui_state.smiley_var)
                         if v.id in victim_items:
                             refresh_victim_gpu_material(renderer, victim_items[v.id], v)  # type: ignore[arg-type]
                             globals()["_last_sim_sig"] = None
@@ -793,6 +807,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     victim_items=victim_items,  # type: ignore[arg-type]
                     difficulty=("off", "easy", "medium", "hard")[min(max(ui_state.dataset_curriculum_idx, 0), 3)],
                     curriculum_seed=ui_state.dataset_curriculum_seed,
+                    smiley_var=ui_state.smiley_var,
                 )
                 ui_state.dataset_status = (
                     f"Exported {res['count']} samples (GT:{res['gt_valid']} FP:{res['fp_saved']} Miss:{res['missed']})"
