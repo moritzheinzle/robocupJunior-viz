@@ -10,6 +10,7 @@ build/
 
 # Simulator caches & UI state
 .cache/
+datasets/
 imgui.ini
 
 # IDEs & OS

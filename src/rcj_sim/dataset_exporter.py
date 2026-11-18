@@ -1,0 +1,255 @@
+"""Shared physically-constrained victim sampler & batch 32x32 ML dataset exporter."""
+
+from __future__ import annotations
+import copy
+from dataclasses import dataclass
+import json
+import math
+from pathlib import Path
+import random
+from typing import Any
+
+import cv2
+import numpy as np
+
+from .fisheye_rig import DualFisheyeRig, FisheyeParams
+from .maze_schema import MazeData, VictimSpec
+from .pbr_renderer import LightingSettings, PBRRenderer
+from .vision_pipeline import VisionGraph, apply_sensor_noise, read_gl_texture_bgr
+
+
+@dataclass
+class VictimSamplePose:
+    c_pos: np.ndarray
+    c_rot: np.ndarray
+    led_pos: tuple[np.ndarray, np.ndarray]
+    led_dir: tuple[np.ndarray, np.ndarray]
+    lighting: LightingSettings
+    dist_m: float
+    cam_height_m: float
+    yaw_deg: float
+    grain_sigma: float
+    jpeg_quality: int
+
+
+def sample_victim_render_pose(
+    maze: MazeData,
+    v: VictimSpec,
+    wall_aabbs: list[Any],
+    pose_range: Any,
+    light_var: Any,
+    noise_var: Any,
+    base_lighting: LightingSettings,
+    rng: random.Random | None = None,
+) -> VictimSamplePose:
+    """Sample a physically reachable robot/camera pose, lighting, and noise for a victim."""
+    r = rng if rng is not None else random
+    tile = maze.tiles.get((v.col, v.row, v.elevation_level))
+    if tile is None:
+        tile = next((t for t in maze.tiles.values() if t.col == v.col and t.row == v.row), None)
+    base_y = tile.elevation_m if tile else 0.0
+    s_m = maze.settings.tile_size_m
+    half_t = maze.settings.wall_thickness_m * 0.5
+    cx_t, cz_t = (v.col + 0.5) * s_m, (v.row + 0.5) * s_m
+    mount_y = base_y + (v.mount_y_m if v.mount_y_m is not None else 0.070) + v.offset_xy[1]
+    along = v.offset_xy[0]
+
+    if v.wall_side == "north":
+        v_pos = np.array([cx_t + along, mount_y, v.row * s_m + half_t], dtype=np.float32)
+        n_in = np.array([0.0, 0.0, 1.0], dtype=np.float32)
+        r_wall = np.array([1.0, 0.0, 0.0], dtype=np.float32)
+    elif v.wall_side == "south":
+        v_pos = np.array([cx_t - along, mount_y, (v.row + 1) * s_m - half_t], dtype=np.float32)
+        n_in = np.array([0.0, 0.0, -1.0], dtype=np.float32)
+        r_wall = np.array([-1.0, 0.0, 0.0], dtype=np.float32)
+    elif v.wall_side == "west":
+        v_pos = np.array([v.col * s_m + half_t, mount_y, cz_t - along], dtype=np.float32)
+        n_in = np.array([1.0, 0.0, 0.0], dtype=np.float32)
+        r_wall = np.array([0.0, 0.0, -1.0], dtype=np.float32)
+    else:
+        v_pos = np.array([(v.col + 1) * s_m - half_t, mount_y, cz_t + along], dtype=np.float32)
+        n_in = np.array([-1.0, 0.0, 0.0], dtype=np.float32)
+        r_wall = np.array([0.0, 0.0, 1.0], dtype=np.float32)
+
+    def _is_robot_clear(rx: float, rz: float, rad: float = 0.085) -> bool:
+        for w in wall_aabbs:
+            if abs(w.elevation_y - base_y) > maze.settings.wall_height_m:
+                continue
+            cx = max(w.min_x, min(rx, w.max_x))
+            cz = max(w.min_z, min(rz, w.max_z))
+            if (rx - cx) ** 2 + (rz - cz) ** 2 < rad * rad:
+                return False
+        return True
+
+    d_lo = max(0.015, pose_range.dist_min_cm * 0.01)
+    d_hi = max(d_lo, pose_range.dist_max_cm * 0.01)
+    yaw_j = math.radians(r.uniform(-pose_range.yaw_max_deg, pose_range.yaw_max_deg))
+    pitch_j = math.radians(r.uniform(-4.0, 4.0))
+    roll_j = math.radians(r.uniform(-3.0, 3.0))
+    cy_j, sy_j = math.cos(yaw_j), math.sin(yaw_j)
+    base_fwd = -n_in
+    side_dir = np.array(
+        [base_fwd[0] * cy_j + base_fwd[2] * sy_j, 0.0, -base_fwd[0] * sy_j + base_fwd[2] * cy_j],
+        dtype=np.float32,
+    )
+    side_dir /= max(float(np.linalg.norm(side_dir)), 1e-6)
+
+    r_x, r_z = cx_t, cz_t
+    for _ in range(80):
+        tgt_d = r.uniform(d_lo, d_hi)
+        tgt_lat = r.uniform(-s_m * 0.22, s_m * 0.22)
+        cand_cam = v_pos + n_in * tgt_d + r_wall * tgt_lat
+        cand_rx = float(cand_cam[0]) - float(side_dir[0]) * 0.075
+        cand_rz = float(cand_cam[2]) - float(side_dir[2]) * 0.075
+        if _is_robot_clear(cand_rx, cand_rz, 0.085):
+            r_x, r_z = cand_rx, cand_rz
+            break
+    else:
+        margin = 0.095
+        for _ in range(40):
+            cand_rx = r.uniform(v.col * s_m + margin, (v.col + 1) * s_m - margin)
+            cand_rz = r.uniform(v.row * s_m + margin, (v.row + 1) * s_m - margin)
+            if _is_robot_clear(cand_rx, cand_rz, 0.085):
+                r_x, r_z = cand_rx, cand_rz
+                break
+
+    cam_y = base_y + 0.070 + r.uniform(-0.006, 0.006)
+    c_pos = np.array([r_x + side_dir[0] * 0.075, cam_y, r_z + side_dir[2] * 0.075], dtype=np.float32)
+    if not _is_robot_clear(float(c_pos[0]), float(c_pos[2]), 0.020):
+        c_pos = np.array([r_x, cam_y, r_z], dtype=np.float32)
+
+    fwd = np.array([side_dir[0], math.sin(pitch_j), side_dir[2]], dtype=np.float32)
+    fwd /= max(float(np.linalg.norm(fwd)), 1e-6)
+    up_w = np.array([0.0, 1.0, 0.0], dtype=np.float32)
+    cam_r = np.cross(fwd, up_w)
+    cam_r /= max(float(np.linalg.norm(cam_r)), 1e-6)
+    cam_u = np.cross(cam_r, fwd)
+    cam_u /= max(float(np.linalg.norm(cam_u)), 1e-6)
+    cr, sr = math.cos(roll_j), math.sin(roll_j)
+    cam_r_r = cam_r * cr + cam_u * sr
+    cam_u_r = -cam_r * sr + cam_u * cr
+    c_rot = np.column_stack([cam_r_r, cam_u_r, fwd]).astype(np.float32)
+
+    dist = float(np.linalg.norm(v_pos - c_pos))
+    led_c = np.array([r_x + side_dir[0] * 0.065, base_y + 0.052, r_z + side_dir[2] * 0.065], dtype=np.float32)
+    v_led_pos = (led_c + cam_r_r * 0.015, led_c - cam_r_r * 0.015)
+    v_led_dir = (fwd, fwd)
+
+    cap_light = copy.deepcopy(base_lighting)
+    if light_var.enabled:
+        ov_scale = r.uniform(light_var.overhead_scale_min, max(light_var.overhead_scale_min, light_var.overhead_scale_max))
+        kv = r.uniform(light_var.kelvin_min, max(light_var.kelvin_min, light_var.kelvin_max))
+        for ol in cap_light.overhead_lights:
+            ol.intensity *= ov_scale
+            ol.kelvin = kv
+            if light_var.diffuser_jitter:
+                ol.offset_x += r.uniform(-0.45, 0.45)
+                ol.offset_z += r.uniform(-0.45, 0.45)
+        led_val = r.uniform(light_var.led_min, max(light_var.led_min, light_var.led_max))
+        cap_light.led_left_brightness = led_val
+        cap_light.led_right_brightness = led_val
+        cap_light.exposure = r.uniform(light_var.exposure_min, max(light_var.exposure_min, light_var.exposure_max))
+
+    grain_sigma = 0.0
+    jpeg_q = 100
+    if noise_var.enabled:
+        cap_light.surface_noise = r.uniform(noise_var.surface_noise_min, max(noise_var.surface_noise_min, noise_var.surface_noise_max))
+        cap_light.noise_seed = r.uniform(0.0, 1000.0)
+        grain_sigma = r.uniform(noise_var.cam_grain_min, max(noise_var.cam_grain_min, noise_var.cam_grain_max))
+        jpeg_q = r.randint(min(100, noise_var.jpeg_quality_min), 100)
+
+    return VictimSamplePose(
+        c_pos=c_pos,
+        c_rot=c_rot,
+        led_pos=v_led_pos,
+        led_dir=v_led_dir,
+        lighting=cap_light,
+        dist_m=dist,
+        cam_height_m=cam_y - base_y,
+        yaw_deg=math.degrees(yaw_j),
+        grain_sigma=grain_sigma,
+        jpeg_quality=jpeg_q,
+    )
+
+
+def victim_label(v: VictimSpec) -> str:
+    if v.subtype.startswith("fake"):
+        return v.subtype
+    if v.type == "cognitive":
+        return f"cognitive_{v.subtype}"
+    return v.subtype
+
+
+def export_32x32_dataset(
+    maze: MazeData,
+    victims: list[VictimSpec],
+    renderer: PBRRenderer,
+    rig: DualFisheyeRig,
+    fisheye: FisheyeParams,
+    robot_model: np.ndarray,
+    wall_aabbs: list[Any],
+    base_lighting: LightingSettings,
+    graph: VisionGraph,
+    out_dir: Path,
+    num_samples: int,
+    pose_range: Any,
+    light_var: Any,
+    noise_var: Any,
+    seed: int = 123,
+) -> dict[str, Any]:
+    """Render and export N labeled 32x32 samples through the active VisionGraph."""
+    if not victims:
+        raise ValueError("No victims available to export.")
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rng = random.Random(seed)
+    images: list[np.ndarray] = []
+    labels: list[str] = []
+    meta_lines: list[str] = []
+
+    for idx in range(num_samples):
+        v = victims[idx % len(victims)] if idx < len(victims) else rng.choice(victims)
+        sp = sample_victim_render_pose(
+            maze, v, wall_aabbs, pose_range, light_var, noise_var, base_lighting, rng=rng
+        )
+        renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
+        rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
+        src_bgr = read_gl_texture_bgr(rig.victim_cam.out_tex)
+        src_bgr = apply_sensor_noise(src_bgr, grain_sigma=sp.grain_sigma, jpeg_quality=sp.jpeg_quality)
+
+        out_bgr = graph.evaluate(src_bgr)
+        gray = cv2.cvtColor(out_bgr, cv2.COLOR_BGR2GRAY) if out_bgr.ndim == 3 else out_bgr
+        if gray.shape != (32, 32):
+            gray = cv2.resize(gray, (32, 32), interpolation=cv2.INTER_AREA)
+
+        lbl = victim_label(v)
+        cls_dir = out_dir / lbl
+        cls_dir.mkdir(parents=True, exist_ok=True)
+        rel_file = f"{lbl}/{idx:05d}.png"
+        cv2.imwrite(str(out_dir / rel_file), gray)
+
+        images.append(gray)
+        labels.append(lbl)
+        meta_lines.append(
+            json.dumps({
+                "file": rel_file,
+                "label": lbl,
+                "victim_id": v.id,
+                "type": v.type,
+                "subtype": v.subtype,
+                "dist_cm": round(sp.dist_m * 100.0, 2),
+                "yaw_deg": round(sp.yaw_deg, 2),
+                "surface_noise": round(sp.lighting.surface_noise, 3),
+                "grain_sigma": round(sp.grain_sigma, 2),
+                "jpeg_quality": sp.jpeg_quality,
+                "roi_count": graph.last_roi_count,
+            })
+        )
+
+    (out_dir / "metadata.jsonl").write_text("\n".join(meta_lines) + "\n", encoding="utf-8")
+    np.savez_compressed(
+        out_dir / "dataset.npz",
+        images=np.stack(images, axis=0),
+        labels=np.array(labels),
+    )
+    return {"count": len(images), "out_dir": str(out_dir), "classes": sorted(set(labels))}

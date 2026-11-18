@@ -96,6 +96,10 @@ class UIState:
     light_var: LightingVarianceConfig = field(default_factory=LightingVarianceConfig)
     pose_range: RobotPoseRangeConfig = field(default_factory=RobotPoseRangeConfig)
     noise_var: NoiseVarianceConfig = field(default_factory=NoiseVarianceConfig)
+    dataset_out_dir: str = "datasets/smiley_32x32"
+    dataset_samples: int = 200
+    dataset_seed: int = 123
+    dataset_status: str = ""
     vision: VisionState = field(default_factory=VisionState)
     dark_theme: bool = False
     sim_view_tex_glo: int = 0
@@ -125,6 +129,7 @@ class UIActions:
     rebuild_3d_from_maze: bool = False
     center_camera: bool = False
     capture_victim_view: bool = False
+    export_dataset: bool = False
 
 
 def apply_ui_theme(dark: bool = False) -> bool:
@@ -769,6 +774,14 @@ def draw_hud(
                     _, nv.cam_grain_min = imgui.slider_float("Cam Grain Min", nv.cam_grain_min, 0.0, 15.0, "%.1f")
                     _, nv.cam_grain_max = imgui.slider_float("Cam Grain Max", nv.cam_grain_max, 0.0, 25.0, "%.1f")
                     _, nv.jpeg_quality_min = imgui.slider_int("JPEG Min Q", nv.jpeg_quality_min, 40, 100)
+            if imgui.collapsing_header("Batch 32x32 Dataset Export"):
+                _, ui_state.dataset_out_dir = imgui.input_text("Out Dir##ds", ui_state.dataset_out_dir)
+                _, ui_state.dataset_samples = imgui.slider_int("Samples##ds", ui_state.dataset_samples, 20, 5000)
+                _, ui_state.dataset_seed = imgui.input_int("Seed##ds", ui_state.dataset_seed)
+                if imgui.button("Export 32x32 Dataset", (-1, 30.0)):
+                    actions.export_dataset = True
+                if ui_state.dataset_status:
+                    imgui.text_wrapped(ui_state.dataset_status)
             imgui.separator()
             imgui.text_wrapped(ui_state.victim_view_info)
         imgui.end()

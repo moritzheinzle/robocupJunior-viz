@@ -24,16 +24,9 @@ def test_orbit_camera_zoom() -> None:
     assert abs(cam.distance - 2.0) < 1e-4
 
 
-def test_offscreen_hud_all_workspaces_and_themes() -> None:
-    assert glfw.init()
-    glfw.window_hint(glfw.VISIBLE, glfw.FALSE)
-    glfw.window_hint(glfw.CONTEXT_VERSION_MAJOR, 3)
-    glfw.window_hint(glfw.CONTEXT_VERSION_MINOR, 3)
-    glfw.window_hint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
-    win = glfw.create_window(1280, 720, "pytest_gl", None, None)
-    assert win is not None
-    glfw.make_context_current(win)
-    ctx = moderngl.create_context()
+def test_offscreen_hud_all_workspaces_and_themes(gl_ctx: moderngl.Context) -> None:
+    ctx = gl_ctx
+    win = ctx._pytest_win  # type: ignore[attr-defined]
 
     imgui.create_context()
     imgui.get_io().config_flags |= imgui.ConfigFlags_.docking_enable
@@ -60,4 +53,3 @@ def test_offscreen_hud_all_workspaces_and_themes() -> None:
             impl.render(imgui.get_draw_data())
 
     impl.shutdown()
-    glfw.terminate()

@@ -14,6 +14,7 @@ from imgui_bundle.python_backends.glfw_backend import GlfwRenderer
 import moderngl
 import numpy as np
 
+from .dataset_exporter import export_32x32_dataset, sample_victim_render_pose
 from .fisheye_rig import DualFisheyeRig, FisheyeParams
 from .math3d import mat4_look_at, mat4_perspective
 from .maze_generator import generate_rcjmaze_2027, maze_data_to_rcjmaze_2027, save_rcjmaze_json
@@ -567,133 +568,50 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     if ui_state.victim_view_idx == 0
                     else pool[min(ui_state.victim_view_idx - 1, len(pool) - 1)]
                 )
-                tile = maze.tiles.get((v.col, v.row, v.elevation_level))
-                if tile is None:
-                    tile = next((t for t in maze.tiles.values() if t.col == v.col and t.row == v.row), None)
-                base_y = tile.elevation_m if tile else 0.0
-                s_m = maze.settings.tile_size_m
-                half_t = maze.settings.wall_thickness_m * 0.5
-                cx_t, cz_t = (v.col + 0.5) * s_m, (v.row + 0.5) * s_m
-                mount_y = base_y + (v.mount_y_m if v.mount_y_m is not None else 0.070) + v.offset_xy[1]
-                along = v.offset_xy[0]
-                if v.wall_side == "north":
-                    v_pos = np.array([cx_t + along, mount_y, v.row * s_m + half_t], dtype=np.float32)
-                    n_in = np.array([0.0, 0.0, 1.0], dtype=np.float32)
-                    r_wall = np.array([1.0, 0.0, 0.0], dtype=np.float32)
-                elif v.wall_side == "south":
-                    v_pos = np.array([cx_t - along, mount_y, (v.row + 1) * s_m - half_t], dtype=np.float32)
-                    n_in = np.array([0.0, 0.0, -1.0], dtype=np.float32)
-                    r_wall = np.array([-1.0, 0.0, 0.0], dtype=np.float32)
-                elif v.wall_side == "west":
-                    v_pos = np.array([v.col * s_m + half_t, mount_y, cz_t - along], dtype=np.float32)
-                    n_in = np.array([1.0, 0.0, 0.0], dtype=np.float32)
-                    r_wall = np.array([0.0, 0.0, -1.0], dtype=np.float32)
-                else:
-                    v_pos = np.array([(v.col + 1) * s_m - half_t, mount_y, cz_t + along], dtype=np.float32)
-                    n_in = np.array([-1.0, 0.0, 0.0], dtype=np.float32)
-                    r_wall = np.array([0.0, 0.0, 1.0], dtype=np.float32)
-
-                def _is_robot_clear(rx: float, rz: float, rad: float = 0.085) -> bool:
-                    for w in robot.wall_aabbs:
-                        if abs(w.elevation_y - base_y) > maze.settings.wall_height_m:
-                            continue
-                        cx = max(w.min_x, min(rx, w.max_x))
-                        cz = max(w.min_z, min(rz, w.max_z))
-                        if (rx - cx) ** 2 + (rz - cz) ** 2 < rad * rad:
-                            return False
-                    return True
-
-                pr = ui_state.pose_range
-                d_lo = max(0.015, pr.dist_min_cm * 0.01)
-                d_hi = max(d_lo, pr.dist_max_cm * 0.01)
-                yaw_j = math.radians(random.uniform(-pr.yaw_max_deg, pr.yaw_max_deg))
-                pitch_j = math.radians(random.uniform(-4.0, 4.0))
-                roll_j = math.radians(random.uniform(-3.0, 3.0))
-                cy_j, sy_j = math.cos(yaw_j), math.sin(yaw_j)
-                base_fwd = -n_in
-                side_dir = np.array(
-                    [base_fwd[0] * cy_j + base_fwd[2] * sy_j, 0.0, -base_fwd[0] * sy_j + base_fwd[2] * cy_j],
-                    dtype=np.float32,
+                sp = sample_victim_render_pose(
+                    maze,
+                    v,
+                    robot.wall_aabbs,
+                    ui_state.pose_range,
+                    ui_state.light_var,
+                    ui_state.noise_var,
+                    lighting,
                 )
-                side_dir /= max(float(np.linalg.norm(side_dir)), 1e-6)
-
-                # Sample a physically reachable robot center whose 7.5 cm side cam is within [d_lo, d_hi]
-                r_x, r_z = cx_t, cz_t
-                for _ in range(80):
-                    tgt_d = random.uniform(d_lo, d_hi)
-                    tgt_lat = random.uniform(-s_m * 0.22, s_m * 0.22)
-                    cand_cam = v_pos + n_in * tgt_d + r_wall * tgt_lat
-                    cand_rx = float(cand_cam[0]) - float(side_dir[0]) * 0.075
-                    cand_rz = float(cand_cam[2]) - float(side_dir[2]) * 0.075
-                    if _is_robot_clear(cand_rx, cand_rz, 0.085):
-                        r_x, r_z = cand_rx, cand_rz
-                        break
-                else:
-                    margin = 0.095
-                    for _ in range(40):
-                        cand_rx = random.uniform(v.col * s_m + margin, (v.col + 1) * s_m - margin)
-                        cand_rz = random.uniform(v.row * s_m + margin, (v.row + 1) * s_m - margin)
-                        if _is_robot_clear(cand_rx, cand_rz, 0.085):
-                            r_x, r_z = cand_rx, cand_rz
-                            break
-                cam_y = base_y + 0.070 + random.uniform(-0.006, 0.006)
-                c_pos = np.array([r_x + side_dir[0] * 0.075, cam_y, r_z + side_dir[2] * 0.075], dtype=np.float32)
-                if not _is_robot_clear(float(c_pos[0]), float(c_pos[2]), 0.020):
-                    c_pos = np.array([r_x, cam_y, r_z], dtype=np.float32)
-
-                fwd = np.array([side_dir[0], math.sin(pitch_j), side_dir[2]], dtype=np.float32)
-                fwd /= max(float(np.linalg.norm(fwd)), 1e-6)
-                up_w = np.array([0.0, 1.0, 0.0], dtype=np.float32)
-                cam_r = np.cross(fwd, up_w)
-                cam_r /= max(float(np.linalg.norm(cam_r)), 1e-6)
-                cam_u = np.cross(cam_r, fwd)
-                cam_u /= max(float(np.linalg.norm(cam_u)), 1e-6)
-                cr, sr = math.cos(roll_j), math.sin(roll_j)
-                cam_r_r = cam_r * cr + cam_u * sr
-                cam_u_r = -cam_r * sr + cam_u * cr
-                c_rot = np.column_stack([cam_r_r, cam_u_r, fwd]).astype(np.float32)
-
-                dist = float(np.linalg.norm(v_pos - c_pos))
-                led_c = np.array([r_x + side_dir[0] * 0.065, base_y + 0.052, r_z + side_dir[2] * 0.065], dtype=np.float32)
-                v_led_pos = (led_c + cam_r_r * 0.015, led_c - cam_r_r * 0.015)
-                v_led_dir = (fwd, fwd)
-
-                cap_light = copy.deepcopy(lighting)
-                lv = ui_state.light_var
-                if lv.enabled:
-                    ov_scale = random.uniform(lv.overhead_scale_min, max(lv.overhead_scale_min, lv.overhead_scale_max))
-                    kv = random.uniform(lv.kelvin_min, max(lv.kelvin_min, lv.kelvin_max))
-                    for ol in cap_light.overhead_lights:
-                        ol.intensity *= ov_scale
-                        ol.kelvin = kv
-                        if lv.diffuser_jitter:
-                            ol.offset_x += random.uniform(-0.45, 0.45)
-                            ol.offset_z += random.uniform(-0.45, 0.45)
-                    led_val = random.uniform(lv.led_min, max(lv.led_min, lv.led_max))
-                    cap_light.led_left_brightness = led_val
-                    cap_light.led_right_brightness = led_val
-                    cap_light.exposure = random.uniform(lv.exposure_min, max(lv.exposure_min, lv.exposure_max))
-
-                nv = ui_state.noise_var
-                if nv.enabled:
-                    cap_light.surface_noise = random.uniform(nv.surface_noise_min, max(nv.surface_noise_min, nv.surface_noise_max))
-                    cap_light.noise_seed = random.uniform(0.0, 1000.0)
-                    globals()["_last_victim_grain"] = random.uniform(nv.cam_grain_min, max(nv.cam_grain_min, nv.cam_grain_max))
-                    globals()["_last_victim_jpeg"] = random.randint(min(100, nv.jpeg_quality_min), 100)
-                else:
-                    globals()["_last_victim_grain"] = 0.0
-                    globals()["_last_victim_jpeg"] = 100
-
-                renderer.render_shadow_map(robot_model, led_pos=v_led_pos, led_dir=v_led_dir, lighting=cap_light)
-                rig.render_victim_pose(renderer, c_pos, c_rot, robot_model, v_led_pos, v_led_dir, cap_light, fisheye)
+                globals()["_last_victim_grain"] = sp.grain_sigma
+                globals()["_last_victim_jpeg"] = sp.jpeg_quality
+                renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
+                rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
                 globals()["_victim_frame_gen"] = globals().get("_victim_frame_gen", 0) + 1
                 ui_state.victim_view_info = (
                     f"Victim: {v.id} ({v.type}: {v.subtype})\n"
                     f"Floor {v.elevation_level} | Cell ({v.col},{v.row}) {v.wall_side}\n"
-                    f"Dist: {dist*100:.1f} cm | H: {(cam_y-base_y)*100:.1f} cm | Yaw: {math.degrees(yaw_j):+.1f} deg\n"
-                    f"LED: {cap_light.led_left_brightness:.2f} | Exp: {cap_light.exposure:.2f} | "
-                    f"Temp: {cap_light.overhead_lights[0].kelvin:.0f}K"
+                    f"Dist: {sp.dist_m*100:.1f} cm | H: {sp.cam_height_m*100:.1f} cm | Yaw: {sp.yaw_deg:+.1f} deg\n"
+                    f"LED: {sp.lighting.led_left_brightness:.2f} | Exp: {sp.lighting.exposure:.2f} | "
+                    f"Temp: {sp.lighting.overhead_lights[0].kelvin:.0f}K | Noise: {sp.lighting.surface_noise:.2f}"
                 )
+        if actions.export_dataset:
+            pool = filter_victims_by_category(maze.victims, ui_state.victim_category_idx)
+            if pool:
+                res = export_32x32_dataset(
+                    maze=maze,
+                    victims=pool,
+                    renderer=renderer,
+                    rig=rig,
+                    fisheye=fisheye,
+                    robot_model=robot_model,
+                    wall_aabbs=robot.wall_aabbs,
+                    base_lighting=lighting,
+                    graph=ui_state.vision.graph,
+                    out_dir=root_dir / ui_state.dataset_out_dir.strip(),
+                    num_samples=ui_state.dataset_samples,
+                    pose_range=ui_state.pose_range,
+                    light_var=ui_state.light_var,
+                    noise_var=ui_state.noise_var,
+                    seed=ui_state.dataset_seed,
+                )
+                ui_state.dataset_status = f"Exported {res['count']} samples ({len(res['classes'])} classes)"
+            else:
+                ui_state.dataset_status = "No victims in selected category."
         ctx.screen.use()
         imgui.render()
         impl.render(imgui.get_draw_data())
