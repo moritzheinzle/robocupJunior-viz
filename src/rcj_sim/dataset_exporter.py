@@ -671,6 +671,7 @@ def iter_export_32x32_dataset(
     curriculum_seed: int | None = None,
     smiley_var: Any = None,
     group_unknown: bool = False,
+    append: bool = False,
 ):
     """Incrementally render and export N labeled 32x32 samples, yielding progress tuples."""
     solid_walls = collect_solid_walls(maze)
@@ -690,6 +691,9 @@ def iter_export_32x32_dataset(
     images: list[np.ndarray] = []
     labels: list[str] = []
     meta_lines: list[str] = []
+    if append and (out_dir / "metadata.jsonl").exists():
+        meta_lines = [ln for ln in (out_dir / "metadata.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    start_offset = len(meta_lines)
     gt_valid = 0
     fp_saved = 0
     missed = 0
@@ -718,7 +722,7 @@ def iter_export_32x32_dataset(
                     lbl = "unknown" if group_unknown else f"fake_{kind}"
                     cls_dir = out_dir / lbl
                     cls_dir.mkdir(parents=True, exist_ok=True)
-                    rel_file = f"{lbl}/{idx:05d}.png"
+                    rel_file = f"{lbl}/{start_offset + idx:05d}.png"
                     cv2.imwrite(str(out_dir / rel_file), gray)
                     images.append(gray)
                     labels.append(lbl)
@@ -879,7 +883,7 @@ def iter_export_32x32_dataset(
 
             cls_dir = out_dir / lbl
             cls_dir.mkdir(parents=True, exist_ok=True)
-            rel_file = f"{lbl}/{idx:05d}.png"
+            rel_file = f"{lbl}/{start_offset + idx:05d}.png"
             cv2.imwrite(str(out_dir / rel_file), gray)
 
             images.append(gray)
@@ -953,6 +957,7 @@ def export_32x32_dataset(
     curriculum_seed: int | None = None,
     smiley_var: Any = None,
     group_unknown: bool = False,
+    append: bool = False,
 ) -> dict[str, Any]:
     """Render and export N labeled 32x32 samples synchronously."""
     final_res: dict[str, Any] = {}
@@ -984,6 +989,7 @@ def export_32x32_dataset(
         curriculum_seed=curriculum_seed,
         smiley_var=smiley_var,
         group_unknown=group_unknown,
+        append=append,
     ):
         if res is not None:
             final_res = res
@@ -1197,5 +1203,174 @@ def generate_grayscale_fakes_into_dataset(
         "total": len(all_lines),
         "size": int(size),
         "label": label,
+        "out_dir": str(out_dir),
+    }
+
+
+def generate_synthetic_2d_smiley_patch(
+    subtype: str,
+    size: int,
+    rng: random.Random,
+    smiley_var: Any = None,
+    perspective_max_deg: float = 28.0,
+    noise_max: float = 10.0,
+    blur_prob: float = 0.60,
+    jpeg_min: int = 55,
+    bw_mode: bool = False,
+) -> np.ndarray:
+    """Render a realistic 32x32/64x64 grayscale (or Otsu BW) smiley patch without 3D/ROI."""
+    sz = max(16, int(size))
+    hi = 128
+    np_rng = np.random.default_rng(rng.randrange(0, 2**31 - 1))
+
+    for _attempt in range(8):
+        v = _build_synthetic_victim(
+            0, 0, 0, "north", subtype, 0.30, 0.15, rng, smiley_var=smiley_var
+        )
+        rgba = generate_victim_pbr(v, size=hi).albedo
+        bgr = cv2.cvtColor(rgba[:, :, :3], cv2.COLOR_RGB2BGR)
+        gray_fg = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        alpha = (rgba[:, :, 3].astype(np.float32) / 255.0)
+
+        # Randomized wall lighting gradient background
+        bg_val = rng.uniform(135.0, 240.0) if rng.random() < 0.85 else rng.uniform(60.0, 130.0)
+        yy, xx = np.mgrid[0:hi, 0:hi].astype(np.float32) / float(hi)
+        bg = np.clip(
+            bg_val + rng.uniform(-30.0, 30.0) * (xx - 0.5) + rng.uniform(-30.0, 30.0) * (yy - 0.5),
+            0.0,
+            255.0,
+        )
+        comp = gray_fg * alpha + bg * (1.0 - alpha)
+
+        # Randomize global brightness / contrast jitter
+        gain = rng.uniform(0.68, 1.28)
+        bias = rng.uniform(-24.0, 24.0)
+        comp = np.clip(comp * gain + bias, 0.0, 255.0).astype(np.uint8)
+
+        # 2D perspective tilt + scale + shift jitter (simulates camera angle without 3D)
+        margin = int(hi * rng.uniform(0.02, 0.12))
+        src_pts = np.float32([[0, 0], [hi - 1, 0], [hi - 1, hi - 1], [0, hi - 1]])
+        tilt = max(0.0, min(0.24, perspective_max_deg / 120.0))
+        j = hi * tilt
+        dst_pts = np.float32([
+            [margin + rng.uniform(-j, j), margin + rng.uniform(-j, j)],
+            [hi - 1 - margin + rng.uniform(-j, j), margin + rng.uniform(-j, j)],
+            [hi - 1 - margin + rng.uniform(-j, j), hi - 1 - margin + rng.uniform(-j, j)],
+            [margin + rng.uniform(-j, j), hi - 1 - margin + rng.uniform(-j, j)],
+        ])
+        M = cv2.getPerspectiveTransform(src_pts, dst_pts)
+        warped = cv2.warpPerspective(comp, M, (hi, hi), borderMode=cv2.BORDER_REPLICATE)
+
+        if rng.random() < blur_prob:
+            k = rng.choice((3, 5))
+            warped = cv2.GaussianBlur(warped, (k, k), rng.uniform(0.4, 1.3))
+
+        if jpeg_min < 98 and rng.random() < 0.45:
+            q = rng.randint(max(30, int(jpeg_min)), 96)
+            ok, enc = cv2.imencode(".jpg", warped, [cv2.IMWRITE_JPEG_QUALITY, q])
+            if ok:
+                dec = cv2.imdecode(enc, cv2.IMREAD_GRAYSCALE)
+                if dec is not None:
+                    warped = dec
+
+        patch = cv2.resize(warped, (sz, sz), interpolation=cv2.INTER_AREA)
+        sigma = rng.uniform(0.5, max(1.0, float(noise_max)))
+        patch = np.clip(patch.astype(np.float32) + np_rng.normal(0.0, sigma, patch.shape), 0.0, 255.0).astype(np.uint8)
+        if bw_mode:
+            _, patch = cv2.threshold(patch, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+
+        if int(patch.max()) - int(patch.min()) >= 10:
+            return patch
+    return patch
+
+
+def generate_fast_2d_dataset(
+    out_dir: Path,
+    num_samples: int,
+    size: int = 32,
+    seed: int = 123,
+    class_preset_idx: int = 0,
+    smiley_var: Any = None,
+    group_unknown: bool = True,
+    bw_mode: bool = False,
+    perspective_max_deg: float = 28.0,
+    noise_max: float = 10.0,
+    append: bool = False,
+) -> dict[str, Any]:
+    """Generate a full labeled 32x32/64x64 dataset directly in 2D without 3D rendering or ROI."""
+    import shutil
+
+    if not append and out_dir.exists():
+        shutil.rmtree(out_dir, ignore_errors=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    meta_file = out_dir / "metadata.jsonl"
+    existing_lines: list[str] = []
+    if append and meta_file.exists():
+        existing_lines = [ln for ln in meta_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
+
+    if 0 <= class_preset_idx < len(SYNTH_CLASS_PRESETS):
+        pool = list(SYNTH_CLASS_PRESETS[class_preset_idx][1])
+    else:
+        pool = ["happy", "sad", "neutral", "__random_unknown__"]
+
+    rng = random.Random(int(seed))
+    start_idx = len(existing_lines)
+    new_lines: list[str] = []
+    images: list[np.ndarray] = []
+    labels: list[str] = []
+
+    for i in range(int(num_samples)):
+        sub = pool[i % len(pool)]
+        if sub == "__random_unknown__" or sub.startswith("fake"):
+            patch, kind = generate_grayscale_fake_patch(size, rng)
+            if bw_mode:
+                _, patch = cv2.threshold(patch, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+            lbl = "unknown" if group_unknown else (kind if kind.startswith("fake_") else f"fake_{kind}")
+            src_type = "synthetic_gray_fake"
+        else:
+            patch = generate_synthetic_2d_smiley_patch(
+                sub,
+                size=size,
+                rng=rng,
+                smiley_var=smiley_var,
+                perspective_max_deg=perspective_max_deg,
+                noise_max=noise_max,
+                bw_mode=bw_mode,
+            )
+            lbl = sub
+            kind = sub
+            src_type = "synthetic_2d_smiley"
+
+        cls_dir = out_dir / lbl
+        cls_dir.mkdir(parents=True, exist_ok=True)
+        rel_file = f"{lbl}/fast2d_{start_idx + i:05d}.png"
+        cv2.imwrite(str(out_dir / rel_file), patch)
+        images.append(patch)
+        labels.append(lbl)
+        new_lines.append(
+            json.dumps({
+                "file": rel_file,
+                "label": lbl,
+                "victim_id": f"fast2d_{start_idx + i:05d}",
+                "type": src_type,
+                "subtype": kind,
+                "size": int(size),
+            })
+        )
+
+    all_lines = existing_lines + new_lines
+    meta_file.write_text("\n".join(all_lines) + "\n", encoding="utf-8")
+    if images and not append:
+        np.savez_compressed(
+            out_dir / "dataset.npz",
+            images=np.stack(images, axis=0),
+            labels=np.array(labels),
+        )
+    return {
+        "added": int(num_samples),
+        "total": len(all_lines),
+        "size": int(size),
+        "classes": sorted(set(labels)),
         "out_dir": str(out_dir),
     }

@@ -279,3 +279,42 @@ def test_generate_grayscale_fakes_into_dataset(tmp_path: Path) -> None:
     lines64 = [json.loads(ln) for ln in (ds64 / "metadata.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
     img64 = cv2.imread(str(ds64 / lines64[0]["file"]), cv2.IMREAD_GRAYSCALE)
     assert img64 is not None and img64.shape == (64, 64)
+
+
+def test_generate_fast_2d_dataset_and_append(tmp_path: Path) -> None:
+    import cv2
+    from rcj_sim.dataset_exporter import generate_fast_2d_dataset
+    from rcj_sim.ui_overlay import SmileyVarianceConfig
+
+    out_dir = tmp_path / "fast2d"
+    sv = SmileyVarianceConfig(rot_max_deg=180.0)
+    r1 = generate_fast_2d_dataset(
+        out_dir=out_dir,
+        num_samples=16,
+        size=32,
+        seed=11,
+        class_preset_idx=0,  # 4-Class CNN (happy/sad/neutral + unknown)
+        smiley_var=sv,
+        group_unknown=True,
+        bw_mode=False,
+        append=False,
+    )
+    assert r1["added"] == 16 and r1["total"] == 16
+    assert set(r1["classes"]) == {"happy", "sad", "neutral", "unknown"}
+
+    r2 = generate_fast_2d_dataset(
+        out_dir=out_dir,
+        num_samples=8,
+        size=32,
+        seed=22,
+        class_preset_idx=2,  # Valid Smileys
+        smiley_var=sv,
+        group_unknown=True,
+        bw_mode=True,
+        append=True,
+    )
+    assert r2["added"] == 8 and r2["total"] == 24
+    lines = [json.loads(ln) for ln in (out_dir / "metadata.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(lines) == 24
+    img0 = cv2.imread(str(out_dir / lines[0]["file"]), cv2.IMREAD_GRAYSCALE)
+    assert img0 is not None and img0.shape == (32, 32)

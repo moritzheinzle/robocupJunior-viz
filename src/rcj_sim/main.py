@@ -819,6 +819,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     curriculum_seed=ui_state.dataset_curriculum_seed,
                     smiley_var=ui_state.smiley_var,
                     group_unknown=ui_state.dataset_group_unknown,
+                    append=ui_state.dataset_append,
                 )
                 ui_state.dataset_exporting = True
                 ui_state.dataset_progress = 0.0
