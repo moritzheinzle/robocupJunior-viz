@@ -464,10 +464,8 @@ def draw_cm5_lens_calib_controls(
     if imgui.button("Clear Frames##cm5l", (btn_w, 24.0)):
         clear_pi_frames(state, root_dir=root_dir)
 
-    imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
     if imgui.button("Calibrate & Apply from CM5", (-1, 28.0)):
         calibrate_and_apply_pi(state, fisheye, root_dir / calib_json_path.strip(), root_dir=root_dir)
-    imgui.pop_style_color()
     if state.last_rms is not None:
         imgui.text(f"CM5 Calib RMS: {state.last_rms:.4f} px")
     if state.status_msg:
@@ -487,11 +485,8 @@ def draw_cm5_tab(state: PiCalibState, root_dir: Path) -> None:
     _, state.port = imgui.input_int("Stream Port##cm5", state.port)
     _, state.remote_dir = imgui.input_text("Remote Dir##cm5", state.remote_dir)
 
-    imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
-    imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
     if imgui.button("Deploy & Start on CM5", (-1, 28.0)):
         deploy_and_start_on_pi(state, root_dir)
-    imgui.pop_style_color(2)
 
     btn_w = (imgui.get_content_region_avail().x - 8.0) * 0.5
     if not state._polling:

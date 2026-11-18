@@ -244,9 +244,9 @@ def apply_ui_theme(dark: bool = False) -> bool:
     style.frame_border_size = 1.0
     style.tab_bar_border_size = 1.0
 
-    sky_600 = (0.008, 0.518, 0.780, 1.0)
-    sky_500 = (0.055, 0.647, 0.914, 1.0)
-    sky_400 = (0.220, 0.741, 0.973, 1.0)
+    accent_main = (0.235, 0.255, 0.290, 1.0) if not dark else (0.330, 0.400, 0.500, 1.0)
+    accent_hov = (0.310, 0.335, 0.380, 1.0) if not dark else (0.410, 0.490, 0.600, 1.0)
+    accent_hi = (0.450, 0.480, 0.530, 1.0) if not dark else (0.550, 0.630, 0.740, 1.0)
 
     if not dark:
         # Cream (Light)
@@ -300,32 +300,32 @@ def apply_ui_theme(dark: bool = False) -> bool:
     style.set_color_(imgui.Col_.scrollbar_bg, bg_win)
     style.set_color_(imgui.Col_.scrollbar_grab, bg_active)
     style.set_color_(imgui.Col_.scrollbar_grab_hovered, text_dim)
-    style.set_color_(imgui.Col_.scrollbar_grab_active, sky_500)
+    style.set_color_(imgui.Col_.scrollbar_grab_active, accent_hi)
 
-    style.set_color_(imgui.Col_.check_mark, sky_600 if not dark else sky_400)
-    style.set_color_(imgui.Col_.slider_grab, sky_600 if not dark else sky_500)
-    style.set_color_(imgui.Col_.slider_grab_active, sky_400)
+    style.set_color_(imgui.Col_.check_mark, accent_main if not dark else accent_hi)
+    style.set_color_(imgui.Col_.slider_grab, accent_main if not dark else accent_hi)
+    style.set_color_(imgui.Col_.slider_grab_active, accent_hov)
 
     style.set_color_(imgui.Col_.button, btn_bg)
     style.set_color_(imgui.Col_.button_hovered, btn_hov)
-    style.set_color_(imgui.Col_.button_active, sky_600)
+    style.set_color_(imgui.Col_.button_active, accent_hov)
 
     style.set_color_(imgui.Col_.header, bg_frame)
     style.set_color_(imgui.Col_.header_hovered, bg_hover)
-    style.set_color_(imgui.Col_.header_active, sky_600)
+    style.set_color_(imgui.Col_.header_active, accent_hov)
 
     style.set_color_(imgui.Col_.separator, border)
-    style.set_color_(imgui.Col_.separator_hovered, sky_500)
-    style.set_color_(imgui.Col_.separator_active, sky_400)
+    style.set_color_(imgui.Col_.separator_hovered, accent_hov)
+    style.set_color_(imgui.Col_.separator_active, accent_hi)
 
     style.set_color_(imgui.Col_.tab, tab_bg)
-    style.set_color_(imgui.Col_.tab_hovered, (0.85, 0.93, 0.98, 1.0) if not dark else (0.12, 0.36, 0.56, 1.0))
-    style.set_color_(imgui.Col_.tab_selected, (0.78, 0.89, 0.97, 1.0) if not dark else (0.09, 0.31, 0.50, 1.0))
-    style.set_color_(imgui.Col_.tab_selected_overline, sky_600 if not dark else sky_400)
+    style.set_color_(imgui.Col_.tab_hovered, bg_hover)
+    style.set_color_(imgui.Col_.tab_selected, bg_frame if not dark else (0.24, 0.30, 0.39, 1.0))
+    style.set_color_(imgui.Col_.tab_selected_overline, accent_main if not dark else accent_hi)
     style.set_color_(imgui.Col_.tab_dimmed, title_bg)
     style.set_color_(imgui.Col_.tab_dimmed_selected, bg_hover)
-    style.set_color_(imgui.Col_.plot_histogram, sky_600 if not dark else sky_500)
-    style.set_color_(imgui.Col_.plot_histogram_hovered, sky_500 if not dark else sky_400)
+    style.set_color_(imgui.Col_.plot_histogram, (0.24, 0.52, 0.36, 1.0) if not dark else (0.28, 0.62, 0.44, 1.0))
+    style.set_color_(imgui.Col_.plot_histogram_hovered, (0.28, 0.60, 0.42, 1.0))
     style.set_color_(imgui.Col_.table_header_bg, bg_frame)
     style.set_color_(imgui.Col_.table_border_strong, border)
     style.set_color_(imgui.Col_.table_border_light, border)
@@ -402,8 +402,9 @@ def _draw_top_bar(
                 imgui.same_line()
             is_active = ui_state.active_workspace == idx
             if is_active:
-                imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
-                imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
+                act_bg = (0.24, 0.26, 0.30, 1.0) if not ui_state.dark_theme else (0.27, 0.34, 0.44, 1.0)
+                imgui.push_style_color(imgui.Col_.button, act_bg)
+                imgui.push_style_color(imgui.Col_.text, (0.98, 0.98, 0.96, 1.0))
             if imgui.button(title):
                 ui_state.active_workspace = idx
             if is_active:
@@ -434,8 +435,8 @@ def _draw_top_bar(
             imgui.same_line()
             was_follow = ui_state.follow_robot
             if was_follow:
-                imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
-                imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
+                imgui.push_style_color(imgui.Col_.button, (0.24, 0.26, 0.30, 1.0) if not ui_state.dark_theme else (0.27, 0.34, 0.44, 1.0))
+                imgui.push_style_color(imgui.Col_.text, (0.98, 0.98, 0.96, 1.0))
             if imgui.button("Follow"):
                 ui_state.follow_robot = not ui_state.follow_robot
             if was_follow:
@@ -949,12 +950,10 @@ def draw_hud(
                     [p[0] for p in SYNTH_CLASS_PRESETS],
                 )
             imgui.spacing()
-            imgui.push_style_color(imgui.Col_.button, (0.20, 0.52, 0.82, 1.0))
-            if imgui.button("Capture Random Victim View (N)", (-1, 36.0)):
+            if imgui.button("Capture Random Victim View (N)", (-1, 34.0)):
                 actions.capture_victim_view = True
             if not imgui.get_io().want_capture_keyboard and imgui.is_key_pressed(imgui.Key.n, False):
                 actions.capture_victim_view = True
-            imgui.pop_style_color()
             imgui.spacing()
             imgui.separator()
             pr = ui_state.pose_range
@@ -1132,10 +1131,8 @@ def draw_hud(
                     if imgui.button("Cancel Export##dsg3d", (-1, 26.0)):
                         actions.cancel_export = True
                 else:
-                    imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
                     if imgui.button("Export 3D PBR Dataset", (-1, 32.0)):
                         actions.export_dataset = True
-                    imgui.pop_style_color()
 
             if ui_state.dataset_status:
                 imgui.text_wrapped(ui_state.dataset_status)

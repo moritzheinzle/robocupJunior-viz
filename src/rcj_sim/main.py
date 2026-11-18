@@ -326,26 +326,25 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
         if ui_state.active_workspace == 0:
             orbit.handle_mouse(window, io.want_capture_mouse and not ui_state.sim_view_hovered)
 
-        # Keyboard controls (WASD / Arrows + Space for Auto-Explore)
+        # Keyboard controls (WASD / Arrows + Space for Auto-Explore) - available from every tab
         fwd_in = 0.0
         turn_in = 0.0
         if not io.want_capture_keyboard:
-            if need_3d_sim:
-                if glfw.get_key(window, glfw.KEY_W) == glfw.PRESS or glfw.get_key(window, glfw.KEY_UP) == glfw.PRESS:
-                    fwd_in += 1.0
-                if glfw.get_key(window, glfw.KEY_S) == glfw.PRESS or glfw.get_key(window, glfw.KEY_DOWN) == glfw.PRESS:
-                    fwd_in -= 1.0
-                if glfw.get_key(window, glfw.KEY_A) == glfw.PRESS or glfw.get_key(window, glfw.KEY_LEFT) == glfw.PRESS:
-                    turn_in += 1.0
-                if glfw.get_key(window, glfw.KEY_D) == glfw.PRESS or glfw.get_key(window, glfw.KEY_RIGHT) == glfw.PRESS:
-                    turn_in -= 1.0
+            if glfw.get_key(window, glfw.KEY_W) == glfw.PRESS or glfw.get_key(window, glfw.KEY_UP) == glfw.PRESS:
+                fwd_in += 1.0
+            if glfw.get_key(window, glfw.KEY_S) == glfw.PRESS or glfw.get_key(window, glfw.KEY_DOWN) == glfw.PRESS:
+                fwd_in -= 1.0
+            if glfw.get_key(window, glfw.KEY_A) == glfw.PRESS or glfw.get_key(window, glfw.KEY_LEFT) == glfw.PRESS:
+                turn_in += 1.0
+            if glfw.get_key(window, glfw.KEY_D) == glfw.PRESS or glfw.get_key(window, glfw.KEY_RIGHT) == glfw.PRESS:
+                turn_in -= 1.0
 
             space_down = glfw.get_key(window, glfw.KEY_SPACE) == glfw.PRESS
             if space_down and not space_was_down:
                 robot.auto_explore = not robot.auto_explore
             space_was_down = space_down
 
-        if need_3d_sim:
+        if need_3d_sim or fwd_in != 0.0 or turn_in != 0.0:
             robot.update(dt, fwd_in, turn_in)
             if ui_state.live_server.running and not robot.auto_explore:
                 with ui_state.live_server.state.lock:
@@ -466,19 +465,29 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 debug_lines.render(vp_main, segs)
         else:
             if ui_state.active_workspace == 3 and ui_state.vision.source_mode in (1, 2, 3):
-                renderer.render_shadow_map(robot_model, led_pos=led_pos, led_dir=led_dir, lighting=lighting)
-                rig.render(
-                    renderer=renderer,
-                    left_pos=l_pos,
-                    left_rot=l_rot,
-                    right_pos=r_pos,
-                    right_rot=r_rot,
-                    robot_model=robot_model,
-                    led_pos=led_pos,
-                    led_dir=led_dir,
-                    lighting=lighting,
-                    params=fisheye,
+                ol0 = lighting.overhead_lights[0] if lighting.overhead_lights else None
+                vis_sig = (
+                    round(robot.x, 4), round(robot.z, 4), round(robot.yaw_rad, 4),
+                    len(renderer.static_items), round(lighting.exposure, 2),
+                    round(lighting.led_left_brightness, 2), round(lighting.led_right_brightness, 2),
+                    round(fisheye.fov_deg, 1), round(fisheye.k1, 4), round(fisheye.k2, 4),
+                    round(ol0.intensity, 2) if ol0 else 0.0,
                 )
+                if globals().get("_last_sim_sig") != vis_sig:
+                    globals()["_last_sim_sig"] = vis_sig
+                    renderer.render_shadow_map(robot_model, led_pos=led_pos, led_dir=led_dir, lighting=lighting)
+                    rig.render(
+                        renderer=renderer,
+                        left_pos=l_pos,
+                        left_rot=l_rot,
+                        right_pos=r_pos,
+                        right_rot=r_rot,
+                        robot_model=robot_model,
+                        led_pos=led_pos,
+                        led_dir=led_dir,
+                        lighting=lighting,
+                        params=fisheye,
+                    )
             if ui_state.active_workspace == 3:
                 vs = ui_state.vision
                 vs.graph.active_calib = fisheye

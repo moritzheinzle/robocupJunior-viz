@@ -432,8 +432,8 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
                 imgui.same_line()
             is_act = idx == state.active_tab_idx
             if is_act:
-                imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
-                imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
+                imgui.push_style_color(imgui.Col_.button, (0.24, 0.26, 0.30, 1.0) if not dark_theme else (0.27, 0.34, 0.44, 1.0))
+                imgui.push_style_color(imgui.Col_.text, (0.98, 0.98, 0.96, 1.0))
             if imgui.button(f"{tab.name}##vtab{idx}"):
                 state.active_tab_idx = idx
             if is_act:

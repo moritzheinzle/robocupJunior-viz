@@ -336,7 +336,7 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
                 is_sel = state.selected_sample_idx == s.idx
                 sr_entry = state.tester.sample_results.get(s.idx)
                 if is_sel:
-                    imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
+                    imgui.push_style_color(imgui.Col_.button, (0.28, 0.33, 0.40, 1.0))
                 elif sr_entry is not None:
                     if not sr_entry[2]:
                         imgui.push_style_color(imgui.Col_.button, (0.76, 0.18, 0.18, 0.85))
@@ -413,10 +413,8 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
             if imgui.button("Cancel Training##tr", (-1, 26.0)):
                 ts.cancel_requested = True
         else:
-            imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
             if imgui.button("Train & Export ONNX", (-1, 32.0)):
                 start_cnn_training(ts, root_dir)
-            imgui.pop_style_color()
 
         imgui.text_wrapped(ts.status_msg)
         if ts.bench_summary:
