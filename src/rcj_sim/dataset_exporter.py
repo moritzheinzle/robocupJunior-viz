@@ -911,6 +911,11 @@ def iter_export_32x32_dataset(
                 else:
                     gt_valid += 1
 
+            if gray.ndim == 3:
+                gray = cv2.cvtColor(gray, cv2.COLOR_BGR2GRAY)
+            if gray.shape != (size, size):
+                gray = cv2.resize(gray, (size, size), interpolation=cv2.INTER_AREA if min(gray.shape[:2]) >= size else cv2.INTER_LINEAR)
+
             cls_dir = out_dir / lbl
             cls_dir.mkdir(parents=True, exist_ok=True)
             rel_file = f"{lbl}/{start_offset + idx:05d}.png"
