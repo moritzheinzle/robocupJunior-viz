@@ -20,6 +20,7 @@ _DATASET_KEYS = (
     "dataset_synth_all",
     "dataset_synth_preset_idx",
     "dataset_studio_1wall",
+    "dataset_include_wall_fakes",
     "dataset_curriculum_idx",
     "dataset_curriculum_seed",
 )

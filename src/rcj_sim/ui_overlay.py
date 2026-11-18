@@ -134,8 +134,9 @@ class UIState:
     dataset_save_fp: bool = True
     dataset_group_unknown: bool = True
     dataset_synth_all: bool = True
-    dataset_synth_preset_idx: int = 0
+    dataset_synth_preset_idx: int = 2  # 2 = Valid Smileys (happy/sad/neutral) only on wall
     dataset_studio_1wall: bool = False
+    dataset_include_wall_fakes: bool = False
     dataset_curriculum_idx: int = 0  # 0=off, 1=easy, 2=medium, 3=hard
     dataset_curriculum_seed: int = 123
     dataset_status: str = ""
@@ -985,6 +986,7 @@ def draw_hud(
                 elif ui_state.dataset_roi_mode == 0:
                     _, ui_state.dataset_save_fp = imgui.checkbox("Save Stray ROIs as background_fp", ui_state.dataset_save_fp)
                 _, ui_state.dataset_group_unknown = imgui.checkbox("Group Fakes/FP as 'unknown'##ds", ui_state.dataset_group_unknown)
+                _, ui_state.dataset_include_wall_fakes = imgui.checkbox("Include 3D Wall Fakes##ds", ui_state.dataset_include_wall_fakes)
                 if ui_state.dataset_roi_mode in (0, 2):
                     roi_opts = get_dataset_roi_script_options(Path(__file__).resolve().parents[2])
                     ui_state.dataset_roi_script_idx = min(ui_state.dataset_roi_script_idx, len(roi_opts) - 1)

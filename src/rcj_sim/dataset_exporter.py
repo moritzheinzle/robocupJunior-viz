@@ -713,6 +713,27 @@ def iter_export_32x32_dataset(
                     subtype = synth_pool[idx % len(synth_pool)]
                 if subtype == "__random_unknown__":
                     subtype = rng.choice(SYNTH_FAKE_SUBTYPES)
+                if not include_fakes and subtype.startswith("fake"):
+                    gray, kind = generate_grayscale_fake_patch(32, rng)
+                    lbl = "unknown" if group_unknown else f"fake_{kind}"
+                    cls_dir = out_dir / lbl
+                    cls_dir.mkdir(parents=True, exist_ok=True)
+                    rel_file = f"{lbl}/{idx:05d}.png"
+                    cv2.imwrite(str(out_dir / rel_file), gray)
+                    images.append(gray)
+                    labels.append(lbl)
+                    meta_lines.append(
+                        json.dumps({
+                            "file": rel_file,
+                            "label": lbl,
+                            "victim_id": f"gray_fake_{idx:05d}",
+                            "type": "synthetic_gray_fake",
+                            "subtype": kind,
+                            "roi_mode": roi_mode,
+                        })
+                    )
+                    gt_valid += 1
+                    break
                 cand_v = _build_synthetic_victim(
                     0, 0, 0, "north", subtype,
                     maze.settings.tile_size_m, maze.settings.wall_height_m, rng, smiley_var=smiley_var,

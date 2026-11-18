@@ -711,11 +711,15 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
         if actions.capture_victim_view:
             save_last_victim_preset(root_dir, ui_state)
             pool = filter_victims_by_category(maze.victims, ui_state.victim_category_idx)
+            if not ui_state.dataset_include_wall_fakes and ui_state.victim_category_idx == 0:
+                pool = [pv for pv in pool if not pv.subtype.startswith("fake")]
             if not pool and not (ui_state.dataset_studio_1wall and ui_state.dataset_synth_all):
                 ui_state.victim_view_info = "No victims in selected category."
             else:
                 if ui_state.dataset_studio_1wall and ui_state.dataset_synth_all and ui_state.victim_view_idx == 0:
                     c_pool = SYNTH_CLASS_PRESETS[ui_state.dataset_synth_preset_idx][1]
+                    if not ui_state.dataset_include_wall_fakes:
+                        c_pool = [s for s in c_pool if not s.startswith("fake") and s != "__random_unknown__"] or ["happy", "sad", "neutral"]
                     v = _build_synthetic_victim(
                         0, 0, 0, "north", random.choice(c_pool),
                         maze.settings.tile_size_m, maze.settings.wall_height_m, random.Random(),
@@ -782,6 +786,8 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
         if actions.export_dataset and not ui_state.dataset_exporting:
             save_last_victim_preset(root_dir, ui_state)
             pool = filter_victims_by_category(maze.victims, ui_state.victim_category_idx)
+            if not ui_state.dataset_include_wall_fakes and ui_state.victim_category_idx == 0:
+                pool = [pv for pv in pool if not pv.subtype.startswith("fake")]
             if pool or ui_state.dataset_studio_1wall:
                 roi_graph = resolve_dataset_roi_graph(ui_state, root_dir)
                 roi_graph.active_calib = fisheye
@@ -805,7 +811,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     gt_bw_mode=ui_state.dataset_gt_bw,
                     save_fp_negatives=ui_state.dataset_save_fp,
                     synthesize_variations=ui_state.dataset_synth_all,
-                    include_fakes=(ui_state.victim_category_idx != 1),
+                    include_fakes=ui_state.dataset_include_wall_fakes,
                     synth_class_preset_idx=ui_state.dataset_synth_preset_idx,
                     use_studio_1wall=ui_state.dataset_studio_1wall,
                     victim_items=victim_items,  # type: ignore[arg-type]
