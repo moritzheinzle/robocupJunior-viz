@@ -557,10 +557,9 @@ def build_victim_mesh(maze: MazeData, victim: VictimSpec) -> MeshData:
         right = np.array([0.0, 0.0, 1.0], dtype=np.float32)
 
     up = np.array([0.0, 1.0, 0.0], dtype=np.float32)
-    rad = math.radians(victim.rotation_deg)
-    c, sn = math.cos(rad), math.sin(rad)
-    r_rot = right * c + up * sn
-    u_rot = -right * sn + up * c
+    # Rotation is applied in generate_victim_pbr so refresh_victim_gpu_material updates it without mesh rebuilds
+    r_rot = right
+    u_rot = up
 
     p0 = tuple((center - r_rot * card_half - u_rot * card_half).tolist())
     p1 = tuple((center + r_rot * card_half - u_rot * card_half).tolist())

@@ -199,3 +199,14 @@ def test_smiley_contrast_guard_and_skip_even_roi(tmp_path: Path, gl_ctx: moderng
     )
     assert res["count"] == 0
     assert res["missed"] == 4
+
+
+def test_smiley_rotation_reflected_in_pbr_texture() -> None:
+    from rcj_sim.maze_schema import SmileyStyle, VictimSpec
+    from rcj_sim.textures import generate_victim_pbr
+
+    v0 = VictimSpec(id="r0", col=0, row=0, wall_side="north", type="smiley", subtype="happy", rotation_deg=0.0, style=SmileyStyle())
+    v45 = VictimSpec(id="r0", col=0, row=0, wall_side="north", type="smiley", subtype="happy", rotation_deg=45.0, style=SmileyStyle())
+    a0 = generate_victim_pbr(v0, size=128).albedo
+    a45 = generate_victim_pbr(v45, size=128).albedo
+    assert not np.array_equal(a0, a45)

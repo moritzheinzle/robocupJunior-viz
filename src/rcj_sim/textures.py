@@ -467,6 +467,9 @@ def generate_victim_pbr(victim: VictimSpec, size: int = 256) -> PBRTextureSet:
                         width=sw,
                     )
 
+        if abs(victim.rotation_deg) > 0.1:
+            img = img.rotate(-victim.rotation_deg, resample=Image.Resampling.BICUBIC, fillcolor=card_bg + (255,))
+
     # Subtle card border
     draw_border = ImageDraw.Draw(img)
     draw_border.rectangle([0, 0, ss - 1, ss - 1], outline=(180, 180, 180, 255), width=4)
