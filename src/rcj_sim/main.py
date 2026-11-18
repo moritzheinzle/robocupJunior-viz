@@ -720,6 +720,8 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     synth_class_preset_idx=ui_state.dataset_synth_preset_idx,
                     use_studio_1wall=ui_state.dataset_studio_1wall,
                     victim_items=victim_items,  # type: ignore[arg-type]
+                    difficulty=("off", "easy", "medium", "hard")[min(max(ui_state.dataset_curriculum_idx, 0), 3)],
+                    curriculum_seed=ui_state.dataset_curriculum_seed,
                 )
                 ui_state.dataset_status = (
                     f"Exported {res['count']} samples (GT:{res['gt_valid']} FP:{res['fp_saved']} Miss:{res['missed']})"

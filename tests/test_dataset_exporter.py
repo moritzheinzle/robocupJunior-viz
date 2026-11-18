@@ -59,6 +59,9 @@ def test_export_32x32_dataset_end_to_end(tmp_path: Path, gl_ctx: moderngl.Contex
     first = json.loads(lines[0])
     assert (out_dir / first["file"]).exists()
     assert first["gt_iou"] == 1.0
+    assert first["difficulty"] == "medium"
+    assert first["curriculum_seed"] == 99
+    assert "occluded" in first and "glare" in first and "low_contrast" in first
 
     # Also test Vision ROI + IoU Check mode (roi_mode=0)
     out_iou = tmp_path / "ds_iou"
@@ -82,3 +85,68 @@ def test_export_32x32_dataset_end_to_end(tmp_path: Path, gl_ctx: moderngl.Contex
         save_fp_negatives=True,
     )
     assert res_iou["count"] + res_iou["missed"] == 3
+
+
+def test_curriculum_difficulty_presets_and_seed_reproducibility(tmp_path: Path, gl_ctx: moderngl.Context) -> None:
+    maze = load_maze(Path("assets/practice-2027.rcjmaze.json"))
+    renderer = PBRRenderer(gl_ctx, maze_extent_m=2.4)
+    robot = RobotController(maze, [])
+    rig = DualFisheyeRig(gl_ctx, cube_size=128, out_width=320, out_height=240)
+    graph = build_default_smiley_graph()
+
+    out_easy = tmp_path / "ds_easy"
+    export_32x32_dataset(
+        maze=maze,
+        victims=maze.victims[:2],
+        renderer=renderer,
+        rig=rig,
+        fisheye=FisheyeParams(),
+        robot_model=robot.model_matrix(),
+        wall_aabbs=robot.wall_aabbs,
+        base_lighting=LightingSettings(),
+        graph=graph,
+        out_dir=out_easy,
+        num_samples=6,
+        pose_range=RobotPoseRangeConfig(),
+        light_var=LightingVarianceConfig(),
+        noise_var=NoiseVarianceConfig(),
+        seed=42,
+        roi_mode=1,
+        use_studio_1wall=True,
+        difficulty="easy",
+        curriculum_seed=314,
+    )
+    easy_meta = [json.loads(line) for line in (out_easy / "metadata.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert len(easy_meta) == 6
+    assert all(m["difficulty"] == "easy" and m["curriculum_seed"] == 314 for m in easy_meta)
+    assert not any(m["occluded"] or m["glare"] or m["low_contrast"] for m in easy_meta)
+
+    hard_runs = []
+    for sub in ("ds_hard_a", "ds_hard_b"):
+        out_hard = tmp_path / sub
+        export_32x32_dataset(
+            maze=maze,
+            victims=maze.victims[:2],
+            renderer=renderer,
+            rig=rig,
+            fisheye=FisheyeParams(),
+            robot_model=robot.model_matrix(),
+            wall_aabbs=robot.wall_aabbs,
+            base_lighting=LightingSettings(),
+            graph=graph,
+            out_dir=out_hard,
+            num_samples=10,
+            pose_range=RobotPoseRangeConfig(),
+            light_var=LightingVarianceConfig(),
+            noise_var=NoiseVarianceConfig(),
+            seed=42,
+            roi_mode=1,
+            use_studio_1wall=True,
+            difficulty="hard",
+            curriculum_seed=999,
+        )
+        hard_runs.append([json.loads(line) for line in (out_hard / "metadata.jsonl").read_text(encoding="utf-8").splitlines()])
+
+    assert hard_runs[0] == hard_runs[1]
+    assert all(m["difficulty"] == "hard" and m["curriculum_seed"] == 999 for m in hard_runs[0])
+    assert any(m["occluded"] or m["glare"] or m["low_contrast"] for m in hard_runs[0])

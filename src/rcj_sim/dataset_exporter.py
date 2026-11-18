@@ -63,6 +63,88 @@ class VictimSamplePose:
     chromatic_shift_px: float = 0.0
 
 
+@dataclass(frozen=True)
+class CurriculumPreset:
+    """Difficulty curriculum parameters for victim & decoy generation."""
+
+    name: str
+    yaw_max_deg: float
+    occlusion_prob: float
+    occlusion_max_frac: float
+    glare_prob: float
+    glare_strength: float
+    low_contrast_prob: float
+    decoy_prob: float
+
+
+DIFFICULTY_CURRICULA: dict[str, CurriculumPreset] = {
+    "off": CurriculumPreset("off", 24.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+    "easy": CurriculumPreset("easy", 10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.10),
+    "medium": CurriculumPreset("medium", 22.0, 0.25, 0.22, 0.25, 0.45, 0.25, 0.25),
+    "hard": CurriculumPreset("hard", 36.0, 0.55, 0.38, 0.55, 0.85, 0.50, 0.40),
+}
+
+
+def apply_curriculum_artifacts(
+    src_bgr: np.ndarray,
+    gt_box: tuple[int, int, int, int] | None,
+    preset: CurriculumPreset,
+    rng: random.Random,
+) -> tuple[np.ndarray, dict[str, bool]]:
+    """Apply curriculum partial occlusion, LED glare, and low-contrast attenuation."""
+    flags = {"occluded": False, "glare": False, "low_contrast": False}
+    if gt_box is None or preset.name == "off":
+        return src_bgr, flags
+
+    h, w = src_bgr.shape[:2]
+    x0 = max(0, min(w - 1, int(gt_box[0])))
+    y0 = max(0, min(h - 1, int(gt_box[1])))
+    x1 = max(x0 + 1, min(w, int(gt_box[2])))
+    y1 = max(y0 + 1, min(h, int(gt_box[3])))
+    bw, bh = x1 - x0, y1 - y0
+    if bw < 4 or bh < 4:
+        return src_bgr, flags
+
+    out = src_bgr.copy()
+
+    if preset.low_contrast_prob > 0.0 and rng.random() < preset.low_contrast_prob:
+        roi = out[y0:y1, x0:x1].astype(np.float32)
+        mean_val = float(roi.mean())
+        alpha = rng.uniform(0.35, 0.60)
+        out[y0:y1, x0:x1] = np.clip(mean_val + (roi - mean_val) * alpha, 0, 255).astype(np.uint8)
+        flags["low_contrast"] = True
+
+    if preset.occlusion_prob > 0.0 and rng.random() < preset.occlusion_prob:
+        frac = rng.uniform(0.10, max(0.12, preset.occlusion_max_frac))
+        side = rng.choice(["left", "right", "top", "bottom"])
+        shade = rng.randint(18, 65)
+        if side == "left":
+            ox1 = min(x1, x0 + max(1, int(bw * frac)))
+            out[y0:y1, x0:ox1] = shade
+        elif side == "right":
+            ox0 = max(x0, x1 - max(1, int(bw * frac)))
+            out[y0:y1, ox0:x1] = shade
+        elif side == "top":
+            oy1 = min(y1, y0 + max(1, int(bh * frac)))
+            out[y0:oy1, x0:x1] = shade
+        else:
+            oy0 = max(y0, y1 - max(1, int(bh * frac)))
+            out[oy0:y1, x0:x1] = shade
+        flags["occluded"] = True
+
+    if preset.glare_prob > 0.0 and rng.random() < preset.glare_prob:
+        gx = rng.uniform(x0 + 0.2 * bw, x1 - 0.2 * bw)
+        gy = rng.uniform(y0 + 0.2 * bh, y1 - 0.2 * bh)
+        sigma = max(2.0, 0.24 * max(bw, bh))
+        yy, xx = np.ogrid[y0:y1, x0:x1]
+        spot = np.exp(-((xx - gx) ** 2 + (yy - gy) ** 2) / (2.0 * sigma * sigma))
+        boost = (spot[..., None] * (255.0 * preset.glare_strength)).astype(np.float32)
+        out[y0:y1, x0:x1] = np.clip(out[y0:y1, x0:x1].astype(np.float32) + boost, 0, 255).astype(np.uint8)
+        flags["glare"] = True
+
+    return out, flags
+
+
 def bbox_iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
     ix0 = max(a[0], b[0])
     iy0 = max(a[1], b[1])
@@ -500,11 +582,21 @@ def export_32x32_dataset(
     synth_class_preset_idx: int = 0,
     use_studio_1wall: bool = False,
     victim_items: dict[str, GPUDrawItem] | None = None,
+    difficulty: str = "medium",
+    curriculum_seed: int | None = None,
 ) -> dict[str, Any]:
     """Render and export N labeled 32x32 samples with visibility verification."""
     solid_walls = collect_solid_walls(maze)
     if not victims and not ((synthesize_variations or use_studio_1wall) and (solid_walls or use_studio_1wall)):
         raise ValueError("No victims or solid walls available to export.")
+
+    diff_key = difficulty.lower().strip()
+    preset = DIFFICULTY_CURRICULA.get(diff_key, DIFFICULTY_CURRICULA["medium"])
+    eff_cur_seed = seed if curriculum_seed is None else int(curriculum_seed)
+    cur_rng = random.Random(eff_cur_seed)
+    eff_pose_range = copy.copy(pose_range)
+    if preset.name != "off":
+        eff_pose_range.yaw_max_deg = preset.yaw_max_deg
 
     out_dir.mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
@@ -528,7 +620,10 @@ def export_32x32_dataset(
         gt_box = None
 
         if use_studio_1wall:
-            subtype = synth_pool[idx % len(synth_pool)]
+            if include_fakes and preset.decoy_prob > 0.0 and cur_rng.random() < preset.decoy_prob:
+                subtype = cur_rng.choice(SYNTH_FAKE_SUBTYPES)
+            else:
+                subtype = synth_pool[idx % len(synth_pool)]
             cand_v = _build_synthetic_victim(
                 0, 0, 0, "north", subtype,
                 maze.settings.tile_size_m, maze.settings.wall_height_m, rng,
@@ -536,7 +631,7 @@ def export_32x32_dataset(
             cfg_idx = idx % len(STUDIO_CONFIGS)
             sp, src_bgr, _cfg_name = render_studio_victim_pose(
                 renderer.ctx, cfg_idx, cand_v, maze.settings, rig, fisheye,
-                robot_model, pose_range, light_var, noise_var, base_lighting, rng=rng,
+                robot_model, eff_pose_range, light_var, noise_var, base_lighting, rng=rng,
             )
             v = cand_v
             lbl = victim_label(v)
@@ -551,7 +646,7 @@ def export_32x32_dataset(
                 if cand_v is None:
                     break
                 cand_sp = sample_victim_render_pose(
-                    maze, cand_v, wall_aabbs, pose_range, light_var, noise_var, base_lighting, rng=rng
+                    maze, cand_v, wall_aabbs, eff_pose_range, light_var, noise_var, base_lighting, rng=rng
                 )
                 cand_gt = project_victim_bbox_fisheye(
                     cand_sp.v_pos, cand_sp.r_wall, max(0.015, cand_v.diameter_m * 0.5),
@@ -589,6 +684,7 @@ def export_32x32_dataset(
                 if victim_items is not None and v.id in victim_items:
                     refresh_victim_gpu_material(renderer, victim_items[v.id], v)
 
+        src_bgr, cur_flags = apply_curriculum_artifacts(src_bgr, gt_box, preset, cur_rng)
         iou = 0.0
 
         if roi_mode == 1:
@@ -663,6 +759,11 @@ def export_32x32_dataset(
                 "jpeg_quality": sp.jpeg_quality,
                 "roi_count": graph.last_roi_count if roi_mode != 1 else 1,
                 "gt_iou": round(iou, 3),
+                "difficulty": preset.name,
+                "curriculum_seed": eff_cur_seed,
+                "occluded": cur_flags["occluded"],
+                "glare": cur_flags["glare"],
+                "low_contrast": cur_flags["low_contrast"],
             })
         )
 

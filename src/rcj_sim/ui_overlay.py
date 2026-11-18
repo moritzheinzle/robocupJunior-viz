@@ -112,6 +112,8 @@ class UIState:
     dataset_synth_all: bool = True
     dataset_synth_preset_idx: int = 0
     dataset_studio_1wall: bool = False
+    dataset_curriculum_idx: int = 2  # 0=off, 1=easy, 2=medium, 3=hard
+    dataset_curriculum_seed: int = 123
     dataset_status: str = ""
     calib_json_path: str = "assets/fisheye_calib.json"
     calib_board_dir: str = "assets/checkerboards"
@@ -877,6 +879,12 @@ def draw_hud(
                     _, ui_state.dataset_save_fp = imgui.checkbox("Save Stray ROIs as background_fp", ui_state.dataset_save_fp)
                 _, ui_state.dataset_samples = imgui.slider_int("Samples##ds", ui_state.dataset_samples, 20, 5000)
                 _, ui_state.dataset_seed = imgui.input_int("Seed##ds", ui_state.dataset_seed)
+                _, ui_state.dataset_curriculum_idx = imgui.combo(
+                    "Difficulty##ds",
+                    ui_state.dataset_curriculum_idx,
+                    ["Off (Manual)", "Easy", "Medium", "Hard"],
+                )
+                _, ui_state.dataset_curriculum_seed = imgui.input_int("Curriculum Seed##ds", ui_state.dataset_curriculum_seed)
                 if imgui.button("Export 32x32 Dataset", (-1, 30.0)):
                     actions.export_dataset = True
                 if ui_state.dataset_status:
