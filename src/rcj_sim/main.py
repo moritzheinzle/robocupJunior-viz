@@ -39,6 +39,7 @@ from .mesh_builder import (
     build_victim_mesh,
     build_walls_mesh,
 )
+from .cm5_vision_hub import stop_cm5_vision_polling
 from .pbr_renderer import DebugLinesRenderer, LightingSettings, PBRRenderer
 from .pi_calib_hub import stop_pi_stream_polling
 from .robot_controller import RobotController
@@ -210,6 +211,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
     posts_item = None
     victim_items: dict[str, object] = {}
     pi_stream_tex: moderngl.Texture | None = None
+    cm5_vis_tex: moderngl.Texture | None = None
     robot: RobotController
 
     def refresh_available_mazes() -> None:
@@ -696,6 +698,16 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                         pi_stream_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
                     pi_stream_tex.write(pi_rgb.tobytes())
                     ui_state.pi_calib.stream_glo = pi_stream_tex.glo
+                cm5_rgb = ui_state.cm5_vision.pop_latest_rgb()
+                if cm5_rgb is not None:
+                    ch, cw = cm5_rgb.shape[:2]
+                    if cm5_vis_tex is None or cm5_vis_tex.size != (cw, ch):
+                        if cm5_vis_tex is not None:
+                            cm5_vis_tex.release()
+                        cm5_vis_tex = ctx.texture((cw, ch), 3)
+                        cm5_vis_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
+                    cm5_vis_tex.write(cm5_rgb.tobytes())
+                    ui_state.cm5_vision.stream_glo = cm5_vis_tex.glo
             ctx.screen.use()
             ctx.viewport = (0, 0, fb_w, fb_h)
             ctx.clear(0.08, 0.09, 0.11, 1.0)
@@ -986,6 +998,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
         glfw.swap_buffers(window)
 
     stop_pi_stream_polling(ui_state.pi_calib)
+    stop_cm5_vision_polling(ui_state.cm5_vision)
     ui_state.live_server.stop()
     impl.shutdown()
     glfw.terminate()

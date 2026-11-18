@@ -15,6 +15,7 @@ from .victim_presets import (
 )
 from .dataset_exporter import SYNTH_CLASS_PRESETS
 from .fisheye_rig import DualFisheyeRig, FisheyeParams, calibrate_fisheye_from_checkerboards
+from .cm5_vision_hub import CM5VisionState, draw_cm5_vision_panel
 from .live_api import LiveRunServer
 from .maze_2d_view import Editor2DState, draw_2d_maze_canvas
 from .maze_generator import GeneratorConfig
@@ -169,6 +170,7 @@ class UIState:
     dataset_explorer: DatasetExplorerState = field(default_factory=DatasetExplorerState)
     vision: VisionState = field(default_factory=VisionState)
     pi_calib: PiCalibState = field(default_factory=PiCalibState)
+    cm5_vision: CM5VisionState = field(default_factory=CM5VisionState)
     dark_theme: bool = False
     sim_view_tex_glo: int = 0
     sim_det_left_glo: int = 0
@@ -1197,6 +1199,14 @@ def draw_hud(
         imgui.end()
 
     elif ui_state.active_workspace == 5:
-        draw_cm5_tab(ui_state.pi_calib, Path(__file__).resolve().parents[2])
+        root_p = Path(__file__).resolve().parents[2]
+        if imgui.begin_tab_bar("##CM5SubTabs"):
+            if imgui.begin_tab_item("C++ Vision Streamer (8090)")[0]:
+                draw_cm5_vision_panel(ui_state.cm5_vision, ui_state.vision.graph, root_p)
+                imgui.end_tab_item()
+            if imgui.begin_tab_item("Camera Calibration (8766)")[0]:
+                draw_cm5_tab(ui_state.pi_calib, root_p)
+                imgui.end_tab_item()
+            imgui.end_tab_bar()
 
     return actions
