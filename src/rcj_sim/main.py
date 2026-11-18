@@ -424,56 +424,72 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 globals()["_sim_tex"] = sim_tex
             ui_state.sim_view_tex_glo = sim_tex.glo
 
-            aspect = vp_w / max(vp_h, 1)
-            cam_pos = orbit.position()
-            view = mat4_look_at(cam_pos, orbit.target, np.array([0.0, 1.0, 0.0], dtype=np.float32))
-            proj = mat4_perspective(48.0, aspect, 0.03, 25.0)
-            vp_main = proj @ view
-            renderer.render_scene(
-                fbo=sim_fbo,
-                viewport=(0, 0, vp_w, vp_h),
-                vp_matrix=vp_main,
-                cam_pos=cam_pos,
-                robot_model=robot_model,
-                led_pos=led_pos,
-                led_dir=led_dir,
-                lighting=lighting,
-                include_robot=True,
+            vp_sig = (
+                scene_sig,
+                vp_w,
+                vp_h,
+                round(orbit.yaw, 4),
+                round(orbit.pitch, 4),
+                round(orbit.distance, 4),
+                round(float(orbit.target[0]), 4),
+                round(float(orbit.target[1]), 4),
+                round(float(orbit.target[2]), 4),
+                ui_state.show_debug_rays,
+                lighting.show_light_fixtures,
+                robot.victim_signal.blink_on,
             )
+            if globals().get("_last_vp_sig") != vp_sig:
+                globals()["_last_vp_sig"] = vp_sig
+                aspect = vp_w / max(vp_h, 1)
+                cam_pos = orbit.position()
+                view = mat4_look_at(cam_pos, orbit.target, np.array([0.0, 1.0, 0.0], dtype=np.float32))
+                proj = mat4_perspective(48.0, aspect, 0.03, 25.0)
+                vp_main = proj @ view
+                renderer.render_scene(
+                    fbo=sim_fbo,
+                    viewport=(0, 0, vp_w, vp_h),
+                    vp_matrix=vp_main,
+                    cam_pos=cam_pos,
+                    robot_model=robot_model,
+                    led_pos=led_pos,
+                    led_dir=led_dir,
+                    lighting=lighting,
+                    include_robot=True,
+                )
 
-            # 3b. Visual ToF rays & desired-direction arrow
-            if ui_state.show_debug_rays:
-                sim_fbo.use()
-                ctx.viewport = (0, 0, vp_w, vp_h)
-                tof_segs, (arr_orig, arr_tip) = robot.debug_rays()
-                segs: list[tuple[np.ndarray, np.ndarray, tuple[float, float, float]]] = []
-                for p0, p1, dist in tof_segs:
-                    col = (1.0, 0.25, 0.15) if dist < 0.16 else (0.15, 0.90, 1.0)
-                    segs.append((p0, p1, col))
-                    segs.append((p1 - np.array([0.0, 0.015, 0.0], dtype=np.float32), p1 + np.array([0.0, 0.015, 0.0], dtype=np.float32), col))
+                # 3b. Visual ToF rays & desired-direction arrow
+                if ui_state.show_debug_rays:
+                    sim_fbo.use()
+                    ctx.viewport = (0, 0, vp_w, vp_h)
+                    tof_segs, (arr_orig, arr_tip) = robot.debug_rays()
+                    segs: list[tuple[np.ndarray, np.ndarray, tuple[float, float, float]]] = []
+                    for p0, p1, dist in tof_segs:
+                        col = (1.0, 0.25, 0.15) if dist < 0.16 else (0.15, 0.90, 1.0)
+                        segs.append((p0, p1, col))
+                        segs.append((p1 - np.array([0.0, 0.015, 0.0], dtype=np.float32), p1 + np.array([0.0, 0.015, 0.0], dtype=np.float32), col))
 
-                arrow_col = (0.25, 1.0, 0.25) if robot.nav_state != "TURN" else (1.0, 0.85, 0.15)
-                segs.append((arr_orig, arr_tip, arrow_col))
-                d_vec = arr_tip - arr_orig
-                d_len = float(np.linalg.norm(d_vec))
-                if d_len > 1e-4:
-                    d_unit = d_vec / d_len
-                    side = np.array([-d_unit[2], 0.0, d_unit[0]], dtype=np.float32)
-                    wing_a = arr_tip - d_unit * 0.045 + side * 0.025
-                    wing_b = arr_tip - d_unit * 0.045 - side * 0.025
-                    segs.append((arr_tip, wing_a, arrow_col))
-                    segs.append((arr_tip, wing_b, arrow_col))
-                if robot.victim_signal.signaling and robot.victim_signal.blink_on:
-                    bc = np.array([robot.x, robot.y + 0.14, robot.z], dtype=np.float32)
-                    b_col = (1.0, 0.85, 0.10)
-                    for a_i in range(12):
-                        th0 = a_i * (math.tau / 12.0)
-                        th1 = (a_i + 1) * (math.tau / 12.0)
-                        p_a = bc + np.array([math.cos(th0) * 0.05, 0.0, math.sin(th0) * 0.05], dtype=np.float32)
-                        p_b = bc + np.array([math.cos(th1) * 0.05, 0.0, math.sin(th1) * 0.05], dtype=np.float32)
-                        segs.append((p_a, p_b, b_col))
-                    segs.append((bc - np.array([0.0, 0.03, 0.0], dtype=np.float32), bc + np.array([0.0, 0.03, 0.0], dtype=np.float32), b_col))
-                debug_lines.render(vp_main, segs)
+                    arrow_col = (0.25, 1.0, 0.25) if robot.nav_state != "TURN" else (1.0, 0.85, 0.15)
+                    segs.append((arr_orig, arr_tip, arrow_col))
+                    d_vec = arr_tip - arr_orig
+                    d_len = float(np.linalg.norm(d_vec))
+                    if d_len > 1e-4:
+                        d_unit = d_vec / d_len
+                        side = np.array([-d_unit[2], 0.0, d_unit[0]], dtype=np.float32)
+                        wing_a = arr_tip - d_unit * 0.045 + side * 0.025
+                        wing_b = arr_tip - d_unit * 0.045 - side * 0.025
+                        segs.append((arr_tip, wing_a, arrow_col))
+                        segs.append((arr_tip, wing_b, arrow_col))
+                    if robot.victim_signal.signaling and robot.victim_signal.blink_on:
+                        bc = np.array([robot.x, robot.y + 0.14, robot.z], dtype=np.float32)
+                        b_col = (1.0, 0.85, 0.10)
+                        for a_i in range(12):
+                            th0 = a_i * (math.tau / 12.0)
+                            th1 = (a_i + 1) * (math.tau / 12.0)
+                            p_a = bc + np.array([math.cos(th0) * 0.05, 0.0, math.sin(th0) * 0.05], dtype=np.float32)
+                            p_b = bc + np.array([math.cos(th1) * 0.05, 0.0, math.sin(th1) * 0.05], dtype=np.float32)
+                            segs.append((p_a, p_b, b_col))
+                        segs.append((bc - np.array([0.0, 0.03, 0.0], dtype=np.float32), bc + np.array([0.0, 0.03, 0.0], dtype=np.float32), b_col))
+                    debug_lines.render(vp_main, segs)
         else:
             if ui_state.active_workspace == 3 and ui_state.vision.source_mode in (1, 2, 3):
                 ol0 = lighting.overhead_lights[0] if lighting.overhead_lights else None

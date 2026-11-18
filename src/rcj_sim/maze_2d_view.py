@@ -1,7 +1,7 @@
 """Clean, high-contrast 2D top-down RCJMaze 2027.1 viewer & editor."""
 
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 from imgui_bundle import imgui
 from .maze_generator import _COGNITIVE_RING_PRESETS
@@ -40,6 +40,8 @@ class Editor2DState:
     zoom: float = 1.0
     pan_x: float = 0.0
     pan_y: float = 0.0
+    custom_cog_count: int = 5
+    custom_cog_rings: list[int] = field(default_factory=lambda: [0, 1, 2, 3, 4])  # 0=K,1=R,2=Y,3=G,4=B
 
 
 def _draw_legend_bar(maze: MazeData, editor: Editor2DState) -> None:
@@ -316,13 +318,22 @@ def draw_2d_maze_canvas(
                             )
                         )
                     else:
-                        state_map = {2: "harmed", 3: "stable", 4: "fake"}
-                        st = state_map.get(editor.victim_preset, "harmed")
                         hex_map = {
                             "black": "#1e1e1e", "red": "#d32f2f",
                             "yellow": "#fbc02d", "green": "#388e3c", "blue": "#1976d2",
                         }
-                        rings = [hex_map[c] for c in _COGNITIVE_RING_PRESETS[st][0]]
+                        if editor.victim_preset == 5:
+                            col_keys = ("black", "red", "yellow", "green", "blue")
+                            val_map = {"black": -2, "red": -1, "yellow": 0, "green": 1, "blue": 2}
+                            n_r = max(1, min(5, int(editor.custom_cog_count)))
+                            chosen = [col_keys[min(4, max(0, editor.custom_cog_rings[ri]))] for ri in range(n_r)]
+                            r_sum = sum(val_map[c] for c in chosen)
+                            st = {2: "harmed", 1: "stable", 0: "unharmed"}.get(r_sum, "fake")
+                            rings = [hex_map[c] for c in chosen]
+                        else:
+                            state_map = {2: "harmed", 3: "stable", 4: "fake"}
+                            st = state_map.get(editor.victim_preset, "harmed")
+                            rings = [hex_map[c] for c in _COGNITIVE_RING_PRESETS[st][0]]
                         maze.victims.append(
                             VictimSpec(
                                 id=f"v-edit-{idx}",

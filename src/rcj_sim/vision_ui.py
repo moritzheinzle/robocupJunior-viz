@@ -300,6 +300,7 @@ def _draw_node_params(node: VisionNode) -> None:
         _, p["sat_thresh"] = imgui.slider_int("SatMin##cr", int(p.get("sat_thresh", 55)), 15, 160)
         _, p["val_black"] = imgui.slider_int("BlkMax##cr", int(p.get("val_black", 65)), 15, 140)
         _, p["index"] = imgui.slider_int("ROI##cr", int(p.get("index", 0)), 0, 5)
+        _, p["only_when_cognitive"] = imgui.checkbox("Gate on CNN=='cognitive'##cr", bool(p.get("only_when_cognitive", True)))
     elif op == "onnx_classifier":
         imgui.set_next_item_width(140.0)
         _, p["onnx_path"] = imgui.input_text("ONNX##ox", str(p.get("onnx_path", "models/smiley_32x32.onnx")))

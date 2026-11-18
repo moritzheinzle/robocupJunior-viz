@@ -352,7 +352,7 @@ NODE_CATALOG: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, s
         "Cognitive Ray-Sampler",
         [("Img", "image"), ("Contours", "contours")],
         [("Annotated", "image")],
-        {"num_rays": 16, "sat_thresh": 55, "val_black": 65, "index": 0},
+        {"num_rays": 16, "sat_thresh": 55, "val_black": 65, "index": 0, "only_when_cognitive": True},
     ),
     (
         "ROI / Smiley",
@@ -1433,6 +1433,13 @@ class VisionGraph:
             contours = get_in(node, 1)
             ih, iw = bgr.shape[:2]
             vis = bgr.copy()
+            has_onnx = any(n.op == "onnx_classifier" for n in self.nodes.values())
+            if bool(p.get("only_when_cognitive", False)) and has_onnx:
+                if self.last_detection is None or self.last_detection[0] != "cognitive":
+                    cv2.putText(vis, "WAIT: CNN != cognitive", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (140, 140, 140), 1, cv2.LINE_AA)
+                    node.last_info = "gated (not cognitive)"
+                    pin_values[node.outputs[0].id] = vis
+                    return vis
             hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
 
             if contours:
@@ -1724,6 +1731,7 @@ VISION_PRESETS = [
     "Smiley CNN Ready (32x32 Gray)",
     "Modular ROI 64x64 (Separate Nodes)",
     "Cognitive 5-Ring Ray-Sampler",
+    "Gray+HSV-Sat ROI -> CNN -> Cognitive",
 ]
 
 
@@ -1911,6 +1919,56 @@ def build_preset_graph(preset_idx: int) -> VisionGraph:
         g.add_link(morph.outputs[0].id, cnts.inputs[0].id)
         g.add_link(cnts.outputs[0].id, ell.inputs[0].id)
         g.add_link(src.outputs[0].id, ell.inputs[1].id)
+        g.add_link(src.outputs[0].id, cog.inputs[0].id)
+        g.add_link(ell.outputs[1].id, cog.inputs[1].id)
+        g.add_link(cog.outputs[0].id, out.inputs[0].id)
+        return g
+
+    if preset_idx == 8:
+        # All-yellow-safe ROI (Gray Adaptive OR HSV Saturation) -> ONNX CNN -> Gated Cognitive Ray-Sampler
+        g = VisionGraph()
+        src = g.add_node("source", (20, 160))
+        gray = g.add_node("grayscale", (210, 40))
+        gray.params["mode"] = 1  # LAB L
+        ath = g.add_node("adaptive_thresh", (400, 40))
+        ath.params.update({"method": 1, "block_size": 25, "c_val": 5, "invert": True})
+
+        hsv_s = g.add_node("channel_split", (210, 260))
+        hsv_s.params.update({"space": 1, "channel": 1})  # HSV Saturation catches all-yellow targets
+        th_s = g.add_node("threshold", (400, 260))
+        th_s.params.update({"thresh": 48, "max_val": 255, "type": 0})
+
+        lor = g.add_node("bitwise", (590, 140))
+        lor.params["op"] = 2  # OR
+        morph = g.add_node("morphology", (760, 140))
+        morph.params.update({"op": 1, "shape": 1, "ksize": 3, "iterations": 1})
+        cnts = g.add_node("find_contours", (930, 140))
+        cnts.params.update({"mode": 0, "min_area": 140, "max_area": 70000})
+        ell = g.add_node("ellipse_filter", (1110, 140))
+        ell.params.update({"min_area": 160, "max_area": 65000, "min_aspect": 0.45, "max_aspect": 2.10, "min_circularity": 0.35, "min_solidity": 0.55})
+
+        roi = g.add_node("roi_crop", (930, 340))
+        roi.params.update({"size": 32, "pad": 4, "index": 0})
+        clf = g.add_node("onnx_classifier", (1110, 340))
+        clf.params.update({"onnx_path": "models/smiley_32x32.onnx", "conf_thresh": 0.55})
+
+        cog = g.add_node("cognitive_rings", (1310, 140))
+        cog.params.update({"num_rays": 16, "sat_thresh": 50, "val_black": 65, "index": 0, "only_when_cognitive": True})
+        out = g.add_node("output", (1520, 140))
+
+        g.add_link(src.outputs[0].id, gray.inputs[0].id)
+        g.add_link(gray.outputs[0].id, ath.inputs[0].id)
+        g.add_link(src.outputs[0].id, hsv_s.inputs[0].id)
+        g.add_link(hsv_s.outputs[0].id, th_s.inputs[0].id)
+        g.add_link(ath.outputs[0].id, lor.inputs[0].id)
+        g.add_link(th_s.outputs[0].id, lor.inputs[1].id)
+        g.add_link(lor.outputs[0].id, morph.inputs[0].id)
+        g.add_link(morph.outputs[0].id, cnts.inputs[0].id)
+        g.add_link(cnts.outputs[0].id, ell.inputs[0].id)
+        g.add_link(src.outputs[0].id, ell.inputs[1].id)
+        g.add_link(ell.outputs[1].id, roi.inputs[0].id)
+        g.add_link(src.outputs[0].id, roi.inputs[1].id)
+        g.add_link(roi.outputs[0].id, clf.inputs[0].id)
         g.add_link(src.outputs[0].id, cog.inputs[0].id)
         g.add_link(ell.outputs[1].id, cog.inputs[1].id)
         g.add_link(cog.outputs[0].id, out.inputs[0].id)

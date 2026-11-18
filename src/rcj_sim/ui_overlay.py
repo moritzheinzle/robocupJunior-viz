@@ -51,6 +51,7 @@ _VICTIM_PRESETS = [
     "Cognitive (Harmed, +2)",
     "Cognitive (Stable, +1)",
     "Cognitive (Fake Decoy)",
+    "Cognitive (Custom Rings)",
 ]
 
 
@@ -815,6 +816,15 @@ def draw_hud(
                         ed.paint_surface = _SURFACE_LIST[s_idx]
                     elif ed.tool_mode == 3:
                         _, ed.victim_preset = imgui.combo("Victim", ed.victim_preset, _VICTIM_PRESETS)
+                        if ed.victim_preset == 5:
+                            _, ed.custom_cog_count = imgui.slider_int("Rings##ccog", ed.custom_cog_count, 1, 5)
+                            cog_names = ["Black (-2)", "Red (-1)", "Yellow (0)", "Green (+1)", "Blue (+2)"]
+                            cog_vals = [-2, -1, 0, 1, 2]
+                            for ri in range(ed.custom_cog_count):
+                                _, ed.custom_cog_rings[ri] = imgui.combo(f"Ring {ri + 1}##ccog", ed.custom_cog_rings[ri], cog_names)
+                            c_sum = sum(cog_vals[ed.custom_cog_rings[ri]] for ri in range(ed.custom_cog_count))
+                            c_lbl = {2: "HARMED (2)", 1: "STABLE (1)", 0: "UNHARMED (0)"}.get(c_sum, f"DECOY ({c_sum})")
+                            imgui.text_disabled(f"Sum = {c_sum} -> {c_lbl}")
                         imgui.text_disabled("Left-click solid wall to add; Right-click to remove.")
                     imgui.separator()
                     _, ed.auto_sync_3d = imgui.checkbox("Auto-Sync Edits to 3D", ed.auto_sync_3d)
