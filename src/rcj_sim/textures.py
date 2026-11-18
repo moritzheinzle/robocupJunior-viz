@@ -346,12 +346,11 @@ def generate_victim_pbr(victim: VictimSpec, size: int = 256) -> PBRTextureSet:
             "#d32f2f", "#fbc02d", "#388e3c", "#1976d2", "#212121"
         ][:n_rings]
         step = max_r / max(n_rings, 1)
-        # Draw outer-to-inner concentric rings
+        # Draw outer-to-inner concentric rings (no stroke/outline)
         for i, hex_col in enumerate(rings):
             r = max(3, int(round(max_r - i * step)))
             col = _hex_to_rgb(hex_col)
             draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=col + (255,))
-            draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(20, 20, 20, 255), width=2)
     else:
         st = victim.style
         bg = _hex_to_rgb(st.bg_color)

@@ -1418,7 +1418,6 @@ def generate_synthetic_2d_cognitive_patch(
             r_i = max(4, int(round(max_r - ri * step)))
             col_bgr = rng.choice(cog_colors_bgr)
             cv2.circle(bgr, (cx, cy), r_i, col_bgr, -1, cv2.LINE_AA)
-            cv2.circle(bgr, (cx, cy), r_i, (20, 20, 20), 1, cv2.LINE_AA)
 
         gray_fg = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
         yy_m, xx_m = np.mgrid[0:hi, 0:hi].astype(np.float32)
