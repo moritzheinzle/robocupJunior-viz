@@ -13,9 +13,26 @@ import cv2
 import numpy as np
 
 from .fisheye_rig import DualFisheyeRig, FisheyeParams, project_victim_bbox_fisheye
-from .maze_schema import MazeData, VictimSpec
+from .maze_generator import _random_high_contrast_pair
+from .maze_schema import MazeData, SmileyStyle, VictimSpec
+from .mesh_builder import build_victim_mesh
 from .pbr_renderer import LightingSettings, PBRRenderer
+from .textures import generate_victim_pbr
 from .vision_pipeline import VisionGraph, apply_sensor_noise, read_gl_texture_bgr
+
+SYNTH_SMILEY_SUBTYPES = ["happy", "sad", "neutral"]
+SYNTH_FAKE_SUBTYPES = [
+    "fake_empty",
+    "fake_x_eyes",
+    "fake_tape",
+    "fake_scribble",
+    "fake_letter_H",
+    "fake_letter_S",
+    "fake_letter_U",
+    "fake_triangle",
+    "fake_square",
+    "fake_diamond",
+]
 
 
 @dataclass
@@ -197,6 +214,31 @@ def victim_label(v: VictimSpec) -> str:
     return v.subtype
 
 
+def _build_synthetic_victim(base_v: VictimSpec, subtype: str, rng: random.Random) -> VictimSpec:
+    """Create a fresh randomized VictimSpec (colors, stroke, eyes, size, rotation) on base_v's wall."""
+    fg_hex, bg_hex = _random_high_contrast_pair(rng)
+    return VictimSpec(
+        id=f"synth_{subtype}_{rng.randint(0, 999999)}",
+        col=base_v.col,
+        row=base_v.row,
+        wall_side=base_v.wall_side,
+        type="smiley",
+        subtype=subtype,
+        elevation_level=base_v.elevation_level,
+        offset_xy=(rng.uniform(-0.04, 0.04), rng.uniform(-0.015, 0.015)),
+        mount_y_m=base_v.mount_y_m,
+        diameter_m=rng.uniform(0.034, 0.050),
+        protrusion_m=max(base_v.protrusion_m + 0.0012, 0.0028),
+        rotation_deg=rng.uniform(-45.0, 45.0),
+        style=SmileyStyle(
+            stroke_color=fg_hex,
+            stroke_width=rng.uniform(2.2, 5.8),
+            bg_color=bg_hex,
+            eye_shape=rng.choice(["circle", "oval", "arc"]),
+        ),
+    )
+
+
 def export_32x32_dataset(
     maze: MazeData,
     victims: list[VictimSpec],
@@ -216,6 +258,8 @@ def export_32x32_dataset(
     roi_mode: int = 0,  # 0=Vision ROI + IoU Check, 1=Ground-Truth 3D ROI (Jitter), 2=Vision ROI (No IoU)
     gt_bw_mode: int = 1,  # 0=Grayscale, 1=Otsu BW (for GT 3D ROI mode)
     save_fp_negatives: bool = True,
+    synthesize_variations: bool = True,
+    include_fakes: bool = True,
 ) -> dict[str, Any]:
     """Render and export N labeled 32x32 samples with optional 3D GT ROI & IoU verification."""
     if not victims:
@@ -230,15 +274,40 @@ def export_32x32_dataset(
     fp_saved = 0
     missed = 0
 
+    synth_pool = list(SYNTH_SMILEY_SUBTYPES) + (list(SYNTH_FAKE_SUBTYPES) if include_fakes else [])
+
     for idx in range(num_samples):
-        v = victims[idx % len(victims)] if idx < len(victims) else rng.choice(victims)
-        sp = sample_victim_render_pose(
-            maze, v, wall_aabbs, pose_range, light_var, noise_var, base_lighting, rng=rng
-        )
-        renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
-        rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
-        src_bgr = read_gl_texture_bgr(rig.victim_cam.out_tex)
-        src_bgr = apply_sensor_noise(src_bgr, grain_sigma=sp.grain_sigma, jpeg_quality=sp.jpeg_quality)
+        base_v = victims[idx % len(victims)] if idx < len(victims) else rng.choice(victims)
+        temp_item = None
+        temp_mat = None
+        if synthesize_variations:
+            subtype = synth_pool[idx % len(synth_pool)]
+            v = _build_synthetic_victim(base_v, subtype, rng)
+            v_mesh = build_victim_mesh(maze, v)
+            temp_mat = renderer.upload_material(generate_victim_pbr(v, size=128), metallic=0.0, repeat=False)
+            temp_item = renderer.create_draw_item(v_mesh, temp_mat)
+            if temp_item is not None:
+                renderer.static_items.append(temp_item)
+        else:
+            v = base_v
+
+        try:
+            sp = sample_victim_render_pose(
+                maze, v, wall_aabbs, pose_range, light_var, noise_var, base_lighting, rng=rng
+            )
+            renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
+            rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
+            src_bgr = read_gl_texture_bgr(rig.victim_cam.out_tex)
+            src_bgr = apply_sensor_noise(src_bgr, grain_sigma=sp.grain_sigma, jpeg_quality=sp.jpeg_quality)
+        finally:
+            if temp_item is not None:
+                renderer.static_items.pop()
+                temp_item.vao.release()
+                temp_item.shadow_vao.release()
+            if temp_mat is not None:
+                temp_mat.albedo.release()
+                temp_mat.roughness.release()
+                temp_mat.normal.release()
 
         gt_box = project_victim_bbox_fisheye(
             sp.v_pos, sp.r_wall, max(0.015, v.diameter_m * 0.5),

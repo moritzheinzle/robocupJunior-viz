@@ -37,16 +37,19 @@ def test_export_32x32_dataset_end_to_end(tmp_path: Path, gl_ctx: moderngl.Contex
         base_lighting=LightingSettings(),
         graph=graph,
         out_dir=out_dir,
-        num_samples=4,
+        num_samples=13,
         pose_range=RobotPoseRangeConfig(),
         light_var=LightingVarianceConfig(),
         noise_var=NoiseVarianceConfig(),
         seed=99,
         roi_mode=1,
         gt_bw_mode=1,
+        synthesize_variations=True,
+        include_fakes=True,
     )
 
-    assert res["count"] >= 1
+    assert res["count"] == 13
+    assert len(res["classes"]) == 13
     assert res["gt_valid"] == res["count"]
     npz = np.load(out_dir / "dataset.npz")
     assert npz["images"].shape == (res["count"], 32, 32)

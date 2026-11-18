@@ -615,6 +615,8 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     roi_mode=ui_state.dataset_roi_mode,
                     gt_bw_mode=ui_state.dataset_gt_bw,
                     save_fp_negatives=ui_state.dataset_save_fp,
+                    synthesize_variations=ui_state.dataset_synth_all,
+                    include_fakes=(ui_state.victim_category_idx != 1),
                 )
                 ui_state.dataset_status = (
                     f"Exported {res['count']} samples (GT:{res['gt_valid']} FP:{res['fp_saved']} Miss:{res['missed']})"

@@ -104,6 +104,7 @@ class UIState:
     dataset_roi_mode: int = 0  # 0=Vision+IoU, 1=GT 3D ROI, 2=Vision Raw
     dataset_gt_bw: int = 1     # 0=Grayscale, 1=Otsu BW
     dataset_save_fp: bool = True
+    dataset_synth_all: bool = True
     dataset_status: str = ""
     dataset_explorer: DatasetExplorerState = field(default_factory=DatasetExplorerState)
     vision: VisionState = field(default_factory=VisionState)
@@ -795,6 +796,7 @@ def draw_hud(
                     _, ui_state.dataset_gt_bw = imgui.combo("GT Format##ds", ui_state.dataset_gt_bw, ["Grayscale", "Otsu BW"])
                 elif ui_state.dataset_roi_mode == 0:
                     _, ui_state.dataset_save_fp = imgui.checkbox("Save Stray ROIs as background_fp", ui_state.dataset_save_fp)
+                _, ui_state.dataset_synth_all = imgui.checkbox("Synthesize All Smiley & Fake Variations", ui_state.dataset_synth_all)
                 _, ui_state.dataset_samples = imgui.slider_int("Samples##ds", ui_state.dataset_samples, 20, 5000)
                 _, ui_state.dataset_seed = imgui.input_int("Seed##ds", ui_state.dataset_seed)
                 if imgui.button("Export 32x32 Dataset", (-1, 30.0)):
