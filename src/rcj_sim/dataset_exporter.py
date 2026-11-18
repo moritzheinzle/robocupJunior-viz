@@ -1027,7 +1027,13 @@ _GRAY_FAKE_KINDS = (
 )
 
 
-def generate_grayscale_fake_patch(size: int, rng: random.Random) -> tuple[np.ndarray, str]:
+def generate_grayscale_fake_patch(
+    size: int,
+    rng: random.Random,
+    white_bg_prob: float = 0.50,
+    noise_max: float = 11.0,
+    blur_prob: float = 0.65,
+) -> tuple[np.ndarray, str]:
     """Synthesize a realistic 32x32 or 64x64 grayscale invalid-geometry/confuser patch."""
     sz = max(16, int(size))
     hi_sz = 128
@@ -1035,16 +1041,22 @@ def generate_grayscale_fake_patch(size: int, rng: random.Random) -> tuple[np.nda
 
     for _attempt in range(8):
         kind = rng.choice(_GRAY_FAKE_KINDS)
-        bg_val = rng.randint(120, 240) if rng.random() < 0.72 else rng.randint(25, 105)
-        fg_val = rng.randint(15, 90) if bg_val > 115 else rng.randint(155, 245)
-        if abs(bg_val - fg_val) < 45:
-            fg_val = 25 if bg_val > 128 else 230
+        use_white_rim = rng.random() < white_bg_prob
+        if use_white_rim:
+            bg_val = 255
+            fg_val = rng.randint(15, 115)
+            canvas = np.full((hi_sz, hi_sz), 255, dtype=np.uint8)
+        else:
+            bg_val = rng.randint(120, 240) if rng.random() < 0.72 else rng.randint(25, 105)
+            fg_val = rng.randint(15, 90) if bg_val > 115 else rng.randint(155, 245)
+            if abs(bg_val - fg_val) < 45:
+                fg_val = 25 if bg_val > 128 else 230
 
-        # Subtle wall lighting gradient across the patch
-        yy, xx = np.mgrid[0:hi_sz, 0:hi_sz].astype(np.float32) / float(hi_sz)
-        gx = rng.uniform(-28.0, 28.0)
-        gy = rng.uniform(-28.0, 28.0)
-        canvas = np.clip(bg_val + gx * (xx - 0.5) + gy * (yy - 0.5), 0.0, 255.0).astype(np.uint8)
+            # Subtle wall lighting gradient across the patch
+            yy, xx = np.mgrid[0:hi_sz, 0:hi_sz].astype(np.float32) / float(hi_sz)
+            gx = rng.uniform(-28.0, 28.0)
+            gy = rng.uniform(-28.0, 28.0)
+            canvas = np.clip(bg_val + gx * (xx - 0.5) + gy * (yy - 0.5), 0.0, 255.0).astype(np.uint8)
 
         cx = int(hi_sz * rng.uniform(0.38, 0.62))
         cy = int(hi_sz * rng.uniform(0.38, 0.62))
@@ -1143,16 +1155,25 @@ def generate_grayscale_fake_patch(size: int, rng: random.Random) -> tuple[np.nda
         # Random rotation around patch center
         rot_deg = rng.uniform(-180.0, 180.0)
         M = cv2.getRotationMatrix2D((hi_sz * 0.5, hi_sz * 0.5), rot_deg, rng.uniform(0.85, 1.15))
-        canvas = cv2.warpAffine(canvas, M, (hi_sz, hi_sz), borderMode=cv2.BORDER_REPLICATE)
+        canvas = cv2.warpAffine(
+            canvas, M, (hi_sz, hi_sz),
+            borderMode=cv2.BORDER_CONSTANT if use_white_rim else cv2.BORDER_REPLICATE,
+            borderValue=255,
+        )
 
         # Realistic camera blur + resize + sensor noise
-        if rng.random() < 0.65:
+        if rng.random() < blur_prob:
             k = rng.choice((3, 5))
             canvas = cv2.GaussianBlur(canvas, (k, k), rng.uniform(0.5, 1.4))
         patch = cv2.resize(canvas, (sz, sz), interpolation=cv2.INTER_AREA)
-        sigma = rng.uniform(2.0, 11.0)
+        sigma = rng.uniform(0.5, max(1.0, float(noise_max)))
         noise = np_rng.normal(0.0, sigma, patch.shape).astype(np.float32)
         patch = np.clip(patch.astype(np.float32) + noise, 0.0, 255.0).astype(np.uint8)
+        if use_white_rim:
+            # Keep pure white rim outside the circular ROI region so CNN can't overfit on white borders
+            yy_s, xx_s = np.mgrid[0:sz, 0:sz].astype(np.float32)
+            r_s = np.sqrt((xx_s - (sz - 1) * 0.5) ** 2 + (yy_s - (sz - 1) * 0.5) ** 2)
+            patch[r_s > sz * 0.47] = 255
 
         if int(patch.max()) - int(patch.min()) >= 10:
             return patch, kind
@@ -1217,6 +1238,11 @@ def generate_synthetic_2d_smiley_patch(
     blur_prob: float = 0.60,
     jpeg_min: int = 55,
     bw_mode: bool = False,
+    white_outside: bool = True,
+    rim_pad_min: float = 1.01,
+    rim_pad_max: float = 1.05,
+    gain_min: float = 0.78,
+    gain_max: float = 1.18,
 ) -> np.ndarray:
     """Render a realistic 32x32/64x64 grayscale (or Otsu BW) smiley patch without 3D/ROI."""
     sz = max(16, int(size))
@@ -1254,11 +1280,12 @@ def generate_synthetic_2d_smiley_patch(
         warped_fg = cv2.warpPerspective(gray_fg, M, (hi, hi), borderMode=cv2.BORDER_CONSTANT, borderValue=245.0)
         warped_alpha = cv2.warpPerspective(alpha, M, (hi, hi), borderMode=cv2.BORDER_CONSTANT, borderValue=0.0)
 
-        # Global brightness / contrast jitter on the smiley disc itself (outside stays pure white 255)
-        gain = rng.uniform(0.78, 1.18)
+        # Global brightness / contrast jitter on the smiley disc itself
+        gain = rng.uniform(min(gain_min, gain_max), max(gain_min, gain_max))
         bias = rng.uniform(-14.0, 14.0)
         warped_fg_j = np.clip(warped_fg * gain + bias, 0.0, 255.0)
-        comp = warped_fg_j * warped_alpha + 255.0 * (1.0 - warped_alpha)
+        outer_val = 255.0 if white_outside else rng.uniform(205.0, 245.0)
+        comp = warped_fg_j * warped_alpha + outer_val * (1.0 - warped_alpha)
 
         # Scale biggest axis to the rim (matching ROI crop behavior)
         ys_nz, xs_nz = np.where(warped_alpha > 0.25)
@@ -1267,7 +1294,8 @@ def generate_synthetic_2d_smiley_patch(
             x0, x1 = int(xs_nz.min()), int(xs_nz.max()) + 1
             y0, y1 = int(ys_nz.min()), int(ys_nz.max()) + 1
             bw, bh = x1 - x0, y1 - y0
-            side = max(16, int(round(max(bw, bh) * rng.uniform(1.01, 1.05))))
+            pad_f = rng.uniform(min(rim_pad_min, rim_pad_max), max(rim_pad_min, rim_pad_max))
+            side = max(16, int(round(max(bw, bh) * pad_f)))
             cx_b, cy_b = (x0 + x1) * 0.5, (y0 + y1) * 0.5
             rx0 = int(round(cx_b - side * 0.5))
             ry0 = int(round(cy_b - side * 0.5))
@@ -1310,8 +1338,9 @@ def generate_synthetic_2d_smiley_patch(
         alpha_sz = cv2.resize(crop_alpha, (sz, sz), interpolation=cv2.INTER_AREA)
         sigma = rng.uniform(0.5, max(1.0, float(noise_max)))
         patch = np.clip(patch.astype(np.float32) + np_rng.normal(0.0, sigma, patch.shape), 0.0, 255.0).astype(np.uint8)
-        # Keep everything outside the smiley disc pure white (255)
-        patch[alpha_sz < 0.15] = 255
+        if white_outside:
+            # Keep everything outside the smiley disc pure white (255)
+            patch[alpha_sz < 0.15] = 255
         if bw_mode:
             _, patch = cv2.threshold(patch, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
 
@@ -1332,6 +1361,14 @@ def iter_generate_fast_2d_dataset(
     perspective_max_deg: float = 28.0,
     noise_max: float = 10.0,
     append: bool = False,
+    white_outside: bool = True,
+    fake_white_ratio: float = 0.50,
+    rim_pad_min: float = 1.01,
+    rim_pad_max: float = 1.05,
+    blur_prob: float = 0.60,
+    jpeg_min: int = 55,
+    gain_min: float = 0.78,
+    gain_max: float = 1.18,
 ):
     """Incrementally generate a Fast 2D 32x32/64x64 dataset, yielding progress tuples."""
     import shutil
@@ -1359,7 +1396,9 @@ def iter_generate_fast_2d_dataset(
     for i in range(int(num_samples)):
         sub = pool[i % len(pool)]
         if sub == "__random_unknown__" or sub.startswith("fake"):
-            patch, kind = generate_grayscale_fake_patch(size, rng)
+            patch, kind = generate_grayscale_fake_patch(
+                size, rng, white_bg_prob=fake_white_ratio, noise_max=noise_max, blur_prob=blur_prob
+            )
             if bw_mode:
                 _, patch = cv2.threshold(patch, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
             lbl = "unknown" if group_unknown else (kind if kind.startswith("fake_") else f"fake_{kind}")
@@ -1372,7 +1411,14 @@ def iter_generate_fast_2d_dataset(
                 smiley_var=smiley_var,
                 perspective_max_deg=perspective_max_deg,
                 noise_max=noise_max,
+                blur_prob=blur_prob,
+                jpeg_min=jpeg_min,
                 bw_mode=bw_mode,
+                white_outside=white_outside,
+                rim_pad_min=rim_pad_min,
+                rim_pad_max=rim_pad_max,
+                gain_min=gain_min,
+                gain_max=gain_max,
             )
             lbl = sub
             kind = sub
@@ -1426,6 +1472,14 @@ def generate_fast_2d_dataset(
     perspective_max_deg: float = 28.0,
     noise_max: float = 10.0,
     append: bool = False,
+    white_outside: bool = True,
+    fake_white_ratio: float = 0.50,
+    rim_pad_min: float = 1.01,
+    rim_pad_max: float = 1.05,
+    blur_prob: float = 0.60,
+    jpeg_min: int = 55,
+    gain_min: float = 0.78,
+    gain_max: float = 1.18,
 ) -> dict[str, Any]:
     """Generate a full labeled 32x32/64x64 dataset directly in 2D without 3D rendering or ROI."""
     final_res: dict[str, Any] = {}
@@ -1441,6 +1495,14 @@ def generate_fast_2d_dataset(
         perspective_max_deg=perspective_max_deg,
         noise_max=noise_max,
         append=append,
+        white_outside=white_outside,
+        fake_white_ratio=fake_white_ratio,
+        rim_pad_min=rim_pad_min,
+        rim_pad_max=rim_pad_max,
+        blur_prob=blur_prob,
+        jpeg_min=jpeg_min,
+        gain_min=gain_min,
+        gain_max=gain_max,
     ):
         if res is not None:
             final_res = res

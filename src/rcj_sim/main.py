@@ -802,6 +802,14 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 perspective_max_deg=ui_state.dataset_fast2d_persp_deg,
                 noise_max=ui_state.dataset_fast2d_noise_max,
                 append=ui_state.dataset_append,
+                white_outside=ui_state.dataset_fast2d_white_outside,
+                fake_white_ratio=ui_state.dataset_fast2d_fake_white_ratio,
+                rim_pad_min=ui_state.dataset_fast2d_rim_pad_min,
+                rim_pad_max=ui_state.dataset_fast2d_rim_pad_max,
+                blur_prob=ui_state.dataset_fast2d_blur_prob,
+                jpeg_min=ui_state.dataset_fast2d_jpeg_min,
+                gain_min=ui_state.dataset_fast2d_gain_min,
+                gain_max=ui_state.dataset_fast2d_gain_max,
             )
             ui_state.dataset_exporting = True
             ui_state.dataset_progress = 0.0

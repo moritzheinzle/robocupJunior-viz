@@ -143,6 +143,14 @@ class UIState:
     dataset_fast2d_persp_deg: float = 28.0
     dataset_fast2d_noise_max: float = 10.0
     dataset_fast2d_preset_idx: int = 0
+    dataset_fast2d_white_outside: bool = True
+    dataset_fast2d_fake_white_ratio: float = 0.50
+    dataset_fast2d_rim_pad_min: float = 1.01
+    dataset_fast2d_rim_pad_max: float = 1.06
+    dataset_fast2d_blur_prob: float = 0.60
+    dataset_fast2d_jpeg_min: int = 55
+    dataset_fast2d_gain_min: float = 0.78
+    dataset_fast2d_gain_max: float = 1.18
     dataset_append: bool = False
     dataset_curriculum_idx: int = 0  # 0=off, 1=easy, 2=medium, 3=hard
     dataset_curriculum_seed: int = 123
@@ -1053,6 +1061,16 @@ def draw_hud(
                         _, sv.vary_eye_shape = imgui.checkbox("Vary Eye Shape##dsg2d", sv.vary_eye_shape)
                     _, ui_state.dataset_fast2d_persp_deg = imgui.slider_float("Perspective Tilt##dsg2d", ui_state.dataset_fast2d_persp_deg, 0.0, 45.0, "%.0f deg")
                     _, ui_state.dataset_fast2d_noise_max = imgui.slider_float("Sensor Noise Max##dsg2d", ui_state.dataset_fast2d_noise_max, 0.0, 25.0, "%.1f")
+                    _, ui_state.dataset_fast2d_white_outside = imgui.checkbox("Pure White Outside Smileys##dsg2d", ui_state.dataset_fast2d_white_outside)
+                    _, ui_state.dataset_fast2d_fake_white_ratio = imgui.slider_float("Fakes White-Rim Ratio##dsg2d", ui_state.dataset_fast2d_fake_white_ratio, 0.0, 1.0, "%.2f")
+                    _, ui_state.dataset_fast2d_rim_pad_min = imgui.slider_float("Rim Pad Min##dsg2d", ui_state.dataset_fast2d_rim_pad_min, 1.00, 1.25, "%.2fx")
+                    _, ui_state.dataset_fast2d_rim_pad_max = imgui.slider_float("Rim Pad Max##dsg2d", ui_state.dataset_fast2d_rim_pad_max, 1.00, 1.35, "%.2fx")
+                    ui_state.dataset_fast2d_rim_pad_max = max(ui_state.dataset_fast2d_rim_pad_min, ui_state.dataset_fast2d_rim_pad_max)
+                    _, ui_state.dataset_fast2d_blur_prob = imgui.slider_float("Blur Prob##dsg2d", ui_state.dataset_fast2d_blur_prob, 0.0, 1.0, "%.2f")
+                    _, ui_state.dataset_fast2d_jpeg_min = imgui.slider_int("JPEG Min Q##dsg2d", ui_state.dataset_fast2d_jpeg_min, 30, 100)
+                    _, ui_state.dataset_fast2d_gain_min = imgui.slider_float("Gain Min##dsg2d", ui_state.dataset_fast2d_gain_min, 0.45, 1.2, "%.2fx")
+                    _, ui_state.dataset_fast2d_gain_max = imgui.slider_float("Gain Max##dsg2d", ui_state.dataset_fast2d_gain_max, 0.8, 1.6, "%.2fx")
+                    ui_state.dataset_fast2d_gain_max = max(ui_state.dataset_fast2d_gain_min, ui_state.dataset_fast2d_gain_max)
 
                 imgui.spacing()
                 if ui_state.dataset_exporting:
