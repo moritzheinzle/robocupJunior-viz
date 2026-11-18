@@ -96,6 +96,10 @@ class VictimSignalController:
             self.vote_history.clear()
 
         if self.signaling:
+            if not self.cfg.enabled:
+                self.signaling = False
+                self.signal_timer_s = 0.0
+                return False
             self.signal_timer_s = max(0.0, self.signal_timer_s - dt)
             if self.signal_timer_s <= 0.0:
                 self.signaling = False

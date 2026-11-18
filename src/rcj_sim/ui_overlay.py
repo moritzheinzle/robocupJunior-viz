@@ -434,6 +434,19 @@ def _draw_top_bar(
         if imgui.button("Reset"):
             robot.reset_to_spawn()
 
+        imgui.same_line()
+        blink_en = robot.victim_signal.cfg.enabled
+        if not blink_en:
+            imgui.push_style_color(imgui.Col_.button, (0.55, 0.25, 0.25, 0.85))
+            imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
+        if imgui.button("Blink: ON" if blink_en else "Blink: OFF"):
+            robot.victim_signal.cfg.enabled = not blink_en
+            if not robot.victim_signal.cfg.enabled:
+                robot.victim_signal.signaling = False
+                robot.victim_signal.signal_timer_s = 0.0
+        if not blink_en:
+            imgui.pop_style_color(2)
+
         if ui_state.active_workspace == 0:
             imgui.same_line()
             was_follow = ui_state.follow_robot

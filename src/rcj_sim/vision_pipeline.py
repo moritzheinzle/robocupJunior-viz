@@ -1481,19 +1481,55 @@ class VisionGraph:
             val_blk = int(p.get("val_black", 65))
             cos_a, sin_a = math.cos(ang_rad), math.sin(ang_rad)
 
-            # Dense 25-step radial scan from outer (0.98) to center (0.02) + run-length collapse for 1..5 rings
-            radial_steps = [0.98 - i * (0.96 / 24.0) for i in range(25)]
-            color_vals = {"K": -2, "R": -1, "Y": 0, "G": 1, "B": 2}
-            raw_seq: list[str] = []
+            # 1) Find true perspective-shifted inner ring center via multi-channel Canny edges
+            cx_in, cy_in = cx, cy
+            blur_bgr = cv2.GaussianBlur(bgr, (3, 3), 0.8)
+            eb = cv2.Canny(blur_bgr[:, :, 0], 35, 110)
+            eg = cv2.Canny(blur_bgr[:, :, 1], 35, 110)
+            er = cv2.Canny(blur_bgr[:, :, 2], 35, 110)
+            edges = np.maximum(eb, np.maximum(eg, er))
+            mask_inner = np.zeros((ih, iw), dtype=np.uint8)
+            cv2.ellipse(
+                mask_inner,
+                ((cx, cy), (max(6.0, rx * 1.45), max(6.0, ry * 1.45)), math.degrees(ang_rad)),
+                255,
+                -1,
+            )
+            edges_in = cv2.bitwise_and(edges, mask_inner)
+            in_cnts, _ = cv2.findContours(edges_in, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+            outer_area = max(50.0, math.pi * rx * ry)
+            best_in_area = outer_area * 0.28
+            for ic in in_cnts:
+                ia = cv2.contourArea(ic)
+                if 12.0 <= ia < best_in_area:
+                    mm = cv2.moments(ic)
+                    if mm["m00"] > 1e-3:
+                        mcx = mm["m10"] / mm["m00"]
+                        mcy = mm["m01"] / mm["m00"]
+                        # Must lie inside central 65% of outer ellipse
+                        dx_n = (mcx - cx) * cos_a + (mcy - cy) * sin_a
+                        dy_n = -(mcx - cx) * sin_a + (mcy - cy) * cos_a
+                        if (dx_n / max(rx, 1.0)) ** 2 + (dy_n / max(ry, 1.0)) ** 2 < 0.45:
+                            best_in_area = ia
+                            cx_in, cy_in = mcx, mcy
 
-            for step_i, rf in enumerate(radial_steps):
-                votes: dict[str, int] = {}
-                for ri in range(num_rays):
-                    th = (2.0 * math.pi * ri) / num_rays
-                    lx = rx * rf * math.cos(th)
-                    ly = ry * rf * math.sin(th)
-                    px = int(round(cx + lx * cos_a - ly * sin_a))
-                    py = int(round(cy + lx * sin_a + ly * cos_a))
+            # 2) Sample 25 steps per ray from outer ellipse boundary -> true inner center (perspective-invariant)
+            color_vals = {"K": -2, "R": -1, "Y": 0, "G": 1, "B": 2}
+            ray_seqs: list[tuple[str, ...]] = []
+            n_steps = 25
+
+            for ri in range(num_rays):
+                th = (2.0 * math.pi * ri) / num_rays
+                lx = rx * math.cos(th)
+                ly = ry * math.sin(th)
+                bx = cx + lx * cos_a - ly * sin_a
+                by = cy + lx * sin_a + ly * cos_a
+
+                ray_codes: list[str] = []
+                for si in range(n_steps):
+                    t = 0.96 - si * (0.94 / (n_steps - 1))  # 0.96 (outer) -> 0.02 (inner center)
+                    px = int(round(cx_in + (bx - cx_in) * t))
+                    py = int(round(cy_in + (by - cy_in) * t))
                     if not (0 <= px < iw and 0 <= py < ih):
                         continue
                     h_v, s_v, v_v = hsv[py, px]
@@ -1511,36 +1547,38 @@ class VisionGraph:
                         code = "B"
                     else:
                         code = "R"
-                    votes[code] = votes.get(code, 0) + 1
-                    if step_i % 4 == 0:
+                    ray_codes.append(code)
+                    if si % 5 == 0:
                         cv2.circle(vis, (px, py), 1, (255, 255, 255), -1)
 
-                if votes:
-                    best_c, best_n = max(votes.items(), key=lambda kv: kv[1])
-                    if best_n >= max(2, num_rays // 4):
-                        raw_seq.append(best_c)
-
-            # Run-length collapse + width-ratio split so 1..5 rings AND adjacent same-color rings work
-            runs: list[tuple[str, int]] = []
-            for c_code in raw_seq:
-                if runs and runs[-1][0] == c_code:
-                    runs[-1] = (c_code, runs[-1][1] + 1)
+                if not ray_codes:
+                    continue
+                runs: list[tuple[str, int]] = []
+                for cc in ray_codes:
+                    if runs and runs[-1][0] == cc:
+                        runs[-1] = (cc, runs[-1][1] + 1)
+                    else:
+                        runs.append((cc, 1))
+                sig_runs = [(cc, cnt) for cc, cnt in runs if cnt >= 2]
+                if not sig_runs:
+                    sig_runs = runs
+                if len(sig_runs) == 1:
+                    seq = (sig_runs[0][0],)
                 else:
-                    runs.append((c_code, 1))
-            sig_runs = [(c_code, cnt) for c_code, cnt in runs if cnt >= 2]
-            if not sig_runs and runs:
-                sig_runs = runs
-            if len(sig_runs) == 1:
-                ring_codes = [sig_runs[0][0]]
-            elif sig_runs:
-                unit_w = max(2, min(cnt for _, cnt in sig_runs))
-                ring_codes = []
-                for c_code, cnt in sig_runs:
-                    n_rep = max(1, int(round(cnt / float(unit_w))))
-                    ring_codes.extend([c_code] * n_rep)
-                ring_codes = ring_codes[:5]
+                    unit_w = max(2, min(cnt for _, cnt in sig_runs))
+                    expanded: list[str] = []
+                    for cc, cnt in sig_runs:
+                        expanded.extend([cc] * max(1, int(round(cnt / float(unit_w)))))
+                    seq = tuple(expanded[:5])
+                ray_seqs.append(seq)
+
+            if ray_seqs:
+                from collections import Counter as _Counter
+                ring_codes = list(_Counter(ray_seqs).most_common(1)[0][0])
             else:
                 ring_codes = []
+
+            cv2.drawMarker(vis, (int(round(cx_in)), int(round(cy_in))), (255, 255, 0), cv2.MARKER_CROSS, 10, 2)
 
             total = sum(color_vals.get(c, 0) for c in ring_codes)
             if not ring_codes:
