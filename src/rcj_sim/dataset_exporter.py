@@ -695,8 +695,10 @@ def iter_export_32x32_dataset(
     smiley_var: Any = None,
     group_unknown: bool = False,
     append: bool = False,
+    size: int = 32,
 ):
-    """Incrementally render and export N labeled 32x32 samples, yielding progress tuples."""
+    """Incrementally render and export N labeled 32x32 or 64x64 samples, yielding progress tuples."""
+    size = max(16, int(size))
     solid_walls = collect_solid_walls(maze)
     if not victims and not ((synthesize_variations or use_studio_1wall) and (solid_walls or use_studio_1wall)):
         raise ValueError("No victims or solid walls available to export.")
@@ -845,7 +847,7 @@ def iter_export_32x32_dataset(
                     break
                 clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(4, 4))
                 crop = clahe.apply(crop)
-                scaled = cv2.resize(crop, (32, 32), interpolation=cv2.INTER_AREA if min(crop.shape) >= 32 else cv2.INTER_LINEAR)
+                scaled = cv2.resize(crop, (size, size), interpolation=cv2.INTER_AREA if min(crop.shape) >= size else cv2.INTER_LINEAR)
                 if gt_bw_mode == 1:
                     _, gray = cv2.threshold(scaled, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
                 else:
@@ -858,8 +860,11 @@ def iter_export_32x32_dataset(
             else:
                 out_bgr = graph.evaluate(src_bgr)
                 gray = cv2.cvtColor(out_bgr, cv2.COLOR_BGR2GRAY) if out_bgr.ndim == 3 else out_bgr
-                if gray.shape != (32, 32):
-                    gray = cv2.resize(gray, (32, 32), interpolation=cv2.INTER_AREA)
+                if gray.shape != (size, size):
+                    interp = cv2.INTER_AREA if min(gray.shape[:2]) >= size else cv2.INTER_LINEAR
+                    gray = cv2.resize(gray, (size, size), interpolation=interp)
+                if gt_bw_mode == 1:
+                    _, gray = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
 
                 if int(gray.max()) - int(gray.min()) < 8:
                     missed += 1
@@ -878,11 +883,13 @@ def iter_export_32x32_dataset(
                                 ry1 = min(src_bgr.shape[0], int(cy_b + side * 0.5))
                                 crop = cv2.cvtColor(src_bgr[ry0:ry1, rx0:rx1], cv2.COLOR_BGR2GRAY) if (rx1 > rx0 and ry1 > ry0) else None
                                 if crop is not None and crop.size > 0 and (int(crop.max()) - int(crop.min()) >= 8):
-                                    gray = cv2.resize(crop, (32, 32), interpolation=cv2.INTER_AREA)
+                                    gray = cv2.resize(crop, (size, size), interpolation=cv2.INTER_AREA if min(crop.shape) >= size else cv2.INTER_LINEAR)
                                 else:
-                                    gray, _ = generate_grayscale_fake_patch(32, rng)
+                                    gray, _ = generate_grayscale_fake_patch(size, rng)
                             else:
-                                gray, _ = generate_grayscale_fake_patch(32, rng)
+                                gray, _ = generate_grayscale_fake_patch(size, rng)
+                            if gt_bw_mode == 1:
+                                _, gray = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
                             gt_valid += 1
                         else:
                             missed += 1

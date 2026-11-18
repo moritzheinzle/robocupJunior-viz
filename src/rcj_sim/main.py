@@ -938,7 +938,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     noise_var=ui_state.noise_var,
                     seed=ui_state.dataset_seed,
                     roi_mode=ui_state.dataset_roi_mode,
-                    gt_bw_mode=ui_state.dataset_gt_bw,
+                    gt_bw_mode=(1 if ui_state.dataset_fast2d_bw else 0),
                     save_fp_negatives=ui_state.dataset_save_fp,
                     synthesize_variations=ui_state.dataset_synth_all,
                     include_fakes=ui_state.dataset_include_wall_fakes,
@@ -950,6 +950,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     smiley_var=ui_state.smiley_var,
                     group_unknown=ui_state.dataset_group_unknown,
                     append=ui_state.dataset_append,
+                    size=(32 if ui_state.dataset_fast2d_size_idx == 0 else 64),
                 )
                 ui_state.dataset_exporting = True
                 ui_state.dataset_progress = 0.0
