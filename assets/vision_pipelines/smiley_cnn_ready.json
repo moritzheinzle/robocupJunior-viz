@@ -1,0 +1,404 @@
+{
+  "nodes": [
+    {
+      "id": 1,
+      "op": "source",
+      "title": "Source",
+      "pos": [
+        20.0,
+        60.0
+      ],
+      "params": {
+        "source_mode": 0
+      },
+      "bypass": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "id": 100,
+          "name": "Image",
+          "kind": "out",
+          "pin_type": "image"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "op": "grayscale",
+      "title": "Grayscale",
+      "pos": [
+        220.0,
+        60.0
+      ],
+      "params": {
+        "mode": 1
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 101,
+          "name": "In",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 102,
+          "name": "Gray",
+          "kind": "out",
+          "pin_type": "image"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "op": "clahe",
+      "title": "CLAHE",
+      "pos": [
+        420.0,
+        60.0
+      ],
+      "params": {
+        "clip_limit": 2.8,
+        "tile_grid": 8
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 103,
+          "name": "In",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 104,
+          "name": "Out",
+          "kind": "out",
+          "pin_type": "image"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "op": "blur",
+      "title": "Blur",
+      "pos": [
+        620.0,
+        60.0
+      ],
+      "params": {
+        "method": 0,
+        "ksize": 3,
+        "sigma": 0.9
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 105,
+          "name": "In",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 106,
+          "name": "Out",
+          "kind": "out",
+          "pin_type": "image"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "op": "adaptive_thresh",
+      "title": "Adaptive Thresh",
+      "pos": [
+        830.0,
+        60.0
+      ],
+      "params": {
+        "method": 1,
+        "block_size": 23,
+        "c_val": 5,
+        "invert": true
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 107,
+          "name": "In",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 108,
+          "name": "Mask",
+          "kind": "out",
+          "pin_type": "mask"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "op": "morphology",
+      "title": "Morphology",
+      "pos": [
+        220.0,
+        300.0
+      ],
+      "params": {
+        "op": 1,
+        "shape": 1,
+        "ksize": 3,
+        "iterations": 1
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 109,
+          "name": "Mask",
+          "kind": "in",
+          "pin_type": "mask"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 110,
+          "name": "Mask",
+          "kind": "out",
+          "pin_type": "mask"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "op": "find_contours",
+      "title": "Find Contours",
+      "pos": [
+        420.0,
+        300.0
+      ],
+      "params": {
+        "mode": 1,
+        "min_area": 120,
+        "max_area": 65000
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 111,
+          "name": "Mask",
+          "kind": "in",
+          "pin_type": "mask"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 112,
+          "name": "Contours",
+          "kind": "out",
+          "pin_type": "contours"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "op": "ellipse_filter",
+      "title": "Smiley Ellipse Filter",
+      "pos": [
+        630.0,
+        300.0
+      ],
+      "params": {
+        "min_area": 150,
+        "max_area": 55000,
+        "min_aspect": 0.45,
+        "max_aspect": 2.1,
+        "min_circularity": 0.35,
+        "min_solidity": 0.55,
+        "draw_ellipse": true,
+        "draw_bbox": true,
+        "draw_center": true
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 113,
+          "name": "Contours",
+          "kind": "in",
+          "pin_type": "contours"
+        },
+        {
+          "id": 114,
+          "name": "Base",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 115,
+          "name": "Overlay",
+          "kind": "out",
+          "pin_type": "image"
+        },
+        {
+          "id": 116,
+          "name": "Contours",
+          "kind": "out",
+          "pin_type": "contours"
+        },
+        {
+          "id": 117,
+          "name": "Mask",
+          "kind": "out",
+          "pin_type": "mask"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "op": "smiley_32x32",
+      "title": "Smiley 32x32 Output",
+      "pos": [
+        860.0,
+        300.0
+      ],
+      "params": {
+        "mode": 0,
+        "index": 0,
+        "pad": 4,
+        "square_pad": true,
+        "invert": false
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 118,
+          "name": "Contours",
+          "kind": "in",
+          "pin_type": "contours"
+        },
+        {
+          "id": 119,
+          "name": "Img/Mask",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 120,
+          "name": "32x32",
+          "kind": "out",
+          "pin_type": "image"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "op": "output",
+      "title": "Output",
+      "pos": [
+        1090.0,
+        300.0
+      ],
+      "params": {},
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 121,
+          "name": "Image",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": []
+    }
+  ],
+  "links": [
+    {
+      "id": 10000,
+      "src_node": 1,
+      "src_pin": 100,
+      "dst_node": 2,
+      "dst_pin": 101
+    },
+    {
+      "id": 10001,
+      "src_node": 2,
+      "src_pin": 102,
+      "dst_node": 3,
+      "dst_pin": 103
+    },
+    {
+      "id": 10002,
+      "src_node": 3,
+      "src_pin": 104,
+      "dst_node": 4,
+      "dst_pin": 105
+    },
+    {
+      "id": 10003,
+      "src_node": 4,
+      "src_pin": 106,
+      "dst_node": 5,
+      "dst_pin": 107
+    },
+    {
+      "id": 10004,
+      "src_node": 5,
+      "src_pin": 108,
+      "dst_node": 6,
+      "dst_pin": 109
+    },
+    {
+      "id": 10005,
+      "src_node": 6,
+      "src_pin": 110,
+      "dst_node": 7,
+      "dst_pin": 111
+    },
+    {
+      "id": 10006,
+      "src_node": 7,
+      "src_pin": 112,
+      "dst_node": 8,
+      "dst_pin": 113
+    },
+    {
+      "id": 10007,
+      "src_node": 1,
+      "src_pin": 100,
+      "dst_node": 8,
+      "dst_pin": 114
+    },
+    {
+      "id": 10008,
+      "src_node": 8,
+      "src_pin": 116,
+      "dst_node": 9,
+      "dst_pin": 118
+    },
+    {
+      "id": 10009,
+      "src_node": 3,
+      "src_pin": 104,
+      "dst_node": 9,
+      "dst_pin": 119
+    },
+    {
+      "id": 10010,
+      "src_node": 9,
+      "src_pin": 120,
+      "dst_node": 10,
+      "dst_pin": 121
+    }
+  ]
+}

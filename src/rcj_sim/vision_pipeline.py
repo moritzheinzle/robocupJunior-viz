@@ -1249,6 +1249,7 @@ VISION_PRESETS = [
     "Color-Invariant Contrast (LAB)",
     "Hough Circle Detector",
     "Canny Edge + Convex Hull",
+    "Smiley CNN Ready (32x32 Gray)",
 ]
 
 
@@ -1336,6 +1337,48 @@ def build_preset_graph(preset_idx: int) -> VisionGraph:
         g.add_link(hull.outputs[0].id, ell.inputs[0].id)
         g.add_link(src.outputs[0].id, ell.inputs[1].id)
         g.add_link(ell.outputs[0].id, out.inputs[0].id)
+        return g
+
+    if preset_idx == 5:
+        # Tuned High-Recall, Color-Invariant 32x32 Grayscale CNN Training Pipeline
+        g = VisionGraph()
+        src = g.add_node("source", (20, 60))
+        gray = g.add_node("grayscale", (220, 60))
+        gray.params["mode"] = 1  # LAB L (color-invariant luminance)
+        clahe = g.add_node("clahe", (420, 60))
+        clahe.params.update({"clip_limit": 2.8, "tile_grid": 8})
+        blur = g.add_node("blur", (620, 60))
+        blur.params.update({"method": 0, "ksize": 3, "sigma": 0.9})
+        ath = g.add_node("adaptive_thresh", (830, 60))
+        ath.params.update({"method": 1, "block_size": 23, "c_val": 5, "invert": True})
+        morph = g.add_node("morphology", (220, 300))
+        morph.params.update({"op": 1, "shape": 1, "ksize": 3, "iterations": 1})
+        cnts = g.add_node("find_contours", (420, 300))
+        cnts.params.update({"mode": 1, "min_area": 120, "max_area": 65000})  # Tree
+        ell = g.add_node("ellipse_filter", (630, 300))
+        ell.params.update({
+            "min_area": 150,
+            "max_area": 55000,
+            "min_aspect": 0.45,
+            "max_aspect": 2.10,
+            "min_circularity": 0.35,
+            "min_solidity": 0.55,
+        })
+        s32 = g.add_node("smiley_32x32", (860, 300))
+        s32.params.update({"mode": 0, "index": 0, "pad": 4, "square_pad": True, "invert": False})
+        out = g.add_node("output", (1090, 300))
+
+        g.add_link(src.outputs[0].id, gray.inputs[0].id)
+        g.add_link(gray.outputs[0].id, clahe.inputs[0].id)
+        g.add_link(clahe.outputs[0].id, blur.inputs[0].id)
+        g.add_link(blur.outputs[0].id, ath.inputs[0].id)
+        g.add_link(ath.outputs[0].id, morph.inputs[0].id)
+        g.add_link(morph.outputs[0].id, cnts.inputs[0].id)
+        g.add_link(cnts.outputs[0].id, ell.inputs[0].id)
+        g.add_link(src.outputs[0].id, ell.inputs[1].id)
+        g.add_link(ell.outputs[1].id, s32.inputs[0].id)
+        g.add_link(clahe.outputs[0].id, s32.inputs[1].id)
+        g.add_link(s32.outputs[0].id, out.inputs[0].id)
         return g
 
     return build_default_smiley_graph()
