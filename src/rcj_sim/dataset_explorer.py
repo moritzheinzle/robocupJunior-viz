@@ -20,6 +20,7 @@ from .cnn_trainer import (
     predict_onnx_sample,
     start_cnn_training,
 )
+from .file_browser import FileBrowserState, draw_file_browser_modal, open_file_browser
 from .vision_pipeline import upload_bgr_to_gl_texture
 
 
@@ -87,6 +88,7 @@ class DatasetExplorerState:
     _last_page_key: tuple[int, int, int] | None = None
     train_state: TrainState = field(default_factory=TrainState)
     tester: CnnTesterState = field(default_factory=CnnTesterState)
+    file_browser: FileBrowserState = field(default_factory=FileBrowserState)
 
 
 def _recompute_counts(state: DatasetExplorerState) -> None:
@@ -275,6 +277,22 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
         if imgui.button("Load Dataset"):
             state.train_state.dataset_dir = state.dataset_dir
             load_dataset(state, root_dir)
+        imgui.same_line()
+        if imgui.button("Browse...##ds"):
+            ds_root = root_dir / "datasets"
+            ds_root.mkdir(parents=True, exist_ok=True)
+            def _on_pick_ds(rel_p: str) -> None:
+                state.dataset_dir = rel_p
+                state.train_state.dataset_dir = rel_p
+                load_dataset(state, root_dir)
+            open_file_browser(
+                state.file_browser,
+                title="Browse Datasets",
+                base_dir=ds_root,
+                root_dir=root_dir,
+                pick_dirs=True,
+                on_select=_on_pick_ds,
+            )
 
         classes = list(state.class_counts.keys())
         filter_labels = [f"All ({len(state.samples)})"] + [
@@ -478,6 +496,21 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
         if imgui.button("Use Trained##tst"):
             tst.onnx_path = ts.out_onnx
             _load_tester_model(tst.onnx_path)
+        imgui.same_line()
+        if imgui.button("Browse...##tst"):
+            m_root = root_dir / "models"
+            m_root.mkdir(parents=True, exist_ok=True)
+            def _on_pick_onnx(rel_p: str) -> None:
+                tst.onnx_path = rel_p
+                _load_tester_model(rel_p)
+            open_file_browser(
+                state.file_browser,
+                title="Browse ONNX Models",
+                base_dir=m_root,
+                root_dir=root_dir,
+                extensions=(".onnx",),
+                on_select=_on_pick_onnx,
+            )
         _, tst.conf_thresh = imgui.slider_float("Conf Thresh (Unknown Fallback)##tst", tst.conf_thresh, 0.10, 0.99, "%.2f")
         imgui.text_wrapped(tst.status_msg)
         imgui.separator()
@@ -632,3 +665,4 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
 
             imgui.end_tab_bar()
     imgui.end()
+    draw_file_browser_modal(state.file_browser)

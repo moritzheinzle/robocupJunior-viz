@@ -7,6 +7,7 @@ from typing import Any
 
 from imgui_bundle import imgui, imgui_node_editor as ed
 
+from .file_browser import FileBrowserState, draw_file_browser_modal, open_file_browser
 from .vision_cpp_export import export_graph_to_cpp
 from .vision_pipeline import (
     NODE_CATALOG,
@@ -73,6 +74,7 @@ class VisionState:
     context_spawn_pos: tuple[float, float] = (280.0, 180.0)
     context_link_id: int = 0
     _tab_seq: int = 1
+    file_browser: FileBrowserState = field(default_factory=FileBrowserState)
 
     @property
     def active_tab(self) -> VisionTab:
@@ -497,6 +499,28 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
             except Exception as exc:
                 state.status_msg = f"Load err: {exc}"
         imgui.same_line()
+        if imgui.button("Browse...##vis_io"):
+            root_p = Path(__file__).resolve().parents[2]
+            presets_dir.mkdir(parents=True, exist_ok=True)
+            def _on_pick_graph(rel_p: str) -> None:
+                p_sel = root_p / rel_p
+                state.preset_name = p_sel.name
+                try:
+                    state.graph = load_vision_graph(p_sel)
+                    state.source_mode = state.graph.get_source_mode()
+                    state.pending_fit = True
+                    state.status_msg = f"Loaded {p_sel.name}"
+                except Exception as exc:
+                    state.status_msg = f"Load err: {exc}"
+            open_file_browser(
+                state.file_browser,
+                title="Browse Vision Pipelines",
+                base_dir=presets_dir,
+                root_dir=root_p,
+                extensions=(".json",),
+                on_select=_on_pick_graph,
+            )
+        imgui.same_line()
         if imgui.button("Export C++"):
             try:
                 cpp_name = Path(state.preset_name).stem + ".cpp"
@@ -718,4 +742,5 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
         ed.pop_style_color(8)
     imgui.end()
 
+    draw_file_browser_modal(state.file_browser)
     return capture_victim

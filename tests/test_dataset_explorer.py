@@ -129,3 +129,34 @@ def test_victim_view_presets_roundtrip(tmp_path: Path) -> None:
 
     assert delete_victim_preset(tmp_path, "Hard_360")
     assert "Hard_360" not in list_victim_presets(tmp_path)
+
+
+def test_file_browser_scan_files_and_dirs(tmp_path: Path) -> None:
+    from rcj_sim.file_browser import FileBrowserState, open_file_browser
+
+    pdir = tmp_path / "assets" / "vision_pipelines"
+    pdir.mkdir(parents=True)
+    (pdir / "alpha.json").write_text("{}", encoding="utf-8")
+    (pdir / "ignore.txt").write_text("x", encoding="utf-8")
+
+    fb = FileBrowserState()
+    open_file_browser(
+        fb,
+        title="Vision Pipelines",
+        base_dir=pdir,
+        root_dir=tmp_path,
+        extensions=(".json",),
+    )
+    assert [e.name for e in fb.entries] == ["alpha.json"]
+    assert fb.entries[0].rel_path == "assets/vision_pipelines/alpha.json"
+
+    ds_root = tmp_path / "datasets"
+    (ds_root / "ds_a").mkdir(parents=True)
+    open_file_browser(
+        fb,
+        title="Datasets",
+        base_dir=ds_root,
+        root_dir=tmp_path,
+        pick_dirs=True,
+    )
+    assert [e.name for e in fb.entries] == ["ds_a"]
