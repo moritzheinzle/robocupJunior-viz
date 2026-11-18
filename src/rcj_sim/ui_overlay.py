@@ -13,7 +13,7 @@ from .victim_presets import (
     load_victim_preset,
     save_victim_preset,
 )
-from .dataset_exporter import SYNTH_CLASS_PRESETS, generate_fast_2d_dataset
+from .dataset_exporter import SYNTH_CLASS_PRESETS
 from .fisheye_rig import DualFisheyeRig, FisheyeParams, calibrate_fisheye_from_checkerboards
 from .live_api import LiveRunServer
 from .maze_2d_view import Editor2DState, draw_2d_maze_canvas
@@ -213,6 +213,7 @@ class UIActions:
     center_camera: bool = False
     capture_victim_view: bool = False
     export_dataset: bool = False
+    generate_fast2d: bool = False
     cancel_export: bool = False
 
 
@@ -1054,33 +1055,15 @@ def draw_hud(
                     _, ui_state.dataset_fast2d_noise_max = imgui.slider_float("Sensor Noise Max##dsg2d", ui_state.dataset_fast2d_noise_max, 0.0, 25.0, "%.1f")
 
                 imgui.spacing()
-                imgui.push_style_color(imgui.Col_.button, (0.14, 0.58, 0.34, 1.0))
-                if imgui.button("Generate Fast 2D Dataset", (-1, 32.0)):
-                    out_p = Path(ui_state.dataset_out_dir.strip())
-                    if not out_p.is_absolute():
-                        out_p = root_p / out_p
-                    sz = 32 if ui_state.dataset_fast2d_size_idx == 0 else 64
-                    res = generate_fast_2d_dataset(
-                        out_dir=out_p,
-                        num_samples=ui_state.dataset_samples,
-                        size=sz,
-                        seed=ui_state.dataset_seed,
-                        class_preset_idx=ui_state.dataset_fast2d_preset_idx,
-                        smiley_var=ui_state.smiley_var,
-                        group_unknown=ui_state.dataset_group_unknown,
-                        bw_mode=ui_state.dataset_fast2d_bw,
-                        perspective_max_deg=ui_state.dataset_fast2d_persp_deg,
-                        noise_max=ui_state.dataset_fast2d_noise_max,
-                        append=ui_state.dataset_append,
-                    )
-                    ui_state.dataset_explorer.dataset_dir = ui_state.dataset_out_dir
-                    ui_state.dataset_explorer.train_state.dataset_dir = ui_state.dataset_out_dir
-                    load_dataset(ui_state.dataset_explorer, root_p)
-                    ui_state.dataset_status = (
-                        f"Generated {res['added']} Fast-2D {sz}x{sz} samples "
-                        f"(Total: {res['total']} | Classes: {', '.join(res['classes'])})"
-                    )
-                imgui.pop_style_color()
+                if ui_state.dataset_exporting:
+                    imgui.progress_bar(ui_state.dataset_progress, (-1, 22.0), ui_state.dataset_progress_text)
+                    if imgui.button("Cancel Generation##dsg2d", (-1, 26.0)):
+                        actions.cancel_export = True
+                else:
+                    imgui.push_style_color(imgui.Col_.button, (0.14, 0.58, 0.34, 1.0))
+                    if imgui.button("Generate Fast 2D Dataset", (-1, 32.0)):
+                        actions.generate_fast2d = True
+                    imgui.pop_style_color()
             else:
                 _, ui_state.dataset_studio_1wall = imgui.checkbox("Use 3-Tile Studio (Instead of Maze)##dsg3d", ui_state.dataset_studio_1wall)
                 _, ui_state.dataset_synth_all = imgui.checkbox("Vary Victim Image After Every Visit##dsg3d", ui_state.dataset_synth_all)

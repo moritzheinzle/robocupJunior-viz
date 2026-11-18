@@ -1231,41 +1231,68 @@ def generate_synthetic_2d_smiley_patch(
         bgr = cv2.cvtColor(rgba[:, :, :3], cv2.COLOR_RGB2BGR)
         gray_fg = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
 
-        # Mask out the opaque square card corners so only the circular smiley disc is warped
+        # Hug the smiley's actual outer stroke edge so there is NO white outer ring halo
+        sw_px = max(2.0, float(v.style.stroke_width) * (hi / 128.0))
+        r_disc = hi * 0.38 + sw_px * 0.40
         yy_m, xx_m = np.mgrid[0:hi, 0:hi].astype(np.float32)
         dist_c = np.sqrt((xx_m - (hi * 0.5)) ** 2 + (yy_m - (hi * 0.5)) ** 2)
-        r_disc = hi * 0.425
-        alpha_circ = np.clip((r_disc + 1.5 - dist_c) / 2.0, 0.0, 1.0)
+        alpha_circ = np.clip((r_disc + 0.8 - dist_c) / 1.6, 0.0, 1.0)
         alpha = (rgba[:, :, 3].astype(np.float32) / 255.0) * alpha_circ
 
-        # 2D perspective tilt + tight ROI scale/shift jitter BEFORE compositing onto wall background
-        margin = int(hi * rng.uniform(-0.04, 0.06))
+        # 2D perspective tilt (warps smiley disc cleanly before ROI tight-crop)
         src_pts = np.float32([[0, 0], [hi - 1, 0], [hi - 1, hi - 1], [0, hi - 1]])
         tilt = max(0.0, min(0.22, perspective_max_deg / 130.0))
         j = hi * tilt
+        pad0 = hi * 0.08
         dst_pts = np.float32([
-            [margin + rng.uniform(-j, j), margin + rng.uniform(-j, j)],
-            [hi - 1 - margin + rng.uniform(-j, j), margin + rng.uniform(-j, j)],
-            [hi - 1 - margin + rng.uniform(-j, j), hi - 1 - margin + rng.uniform(-j, j)],
-            [margin + rng.uniform(-j, j), hi - 1 - margin + rng.uniform(-j, j)],
+            [pad0 + rng.uniform(-j, j), pad0 + rng.uniform(-j, j)],
+            [hi - 1 - pad0 + rng.uniform(-j, j), pad0 + rng.uniform(-j, j)],
+            [hi - 1 - pad0 + rng.uniform(-j, j), hi - 1 - pad0 + rng.uniform(-j, j)],
+            [pad0 + rng.uniform(-j, j), hi - 1 - pad0 + rng.uniform(-j, j)],
         ])
         M = cv2.getPerspectiveTransform(src_pts, dst_pts)
-        warped_fg = cv2.warpPerspective(gray_fg, M, (hi, hi), borderMode=cv2.BORDER_CONSTANT, borderValue=0.0)
+        warped_fg = cv2.warpPerspective(gray_fg, M, (hi, hi), borderMode=cv2.BORDER_CONSTANT, borderValue=245.0)
         warped_alpha = cv2.warpPerspective(alpha, M, (hi, hi), borderMode=cv2.BORDER_CONSTANT, borderValue=0.0)
 
-        # Randomized wall lighting gradient background
-        bg_val = rng.uniform(145.0, 238.0) if rng.random() < 0.85 else rng.uniform(75.0, 135.0)
+        # Bright white/off-white wall outside the smiley (matching real ROI crops)
+        bg_val = rng.uniform(218.0, 250.0)
         yy, xx = np.mgrid[0:hi, 0:hi].astype(np.float32) / float(hi)
         bg = np.clip(
-            bg_val + rng.uniform(-28.0, 28.0) * (xx - 0.5) + rng.uniform(-28.0, 28.0) * (yy - 0.5),
-            0.0,
+            bg_val + rng.uniform(-12.0, 12.0) * (xx - 0.5) + rng.uniform(-12.0, 12.0) * (yy - 0.5),
+            195.0,
             255.0,
         )
         comp = warped_fg * warped_alpha + bg * (1.0 - warped_alpha)
 
+        # Scale biggest axis to the rim (matching ROI crop behavior)
+        ys_nz, xs_nz = np.where(warped_alpha > 0.25)
+        if len(xs_nz) > 0 and len(ys_nz) > 0:
+            x0, x1 = int(xs_nz.min()), int(xs_nz.max()) + 1
+            y0, y1 = int(ys_nz.min()), int(ys_nz.max()) + 1
+            bw, bh = x1 - x0, y1 - y0
+            side = max(16, int(round(max(bw, bh) * rng.uniform(1.01, 1.06))))
+            cx_b, cy_b = (x0 + x1) * 0.5, (y0 + y1) * 0.5
+            rx0 = int(round(cx_b - side * 0.5))
+            ry0 = int(round(cy_b - side * 0.5))
+            rx1 = rx0 + side
+            ry1 = ry0 + side
+            # Pad with white wall color if crop touches border
+            pad_l = max(0, -rx0)
+            pad_t = max(0, -ry0)
+            pad_r = max(0, rx1 - hi)
+            pad_b = max(0, ry1 - hi)
+            if pad_l or pad_t or pad_r or pad_b:
+                comp_p = cv2.copyMakeBorder(
+                    comp.astype(np.uint8), pad_t, pad_b, pad_l, pad_r,
+                    cv2.BORDER_CONSTANT, value=int(round(bg_val)),
+                )
+                comp = comp_p[ry0 + pad_t : ry1 + pad_t, rx0 + pad_l : rx1 + pad_l].astype(np.float32)
+            else:
+                comp = comp[ry0:ry1, rx0:rx1]
+
         # Global brightness / contrast jitter
-        gain = rng.uniform(0.72, 1.24)
-        bias = rng.uniform(-20.0, 20.0)
+        gain = rng.uniform(0.78, 1.18)
+        bias = rng.uniform(-14.0, 14.0)
         warped = np.clip(comp * gain + bias, 0.0, 255.0).astype(np.uint8)
 
         if rng.random() < blur_prob:
@@ -1291,7 +1318,7 @@ def generate_synthetic_2d_smiley_patch(
     return patch
 
 
-def generate_fast_2d_dataset(
+def iter_generate_fast_2d_dataset(
     out_dir: Path,
     num_samples: int,
     size: int = 32,
@@ -1303,8 +1330,8 @@ def generate_fast_2d_dataset(
     perspective_max_deg: float = 28.0,
     noise_max: float = 10.0,
     append: bool = False,
-) -> dict[str, Any]:
-    """Generate a full labeled 32x32/64x64 dataset directly in 2D without 3D rendering or ROI."""
+):
+    """Incrementally generate a Fast 2D 32x32/64x64 dataset, yielding progress tuples."""
     import shutil
 
     if not append and out_dir.exists():
@@ -1365,6 +1392,7 @@ def generate_fast_2d_dataset(
                 "size": int(size),
             })
         )
+        yield (i + 1, int(num_samples), i + 1, 0, 0, None)
 
     all_lines = existing_lines + new_lines
     meta_file.write_text("\n".join(all_lines) + "\n", encoding="utf-8")
@@ -1374,10 +1402,44 @@ def generate_fast_2d_dataset(
             images=np.stack(images, axis=0),
             labels=np.array(labels),
         )
-    return {
+    final_res = {
         "added": int(num_samples),
         "total": len(all_lines),
         "size": int(size),
         "classes": sorted(set(labels)),
         "out_dir": str(out_dir),
     }
+    yield (int(num_samples), int(num_samples), int(num_samples), 0, 0, final_res)
+
+
+def generate_fast_2d_dataset(
+    out_dir: Path,
+    num_samples: int,
+    size: int = 32,
+    seed: int = 123,
+    class_preset_idx: int = 0,
+    smiley_var: Any = None,
+    group_unknown: bool = True,
+    bw_mode: bool = False,
+    perspective_max_deg: float = 28.0,
+    noise_max: float = 10.0,
+    append: bool = False,
+) -> dict[str, Any]:
+    """Generate a full labeled 32x32/64x64 dataset directly in 2D without 3D rendering or ROI."""
+    final_res: dict[str, Any] = {}
+    for _done, _tot, _gt, _fp, _miss, res in iter_generate_fast_2d_dataset(
+        out_dir=out_dir,
+        num_samples=num_samples,
+        size=size,
+        seed=seed,
+        class_preset_idx=class_preset_idx,
+        smiley_var=smiley_var,
+        group_unknown=group_unknown,
+        bw_mode=bw_mode,
+        perspective_max_deg=perspective_max_deg,
+        noise_max=noise_max,
+        append=append,
+    ):
+        if res is not None:
+            final_res = res
+    return final_res

@@ -22,6 +22,7 @@ from .dataset_exporter import (
     _build_synthetic_victim,
     _is_segment_clear_of_walls,
     iter_export_32x32_dataset,
+    iter_generate_fast_2d_dataset,
     randomize_victim_in_place,
     refresh_victim_gpu_material,
     render_studio_victim_pose,
@@ -783,6 +784,30 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     f"LED: {sp.lighting.led_left_brightness:.2f} | Exp: {sp.lighting.exposure:.2f} | "
                     f"Temp: {sp.lighting.overhead_lights[0].kelvin:.0f}K | Noise: {sp.lighting.surface_noise:.2f}"
                 )
+        if actions.generate_fast2d and not ui_state.dataset_exporting:
+            save_last_victim_preset(root_dir, ui_state)
+            out_p = Path(ui_state.dataset_out_dir.strip())
+            if not out_p.is_absolute():
+                out_p = root_dir / out_p
+            sz = 32 if ui_state.dataset_fast2d_size_idx == 0 else 64
+            globals()["_export_gen"] = iter_generate_fast_2d_dataset(
+                out_dir=out_p,
+                num_samples=ui_state.dataset_samples,
+                size=sz,
+                seed=ui_state.dataset_seed,
+                class_preset_idx=ui_state.dataset_fast2d_preset_idx,
+                smiley_var=ui_state.smiley_var,
+                group_unknown=ui_state.dataset_group_unknown,
+                bw_mode=ui_state.dataset_fast2d_bw,
+                perspective_max_deg=ui_state.dataset_fast2d_persp_deg,
+                noise_max=ui_state.dataset_fast2d_noise_max,
+                append=ui_state.dataset_append,
+            )
+            ui_state.dataset_exporting = True
+            ui_state.dataset_progress = 0.0
+            ui_state.dataset_progress_text = f"0/{ui_state.dataset_samples}"
+            ui_state.dataset_status = f"Generating Fast 2D {sz}x{sz}..."
+
         if actions.export_dataset and not ui_state.dataset_exporting:
             save_last_victim_preset(root_dir, ui_state)
             pool = filter_victims_by_category(maze.victims, ui_state.victim_category_idx)
@@ -845,10 +870,17 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     if res is not None:
                         globals()["_export_gen"] = None
                         ui_state.dataset_exporting = False
-                        ui_state.dataset_status = (
-                            f"Exported {res['count']} samples (GT:{res['gt_valid']} FP:{res['fp_saved']} Miss:{res['missed']})"
-                        )
+                        if "added" in res:
+                            ui_state.dataset_status = (
+                                f"Generated {res['added']} Fast-2D {res['size']}x{res['size']} "
+                                f"(Total: {res['total']} | Classes: {', '.join(res['classes'])})"
+                            )
+                        else:
+                            ui_state.dataset_status = (
+                                f"Exported {res['count']} samples (GT:{res['gt_valid']} FP:{res['fp_saved']} Miss:{res['missed']})"
+                            )
                         ui_state.dataset_explorer.dataset_dir = ui_state.dataset_out_dir.strip()
+                        ui_state.dataset_explorer.train_state.dataset_dir = ui_state.dataset_out_dir.strip()
                         load_dataset(ui_state.dataset_explorer, root_dir)
                         break
             except StopIteration:
