@@ -517,6 +517,7 @@ class VisionGraph:
         q = [nid for nid, d in indeg.items() if d == 0]
         order: list[int] = []
         while q:
+            q.sort(key=lambda nid: (1 if self.nodes[nid].op in ("cognitive_rings", "output") else 0, nid))
             u = q.pop(0)
             order.append(u)
             for v in adj[u]:

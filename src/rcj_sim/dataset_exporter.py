@@ -1394,6 +1394,7 @@ def generate_synthetic_2d_cognitive_patch(
     rim_pad_max: float = 1.05,
     gain_min: float = 0.78,
     gain_max: float = 1.18,
+    combo_idx: int | None = None,
 ) -> tuple[np.ndarray, int]:
     """Render a 5cm cognitive target (1-5 random B/G/Bu/Y/R rings) with white exterior & rim scaling."""
     sz = max(16, int(size))
@@ -1409,14 +1410,22 @@ def generate_synthetic_2d_cognitive_patch(
     ]
 
     for _attempt in range(8):
-        n_rings = rng.randint(1, 5)
+        if combo_idx is not None:
+            # Deterministic/even coverage of 1-ring solid colors, 2-ring, 3-ring, 4-ring, and 5-ring combos
+            n_rings = (combo_idx % 5) + 1
+            if n_rings == 1:
+                chosen_cols = [cog_colors_bgr[(combo_idx // 5) % len(cog_colors_bgr)]]
+            else:
+                chosen_cols = [rng.choice(cog_colors_bgr) for _ in range(n_rings)]
+        else:
+            n_rings = rng.randint(1, 5)
+            chosen_cols = [rng.choice(cog_colors_bgr) for _ in range(n_rings)]
         bgr = np.full((hi, hi, 3), 245, dtype=np.uint8)
         cx, cy = hi // 2, hi // 2
         max_r = int(hi * 0.43)
         step = max_r / max(n_rings, 1)
-        for ri in range(n_rings):
+        for ri, col_bgr in enumerate(chosen_cols):
             r_i = max(4, int(round(max_r - ri * step)))
-            col_bgr = rng.choice(cog_colors_bgr)
             cv2.circle(bgr, (cx, cy), r_i, col_bgr, -1, cv2.LINE_AA)
 
         gray_fg = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
@@ -1550,6 +1559,7 @@ def iter_generate_fast_2d_dataset(
                 rim_pad_max=rim_pad_max,
                 gain_min=gain_min,
                 gain_max=gain_max,
+                combo_idx=i,
             )
             lbl = "cognitive"
             kind = f"cognitive_{n_rings}rings"

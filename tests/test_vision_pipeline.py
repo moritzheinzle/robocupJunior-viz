@@ -316,3 +316,38 @@ def test_tiny_cnn_train_onnx_export_benchmark_and_vision_node(tmp_path) -> None:
     res = g.evaluate(happy_bgr)
     assert res is not None
     assert "happy" in clf.last_info, f"Expected 'happy' in {clf.last_info}"
+
+
+def test_preset8_topo_order_runs_onnx_before_cognitive_rings(tmp_path) -> None:
+    import torch
+    from rcj_sim.cnn_trainer import TinySmileyCNN, export_tiny_cnn_onnx
+    from rcj_sim.maze_schema import VictimSpec
+    from rcj_sim.textures import generate_victim_pbr
+    from rcj_sim.vision_pipeline import build_preset_graph
+
+    model = TinySmileyCNN(num_classes=2, input_size=32)
+    with torch.no_grad():
+        for p in model.parameters():
+            p.zero_()
+        # Bias output strongly toward class 0 ("cognitive")
+        model.head[-1].bias[0] = 5.0
+        model.head[-1].bias[1] = -5.0
+
+    out_onnx = tmp_path / "cog_first.onnx"
+    export_tiny_cnn_onnx(model, out_onnx, ["cognitive", "happy"], 32)
+
+    g = build_preset_graph(8)
+    for n in g.nodes.values():
+        if n.op == "onnx_classifier":
+            n.params["onnx_path"] = str(out_onnx)
+            n.params["conf_thresh"] = 0.5
+
+    # Verify onnx_classifier precedes cognitive_rings in topological evaluation order
+    order = [g.nodes[nid].op for nid in g._topo_order()]
+    assert order.index("onnx_classifier") < order.index("cognitive_rings")
+
+    v = VictimSpec(id="y", col=0, row=0, wall_side="north", type="cognitive", subtype="unharmed", rings=["#fbc02d"])
+    bgr = cv2.cvtColor(generate_victim_pbr(v, size=256).albedo, cv2.COLOR_RGBA2BGR)
+    g.evaluate(bgr)
+    cog_node = next(n for n in g.nodes.values() if n.op == "cognitive_rings")
+    assert "UNHARMED (0)" in cog_node.last_info, f"Expected UNHARMED (0), got {cog_node.last_info}"
