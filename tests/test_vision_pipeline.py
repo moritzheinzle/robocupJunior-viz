@@ -368,3 +368,24 @@ def test_cpp_export_full_cognitive_and_cm5_streamer_present():
     assert streamer.exists() and build_sh.exists()
     s_txt = streamer.read_text(encoding="utf-8")
     assert "/result.json" in s_txt and "/stream.mjpg" in s_txt and "/config?mode=" in s_txt
+    assert "blobFromImages" in cpp and "ell_f" in cpp
+
+
+def test_resnet_tiny_cnn_64x64_otsu_export_and_batch_infer(tmp_path):
+    from rcj_sim.cnn_trainer import ResNetTinyCNN, export_tiny_cnn_onnx
+
+    model = ResNetTinyCNN(num_classes=5, input_size=64)
+    out_onnx = tmp_path / "resnet64_otsu.onnx"
+    export_tiny_cnn_onnx(
+        model,
+        out_onnx,
+        ["cognitive", "happy", "neutral", "sad", "unknown"],
+        input_size=64,
+        arch="resnet_tiny",
+        preprocess="otsu",
+    )
+    net = cv2.dnn.readNetFromONNX(str(out_onnx))
+    # Verify dynamic batch (3 ROIs x 1 x 64 x 64) works in OpenCV cv::dnn
+    net.setInput(np.zeros((3, 1, 64, 64), dtype=np.float32))
+    out = net.forward()
+    assert out.shape == (3, 5)

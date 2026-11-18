@@ -421,10 +421,14 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
         _, ts.dataset_dir = imgui.input_text("Dataset Dir##tr", ts.dataset_dir)
         _, ts.out_onnx = imgui.input_text("Out ONNX##tr", ts.out_onnx)
         _, ts.input_size_idx = imgui.combo("Input Size##tr", ts.input_size_idx, ["32 x 32 (Fastest CM5)", "64 x 64 (High Detail)"])
+        _, ts.arch_idx = imgui.combo("Architecture##tr", ts.arch_idx, ["TinySmileyCNN (Fastest)", "ResNetTinyCNN (Residual, Best)"])
+        _, ts.preprocess_idx = imgui.combo("Preprocess##tr", ts.preprocess_idx, ["Normal Grayscale", "Otsu Threshold"])
         _, ts.epochs = imgui.slider_int("Epochs##tr", ts.epochs, 5, 100)
         _, ts.batch_size = imgui.slider_int("Batch Size##tr", ts.batch_size, 16, 256)
         _, ts.lr = imgui.slider_float("Learn Rate##tr", ts.lr, 1e-4, 5e-3, "%.4f")
         _, ts.augment = imgui.checkbox("Safe Augmentations (H-Flip/Shift/Gain)##tr", ts.augment)
+        if ts.augment:
+            _, ts.real_cam_aug = imgui.checkbox("Real-Cam Aug (Skew/Tilt/Blur/Gamma)##tr", ts.real_cam_aug)
 
         if ts.training:
             imgui.progress_bar(ts.progress, (-1, 22.0), f"Epoch {ts.epoch}/{ts.epochs} | Loss:{ts.train_loss:.3f} | Val:{ts.val_acc*100:.1f}%")

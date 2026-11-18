@@ -54,11 +54,76 @@ class TinySmileyCNN(nn.Module):
         return self.head(self.pool4(self.features(x)))
 
 
+class _ResBlock(nn.Module):
+    """3x3 Residual Conv block with optional stride-2 downsampling."""
+
+    def __init__(self, in_c: int, out_c: int, stride: int = 1) -> None:
+        super().__init__()
+        self.conv1 = nn.Conv2d(in_c, out_c, kernel_size=3, stride=stride, padding=1, bias=False)
+        self.bn1 = nn.BatchNorm2d(out_c)
+        self.relu = nn.ReLU(inplace=True)
+        self.conv2 = nn.Conv2d(out_c, out_c, kernel_size=3, stride=1, padding=1, bias=False)
+        self.bn2 = nn.BatchNorm2d(out_c)
+        if stride != 1 or in_c != out_c:
+            self.skip: nn.Module = nn.Sequential(
+                nn.Conv2d(in_c, out_c, kernel_size=1, stride=stride, bias=False),
+                nn.BatchNorm2d(out_c),
+            )
+        else:
+            self.skip = nn.Identity()
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        out = self.relu(self.bn1(self.conv1(x)))
+        out = self.bn2(self.conv2(out))
+        return self.relu(out + self.skip(x))
+
+
+class ResNetTinyCNN(nn.Module):
+    """24->48->64->96 residual CNN optimized for 64x64 grayscale victim classification on CM5."""
+
+    def __init__(self, num_classes: int, input_size: int = 64) -> None:
+        super().__init__()
+        self.input_size = int(input_size)
+        self.stem = nn.Sequential(
+            nn.Conv2d(1, 24, kernel_size=3, stride=1, padding=1, bias=False),
+            nn.BatchNorm2d(24),
+            nn.ReLU(inplace=True),
+        )
+        self.stage1 = _ResBlock(24, 48, stride=2)
+        self.stage2 = _ResBlock(48, 64, stride=2)
+        self.stage3 = _ResBlock(64, 96, stride=2)
+        self.stage4 = _ResBlock(96, 96, stride=1)
+        self.pool = nn.AdaptiveAvgPool2d((1, 1))
+        self.head = nn.Sequential(
+            nn.Flatten(),
+            nn.Linear(96, 96),
+            nn.ReLU(inplace=True),
+            nn.Dropout(0.15),
+            nn.Linear(96, num_classes),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = self.stem(x)
+        x = self.stage1(x)
+        x = self.stage2(x)
+        x = self.stage3(x)
+        x = self.stage4(x)
+        return self.head(self.pool(x))
+
+
 class _ArrayDataset(Dataset):
-    def __init__(self, x: np.ndarray, y: np.ndarray, augment: bool = False, seed: int = 42) -> None:
+    def __init__(
+        self,
+        x: np.ndarray,
+        y: np.ndarray,
+        augment: bool = False,
+        real_cam_aug: bool = True,
+        seed: int = 42,
+    ) -> None:
         self.x = x
         self.y = y
         self.augment = augment
+        self.real_cam_aug = real_cam_aug
         self.rng = np.random.default_rng(seed)
 
     def __len__(self) -> int:
@@ -66,14 +131,31 @@ class _ArrayDataset(Dataset):
 
     def __getitem__(self, idx: int) -> tuple[torch.Tensor, int]:
         img = self.x[idx].copy()  # (H, W) float32 in [0, 1]
+        h, w = img.shape[:2]
         if self.augment:
             # Horizontal flip only (vertical flip would invert happy <-> sad!)
             if self.rng.random() < 0.5:
                 img = np.ascontiguousarray(img[:, ::-1])
-            sx = int(self.rng.integers(-1, 2))
-            sy = int(self.rng.integers(-1, 2))
-            if sx != 0 or sy != 0:
-                img = np.roll(img, shift=(sy, sx), axis=(0, 1))
+            if self.real_cam_aug:
+                # Random +/-15 deg tilt + slight affine perspective skew/scale
+                ang = float(self.rng.uniform(-15.0, 15.0))
+                scale = float(self.rng.uniform(0.90, 1.08))
+                sx_sh = float(self.rng.uniform(-0.08, 0.08))
+                M = cv2.getRotationMatrix2D((w * 0.5, h * 0.5), ang, scale)
+                M[0, 1] += sx_sh
+                M[0, 2] += float(self.rng.uniform(-2.0, 2.0))
+                M[1, 2] += float(self.rng.uniform(-2.0, 2.0))
+                img = cv2.warpAffine(img, M, (w, h), borderMode=cv2.BORDER_REPLICATE)
+                if self.rng.random() < 0.35:
+                    k = 3
+                    img = cv2.GaussianBlur(img, (k, k), float(self.rng.uniform(0.4, 1.1)))
+                gamma = float(self.rng.uniform(0.80, 1.25))
+                img = np.power(np.clip(img, 0.0, 1.0), gamma)
+            else:
+                sx = int(self.rng.integers(-1, 2))
+                sy = int(self.rng.integers(-1, 2))
+                if sx != 0 or sy != 0:
+                    img = np.roll(img, shift=(sy, sx), axis=(0, 1))
             alpha = float(self.rng.uniform(0.85, 1.15))
             beta = float(self.rng.uniform(-0.08, 0.08))
             img = np.clip(img * alpha + beta, 0.0, 1.0)
@@ -87,11 +169,14 @@ class _ArrayDataset(Dataset):
 class TrainState:
     dataset_dir: str = "datasets/smiley_32x32"
     out_onnx: str = "models/smiley_32x32.onnx"
-    input_size_idx: int = 0  # 0=32x32, 1=64x64
+    input_size_idx: int = 1  # 0=32x32, 1=64x64
+    arch_idx: int = 1  # 0=TinySmileyCNN, 1=ResNetTinyCNN
+    preprocess_idx: int = 0  # 0=gray, 1=otsu
     epochs: int = 25
     batch_size: int = 64
     lr: float = 1.5e-3
     augment: bool = True
+    real_cam_aug: bool = True
     cm5_host: str = "robobert"
     cm5_dir: str = "~/rcj-calib/models"
 
@@ -112,7 +197,11 @@ class TrainState:
         return 32 if self.input_size_idx == 0 else 64
 
 
-def load_dataset_arrays(dataset_dir: Path, input_size: int = 32) -> tuple[np.ndarray, np.ndarray, list[str]]:
+def load_dataset_arrays(
+    dataset_dir: Path,
+    input_size: int = 32,
+    preprocess: str = "gray",
+) -> tuple[np.ndarray, np.ndarray, list[str]]:
     """Load grayscale images normalized to [0, 1] float32 and integer class indices."""
     npz_file = dataset_dir / "dataset.npz"
     meta_file = dataset_dir / "metadata.jsonl"
@@ -157,6 +246,8 @@ def load_dataset_arrays(dataset_dir: Path, input_size: int = 32) -> tuple[np.nda
         if im.shape != (input_size, input_size):
             interp = cv2.INTER_AREA if min(im.shape[:2]) >= input_size else cv2.INTER_LINEAR
             im = cv2.resize(im, (input_size, input_size), interpolation=interp)
+        if preprocess == "otsu":
+            _, im = cv2.threshold(im, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
         x_list.append(im.astype(np.float32) * (1.0 / 255.0))
         y_list.append(cls_to_id[lb])
 
@@ -177,8 +268,15 @@ def _stratified_split(y: np.ndarray, val_frac: float = 0.2, seed: int = 42) -> t
     return np.array(tr_idx, dtype=np.int64), np.array(va_idx, dtype=np.int64)
 
 
-def export_tiny_cnn_onnx(model: TinySmileyCNN, out_onnx: Path, classes: list[str], input_size: int) -> Path:
-    """Export trained TinySmileyCNN to ONNX and sidecar labels JSON, verified with cv2.dnn."""
+def export_tiny_cnn_onnx(
+    model: nn.Module,
+    out_onnx: Path,
+    classes: list[str],
+    input_size: int,
+    arch: str = "tiny",
+    preprocess: str = "gray",
+) -> Path:
+    """Export trained CNN to ONNX (dynamic batch) and sidecar labels JSON, verified with cv2.dnn."""
     model_cpu = model.to("cpu").eval()
     out_onnx.parent.mkdir(parents=True, exist_ok=True)
     dummy = torch.randn(1, 1, input_size, input_size, dtype=torch.float32)
@@ -188,13 +286,17 @@ def export_tiny_cnn_onnx(model: TinySmileyCNN, out_onnx: Path, classes: list[str
         str(out_onnx),
         input_names=["input"],
         output_names=["logits"],
+        dynamic_axes={"input": {0: "batch"}, "logits": {0: "batch"}},
         opset_version=13,
         do_constant_folding=True,
         dynamo=False,
     )
     labels_path = out_onnx.with_suffix(".labels.json")
     labels_path.write_text(
-        json.dumps({"classes": classes, "input_size": int(input_size)}, indent=2),
+        json.dumps(
+            {"classes": classes, "input_size": int(input_size), "arch": arch, "preprocess": preprocess},
+            indent=2,
+        ),
         encoding="utf-8",
     )
     # Verify OpenCV DNN can load & infer
@@ -263,18 +365,29 @@ def start_cnn_training(state: TrainState, root_dir: Path) -> None:
     if not out_onnx.is_absolute():
         out_onnx = root_dir / out_onnx
     in_sz = state.input_size
+    arch_name = "resnet_tiny" if state.arch_idx == 1 else "tiny"
+    prep_name = "otsu" if state.preprocess_idx == 1 else "gray"
 
     def _worker() -> None:
         try:
-            x, y, classes = load_dataset_arrays(ds_dir, input_size=in_sz)
+            x, y, classes = load_dataset_arrays(ds_dir, input_size=in_sz, preprocess=prep_name)
             tr_idx, va_idx = _stratified_split(y, val_frac=0.2, seed=42)
-            tr_ds = _ArrayDataset(x[tr_idx], y[tr_idx], augment=state.augment, seed=42)
+            tr_ds = _ArrayDataset(
+                x[tr_idx], y[tr_idx],
+                augment=state.augment,
+                real_cam_aug=state.real_cam_aug,
+                seed=42,
+            )
             va_ds = _ArrayDataset(x[va_idx], y[va_idx], augment=False)
             tr_loader = DataLoader(tr_ds, batch_size=max(8, int(state.batch_size)), shuffle=True)
             va_loader = DataLoader(va_ds, batch_size=max(8, int(state.batch_size)), shuffle=False)
 
             device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-            model = TinySmileyCNN(len(classes), input_size=in_sz).to(device)
+            model: nn.Module = (
+                ResNetTinyCNN(len(classes), input_size=in_sz)
+                if arch_name == "resnet_tiny"
+                else TinySmileyCNN(len(classes), input_size=in_sz)
+            ).to(device)
             opt = torch.optim.AdamW(model.parameters(), lr=float(state.lr), weight_decay=1e-4)
             epochs = max(1, int(state.epochs))
             sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
@@ -322,7 +435,7 @@ def start_cnn_training(state: TrainState, root_dir: Path) -> None:
 
             if best_state is not None:
                 model.load_state_dict(best_state)
-            export_tiny_cnn_onnx(model, out_onnx, classes, in_sz)
+            export_tiny_cnn_onnx(model, out_onnx, classes, in_sz, arch=arch_name, preprocess=prep_name)
             bench = benchmark_onnx_on_arrays(out_onnx, x[va_idx], y[va_idx], classes, in_sz)
             state.per_class_rows = bench["per_class"]
             state.bench_summary = (

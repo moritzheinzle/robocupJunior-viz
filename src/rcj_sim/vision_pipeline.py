@@ -358,9 +358,9 @@ NODE_CATALOG: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, s
         "ROI / Smiley",
         "onnx_classifier",
         "ONNX Classifier",
-        [("ROI", "image")],
+        [("ROI", "image"), ("Contours", "contours")],
         [("Annotated", "image"), ("Label", "text")],
-        {"onnx_path": "models/smiley_32x32.onnx", "conf_thresh": 0.55},
+        {"onnx_path": "models/smiley_32x32.onnx", "conf_thresh": 0.55, "max_rois": 4, "temporal_votes": 3, "preprocess": "auto"},
     ),
     (
         "ROI / Smiley",
@@ -952,6 +952,10 @@ class VisionGraph:
                 asp = min(w, h) / max(w, h)
                 if not (min_asp <= asp <= max_asp):
                     continue
+                ell_area = math.pi * (w * 0.5) * (h * 0.5)
+                ell_fill = area / ell_area if ell_area > 1e-3 else 0.0
+                if not (float(p.get("min_ell_fill", 0.70)) <= ell_fill <= float(p.get("max_ell_fill", 1.30))):
+                    continue
                 kept.append(c)
                 cv2.ellipse(mask_out, ellipse, 255, -1)
                 x, y, bw, bh = cv2.boundingRect(c)
@@ -971,6 +975,7 @@ class VisionGraph:
                 if bool(p.get("draw_center", True)):
                     cv2.circle(vis, (int(cx), int(cy)), 3, (40, 80, 255), -1)
 
+            kept.sort(key=cv2.contourArea, reverse=True)
             self.last_rois.sort(key=lambda r: r["area"], reverse=True)
             self.last_rois = self.last_rois[:6]
             self.last_roi_count = len(kept)
@@ -1190,14 +1195,24 @@ class VisionGraph:
             if bool(p.get("square_pad", True)):
                 side = max(bw, bh) + 2 * pad
                 cx_r, cy_r = x + bw * 0.5, y + bh * 0.5
-                x0 = max(0, int(round(cx_r - side * 0.5)))
-                y0 = max(0, int(round(cy_r - side * 0.5)))
-                x1 = min(img_ref.shape[1], int(round(cx_r + side * 0.5)))
-                y1 = min(img_ref.shape[0], int(round(cy_r + side * 0.5)))
+                sx0 = int(round(cx_r - side * 0.5))
+                sy0 = int(round(cy_r - side * 0.5))
+                sx1, sy1 = sx0 + side, sy0 + side
+                ix0, iy0 = max(0, sx0), max(0, sy0)
+                ix1, iy1 = min(img_ref.shape[1], sx1), min(img_ref.shape[0], sy1)
+                sub = img_ref[iy0:iy1, ix0:ix1]
+                if sub.size == 0 or (ix0 == sx0 and iy0 == sy0 and ix1 == sx1 and iy1 == sy1):
+                    crop = sub
+                else:
+                    fill_v = 255 if img_ref.ndim == 2 else (255, 255, 255)
+                    crop = cv2.copyMakeBorder(
+                        sub, iy0 - sy0, sy1 - iy1, ix0 - sx0, sx1 - ix1,
+                        cv2.BORDER_CONSTANT, value=fill_v,
+                    )
             else:
                 y0, y1 = max(0, y - pad), min(img_ref.shape[0], y + bh + pad)
                 x0, x1 = max(0, x - pad), min(img_ref.shape[1], x + bw + pad)
-            crop = img_ref[y0:y1, x0:x1]
+                crop = img_ref[y0:y1, x0:x1]
             if crop.size == 0:
                 node.last_info = "Empty"
                 pin_values[node.outputs[0].id] = img_ref
@@ -1629,20 +1644,50 @@ class VisionGraph:
                 net = cv2.dnn.readNetFromONNX(str(onnx_file))
                 classes = ["happy", "sad", "neutral", "unknown"]
                 in_sz = 32
+                meta_prep = "gray"
                 labels_file = onnx_file.with_suffix(".labels.json")
                 if labels_file.is_file():
                     try:
                         meta = json.loads(labels_file.read_text(encoding="utf-8"))
                         classes = list(meta.get("classes", classes))
                         in_sz = int(meta.get("input_size", in_sz))
+                        meta_prep = str(meta.get("preprocess", "gray"))
                     except Exception:
                         pass
-                cached = (mtime, net, classes, in_sz)
+                cached = (mtime, net, classes, in_sz, meta_prep)
                 self._onnx_cache[onnx_path_str] = cached
 
-            _, net, classes, in_sz = cached
-            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
-            if int(gray.max()) - int(gray.min()) < 8:
+            _, net, classes, in_sz, meta_prep = cached
+            prep_p = str(p.get("preprocess", "auto")).lower()
+            use_otsu = (meta_prep == "otsu") if prep_p == "auto" else (prep_p == "otsu")
+            contours_in = get_in(node, 1) if len(node.inputs) > 1 else None
+            max_rois = max(1, int(p.get("max_rois", 4)))
+
+            patches: list[np.ndarray] = []
+            if isinstance(contours_in, list) and len(contours_in) > 0:
+                src_gray = cv2.cvtColor(src_bgr, cv2.COLOR_BGR2GRAY) if src_bgr.ndim == 3 else src_bgr
+                for c_r in sorted(contours_in, key=cv2.contourArea, reverse=True)[:max_rois]:
+                    rx, ry, rbw, rbh = cv2.boundingRect(c_r)
+                    side = max(rbw, rbh) + 8
+                    cx_r, cy_r = rx + rbw * 0.5, ry + rbh * 0.5
+                    sx0, sy0 = int(round(cx_r - side * 0.5)), int(round(cy_r - side * 0.5))
+                    sx1, sy1 = sx0 + side, sy0 + side
+                    ix0, iy0 = max(0, sx0), max(0, sy0)
+                    ix1, iy1 = min(src_gray.shape[1], sx1), min(src_gray.shape[0], sy1)
+                    sub = src_gray[iy0:iy1, ix0:ix1]
+                    if sub.size == 0:
+                        continue
+                    if ix0 != sx0 or iy0 != sy0 or ix1 != sx1 or iy1 != sy1:
+                        sub = cv2.copyMakeBorder(sub, iy0 - sy0, sy1 - iy1, ix0 - sx0, sx1 - ix1, cv2.BORDER_CONSTANT, value=255)
+                    if int(sub.max()) - int(sub.min()) >= 8:
+                        patches.append(sub)
+
+            if not patches:
+                gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+                if int(gray.max()) - int(gray.min()) >= 8:
+                    patches.append(gray)
+
+            if not patches:
                 vis = np.zeros((128, 128, 3), dtype=np.uint8)
                 cv2.putText(vis, "NO ROI", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (140, 140, 140), 2, cv2.LINE_AA)
                 node.last_info = "no ROI"
@@ -1650,17 +1695,55 @@ class VisionGraph:
                 if len(node.outputs) > 1:
                     pin_values[node.outputs[1].id] = ""
                 return vis
-            resized = cv2.resize(gray, (in_sz, in_sz), interpolation=cv2.INTER_AREA)
-            blob = resized.astype(np.float32).reshape(1, 1, in_sz, in_sz) / 255.0
+
+            prep_list: list[np.ndarray] = []
+            for patch in patches:
+                rz = cv2.resize(patch, (in_sz, in_sz), interpolation=cv2.INTER_AREA)
+                if use_otsu:
+                    _, rz = cv2.threshold(rz, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+                prep_list.append(rz)
+
+            blob = np.stack([r.astype(np.float32) * (1.0 / 255.0) for r in prep_list], axis=0)[:, None, :, :]
             net.setInput(blob)
-            logits = net.forward().reshape(-1).astype(np.float64)
-            logits -= float(np.max(logits))
-            probs = np.exp(logits)
-            probs /= float(np.sum(probs)) + 1e-12
-            best_idx = int(np.argmax(probs))
-            best_conf = float(probs[best_idx])
-            cls_name = classes[best_idx] if best_idx < len(classes) else f"cls{best_idx}"
+            all_logits = net.forward().reshape(len(prep_list), -1).astype(np.float64)
+
+            best_row = 0
+            best_cls = "unknown"
+            best_conf = 0.0
+            best_score = -1.0
+            for ri in range(len(prep_list)):
+                lg = all_logits[ri] - float(np.max(all_logits[ri]))
+                pr = np.exp(lg)
+                pr /= float(np.sum(pr)) + 1e-12
+                ci = int(np.argmax(pr))
+                cf = float(pr[ci])
+                cn = classes[ci] if ci < len(classes) else f"cls{ci}"
+                # Prefer high-confidence non-unknown victims over background/unknown blobs
+                score = cf + (1.0 if (cf >= conf_thresh and cn.lower() != "unknown") else 0.0)
+                if score > best_score:
+                    best_score = score
+                    best_row = ri
+                    best_cls = cn
+                    best_conf = cf
+
+            resized = prep_list[best_row]
+            cls_name = best_cls
             accepted = best_conf >= conf_thresh
+
+            # Optional 3-frame temporal majority vote when running live
+            t_votes = max(1, int(p.get("temporal_votes", 1)))
+            if t_votes > 1:
+                from collections import Counter, deque
+                hist = getattr(node, "_vote_hist", None)
+                if hist is None or hist.maxlen != t_votes:
+                    hist = deque(maxlen=t_votes)
+                    setattr(node, "_vote_hist", hist)
+                hist.append(cls_name if accepted else "")
+                if len(hist) >= 2:
+                    top_lbl, top_cnt = Counter(hist).most_common(1)[0]
+                    if top_lbl and top_cnt >= 2:
+                        cls_name = top_lbl
+                        accepted = True
 
             vis = cv2.resize(
                 cv2.cvtColor(resized, cv2.COLOR_GRAY2BGR),
@@ -2099,14 +2182,15 @@ def build_preset_graph(preset_idx: int) -> VisionGraph:
         g.add_link(hsv_s.outputs[0].id, th_s.inputs[0].id)
         g.add_link(th_l.outputs[0].id, lor.inputs[0].id)
         g.add_link(th_s.outputs[0].id, lor.inputs[1].id)
-        g.add_link(lor.outputs[0].id, fill.inputs[0].id)
-        g.add_link(fill.outputs[0].id, morph.inputs[0].id)
-        g.add_link(morph.outputs[0].id, cnts.inputs[0].id)
+        g.add_link(lor.outputs[0].id, morph.inputs[0].id)
+        g.add_link(morph.outputs[0].id, fill.inputs[0].id)
+        g.add_link(fill.outputs[0].id, cnts.inputs[0].id)
         g.add_link(cnts.outputs[0].id, ell.inputs[0].id)
         g.add_link(src.outputs[0].id, ell.inputs[1].id)
         g.add_link(ell.outputs[1].id, roi.inputs[0].id)
         g.add_link(src.outputs[0].id, roi.inputs[1].id)
         g.add_link(roi.outputs[0].id, clf.inputs[0].id)
+        g.add_link(ell.outputs[1].id, clf.inputs[1].id)
         g.add_link(src.outputs[0].id, cog.inputs[0].id)
         g.add_link(ell.outputs[1].id, cog.inputs[1].id)
         g.add_link(clf.outputs[1].id, cog.inputs[2].id)

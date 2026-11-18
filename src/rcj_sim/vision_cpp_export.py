@@ -24,6 +24,7 @@ def export_graph_to_cpp(graph: VisionGraph, out_path: Path | None = None) -> str
         "#include <algorithm>",
         "#include <chrono>",
         "#include <cmath>",
+        "#include <deque>",
         "#include <fstream>",
         "#include <iostream>",
         "#include <map>",
@@ -213,6 +214,9 @@ def export_graph_to_cpp(graph: VisionGraph, out_path: Path | None = None) -> str
             min_a, max_a = float(p.get("min_area", 180)), float(p.get("max_area", 45000))
             min_asp, max_asp = float(p.get("min_aspect", 0.55)), float(p.get("max_aspect", 1.80))
             min_circ = float(p.get("min_circ", p.get("min_circularity", 0.45)))
+            min_sol = float(p.get("min_solidity", 0.65))
+            min_ef = float(p.get("min_ell_fill", 0.70))
+            max_ef = float(p.get("max_ell_fill", 1.30))
             min_c = float(p.get("min_inner_contrast", 0.0))
             lines.append(f"    cv::Mat {outs[0]} = ensure_bgr({bv}).clone();")
             lines.append(f"    cv::Mat gsrc_{nid} = ensure_gray(src_bgr);")
@@ -223,14 +227,19 @@ def export_graph_to_cpp(graph: VisionGraph, out_path: Path | None = None) -> str
             lines.append(f"        double area = cv::contourArea(c); if (area < {min_a:.1f} || area > {max_a:.1f}) continue;")
             lines.append(f"        double perim = cv::arcLength(c, true); if (perim <= 1e-3) continue;")
             lines.append(f"        double circ = 4.0 * M_PI * area / (perim * perim); if (circ < {min_circ:.3f}) continue;")
+            lines.append(f"        std::vector<cv::Point> hull_{nid}; cv::convexHull(c, hull_{nid}); double ha_{nid} = cv::contourArea(hull_{nid});")
+            lines.append(f"        if (ha_{nid} <= 1e-3 || (area / ha_{nid}) < {min_sol:.3f}) continue;")
             lines.append(f"        cv::RotatedRect el = cv::fitEllipse(c); float mn = std::min(el.size.width, el.size.height), mx = std::max(el.size.width, el.size.height);")
             lines.append(f"        if (mx <= 1.0f || (mn / mx) < {min_asp:.3f} || (mn / mx) > {max_asp:.3f}) continue;")
+            lines.append(f"        double ell_a = M_PI * (el.size.width * 0.5) * (el.size.height * 0.5);")
+            lines.append(f"        double ell_f = ell_a > 1e-3 ? (area / ell_a) : 0.0; if (ell_f < {min_ef:.3f} || ell_f > {max_ef:.3f}) continue;")
             if min_c > 0.0:
                 lines.append(f"        cv::Rect br = cv::boundingRect(c) & cv::Rect(0, 0, gsrc_{nid}.cols, gsrc_{nid}.rows);")
                 lines.append(f"        cv::Scalar mean_s, std_s; cv::meanStdDev(gsrc_{nid}(br), mean_s, std_s);")
                 lines.append(f"        if (std_s[0] < {min_c:.2f}) continue;")
             lines.append(f"        {outs[1]}.push_back(c); cv::ellipse({outs[2]}, el, cv::Scalar(255), -1); cv::ellipse({outs[0]}, el, cv::Scalar(60, 255, 110), 2);")
             lines.append("    }")
+            lines.append(f"    std::sort({outs[1]}.begin(), {outs[1]}.end(), [](const auto& a, const auto& b){{ return cv::contourArea(a) > cv::contourArea(b); }});")
         elif op == "bitwise":
             av, bv = in_var(node, 0), in_var(node, 1)
             op_idx = int(p.get("op", 0))
@@ -280,34 +289,91 @@ def export_graph_to_cpp(graph: VisionGraph, out_path: Path | None = None) -> str
             iv = in_var(node, 0)
             lines.append(f"    cv::Mat {outs[0]}; cv::bitwise_not({iv}, {outs[0]});")
         elif op == "onnx_classifier":
+            import json as _json
             iv = in_var(node, 0)
-            onnx_path = str(p.get("onnx_path", "models/smiley_32x32.onnx")).replace("\\", "\\\\").replace('"', '\\"')
+            cv_in = in_var(node, 1, "std::vector<std::vector<cv::Point>>{}")
+            onnx_raw = str(p.get("onnx_path", "models/smiley_32x32.onnx"))
+            onnx_path = onnx_raw.replace("\\", "\\\\").replace('"', '\\"')
             conf_th = float(p.get("conf_thresh", 0.55))
+            max_rois = max(1, int(p.get("max_rois", 4)))
+            t_votes = max(1, int(p.get("temporal_votes", 3)))
+            cls_list = ["cognitive", "happy", "neutral", "sad", "unknown"]
+            in_sz = 32
+            use_otsu = str(p.get("preprocess", "auto")).lower() == "otsu"
+            lbl_p = Path(onnx_raw).with_suffix(".labels.json")
+            if lbl_p.is_file():
+                try:
+                    _meta = _json.loads(lbl_p.read_text(encoding="utf-8"))
+                    cls_list = list(_meta.get("classes", cls_list))
+                    in_sz = int(_meta.get("input_size", in_sz))
+                    if str(p.get("preprocess", "auto")).lower() == "auto":
+                        use_otsu = str(_meta.get("preprocess", "gray")).lower() == "otsu"
+                except Exception:
+                    pass
+            cls_cpp = ", ".join(f'"{c}"' for c in cls_list)
             out_txt = outs[1] if len(outs) > 1 else f"txt_{nid}"
             lines.extend([
                 f'    static cv::dnn::Net net_{nid} = cv::dnn::readNetFromONNX("{onnx_path}");',
-                f'    static const std::vector<std::string> cls_{nid} = {{"cognitive", "happy", "neutral", "sad", "unknown"}};',
-                f"    cv::Mat gray_{nid} = ensure_gray({iv});",
-                f"    double mn_{nid} = 0.0, mx_{nid} = 0.0; cv::minMaxLoc(gray_{nid}, &mn_{nid}, &mx_{nid});",
+                f'    static const std::vector<std::string> cls_{nid} = {{{cls_cpp}}};',
+                f'    static std::deque<std::string> hist_{nid};',
+                f"    std::vector<cv::Mat> patches_{nid};",
+                f"    cv::Mat src_g_{nid} = ensure_gray(src_bgr);",
+                f"    for (size_t ci = 0; ci < {cv_in}.size() && static_cast<int>(patches_{nid}.size()) < {max_rois}; ++ci) {{",
+                f"        cv::Rect br = cv::boundingRect({cv_in}[ci]);",
+                f"        int side = std::max(br.width, br.height) + 8;",
+                f"        int cx_r = br.x + br.width / 2, cy_r = br.y + br.height / 2;",
+                f"        int sx0 = cx_r - side / 2, sy0 = cy_r - side / 2, sx1 = sx0 + side, sy1 = sy0 + side;",
+                f"        int ix0 = std::max(0, sx0), iy0 = std::max(0, sy0), ix1 = std::min(src_g_{nid}.cols, sx1), iy1 = std::min(src_g_{nid}.rows, sy1);",
+                f"        if (ix1 <= ix0 || iy1 <= iy0) continue;",
+                f"        cv::Mat sub = src_g_{nid}(cv::Rect(ix0, iy0, ix1 - ix0, iy1 - iy0));",
+                f"        if (ix0 != sx0 || iy0 != sy0 || ix1 != sx1 || iy1 != sy1)",
+                f"            cv::copyMakeBorder(sub, sub, iy0 - sy0, sy1 - iy1, ix0 - sx0, sx1 - ix1, cv::BORDER_CONSTANT, cv::Scalar(255));",
+                f"        double pmn = 0.0, pmx = 0.0; cv::minMaxLoc(sub, &pmn, &pmx);",
+                f"        if (pmx - pmn >= 8.0) {{",
+                f"            cv::Mat rz; cv::resize(sub, rz, cv::Size({in_sz}, {in_sz}), 0, 0, cv::INTER_AREA);",
+                f"            if ({'true' if use_otsu else 'false'}) cv::threshold(rz, rz, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);",
+                f"            patches_{nid}.push_back(rz);",
+                f"        }}",
+                f"    }}",
+                f"    if (patches_{nid}.empty()) {{",
+                f"        cv::Mat gray_{nid} = ensure_gray({iv});",
+                f"        double mn_{nid} = 0.0, mx_{nid} = 0.0; cv::minMaxLoc(gray_{nid}, &mn_{nid}, &mx_{nid});",
+                f"        if (mx_{nid} - mn_{nid} >= 8.0) {{",
+                f"            cv::Mat rz; cv::resize(gray_{nid}, rz, cv::Size({in_sz}, {in_sz}), 0, 0, cv::INTER_AREA);",
+                f"            if ({'true' if use_otsu else 'false'}) cv::threshold(rz, rz, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);",
+                f"            patches_{nid}.push_back(rz);",
+                f"        }}",
+                f"    }}",
                 f"    cv::Mat {outs[0]};",
                 f"    std::string {out_txt};",
-                f"    if (mx_{nid} - mn_{nid} >= 8.0) {{",
-                f"        cv::Mat rz_{nid}; cv::resize(gray_{nid}, rz_{nid}, cv::Size(32, 32), 0, 0, cv::INTER_AREA);",
-                f"        cv::Mat blob_{nid} = cv::dnn::blobFromImage(rz_{nid}, 1.0 / 255.0, cv::Size(32, 32));",
+                f"    if (!patches_{nid}.empty()) {{",
+                f"        cv::Mat blob_{nid} = cv::dnn::blobFromImages(patches_{nid}, 1.0 / 255.0, cv::Size({in_sz}, {in_sz}), cv::Scalar(), false, false);",
                 f"        net_{nid}.setInput(blob_{nid});",
                 f"        cv::Mat logits_{nid} = net_{nid}.forward();",
-                f"        const float* lp = logits_{nid}.ptr<float>();",
-                f"        int ncls = logits_{nid}.total();",
-                f"        float max_l = *std::max_element(lp, lp + ncls);",
-                f"        double sum_e = 0.0; std::vector<double> probs(ncls);",
-                f"        for (int i = 0; i < ncls; ++i) {{ probs[i] = std::exp(lp[i] - max_l); sum_e += probs[i]; }}",
-                f"        int best_i = static_cast<int>(std::max_element(probs.begin(), probs.end()) - probs.begin());",
-                f"        double best_c = probs[best_i] / (sum_e + 1e-12);",
-                f'        std::string cname = best_i < static_cast<int>(cls_{nid}.size()) ? cls_{nid}[best_i] : ("cls" + std::to_string(best_i));',
-                f'        bool acc = best_c >= {conf_th:.3f};',
+                f"        int ncls = logits_{nid}.cols;",
+                f"        int best_row = 0; std::string cname = \"unknown\"; double best_c = 0.0, best_score = -1.0;",
+                f"        for (int ri = 0; ri < logits_{nid}.rows; ++ri) {{",
+                f"            const float* lp = logits_{nid}.ptr<float>(ri);",
+                f"            float max_l = *std::max_element(lp, lp + ncls);",
+                f"            double sum_e = 0.0; std::vector<double> probs(ncls);",
+                f"            for (int i = 0; i < ncls; ++i) {{ probs[i] = std::exp(lp[i] - max_l); sum_e += probs[i]; }}",
+                f"            int bi = static_cast<int>(std::max_element(probs.begin(), probs.end()) - probs.begin());",
+                f"            double bc = probs[bi] / (sum_e + 1e-12);",
+                f'            std::string cn = bi < static_cast<int>(cls_{nid}.size()) ? cls_{nid}[bi] : ("cls" + std::to_string(bi));',
+                f'            double sc = bc + ((bc >= {conf_th:.3f} && cn != "unknown") ? 1.0 : 0.0);',
+                f"            if (sc > best_score) {{ best_score = sc; best_row = ri; cname = cn; best_c = bc; }}",
+                f"        }}",
+                f"        bool acc = best_c >= {conf_th:.3f};",
+                f"        hist_{nid}.push_back(acc ? cname : \"\");",
+                f"        if (static_cast<int>(hist_{nid}.size()) > {t_votes}) hist_{nid}.pop_front();",
+                f"        if (hist_{nid}.size() >= 2) {{",
+                f"            std::map<std::string, int> vc; int top_v = 0; std::string top_s;",
+                f"            for (const auto& s : hist_{nid}) if (!s.empty() && ++vc[s] > top_v) {{ top_v = vc[s]; top_s = s; }}",
+                f"            if (!top_s.empty() && top_v >= 2) {{ cname = top_s; acc = true; }}",
+                f"        }}",
                 f'        {out_txt} = (acc ? "" : "? (") + cname + " " + std::to_string(static_cast<int>(std::round(best_c * 100.0))) + "%" + (acc ? "" : ")");',
                 f'        if (acc && cname != "unknown") {{ _last_cnn_label = {out_txt}; _has_victim = true; }}',
-                f"        cv::resize(ensure_bgr(rz_{nid}), {outs[0]}, cv::Size(128, 128), 0, 0, cv::INTER_NEAREST);",
+                f"        cv::resize(ensure_bgr(patches_{nid}[best_row]), {outs[0]}, cv::Size(128, 128), 0, 0, cv::INTER_NEAREST);",
                 f'        cv::putText({outs[0]}, {out_txt}, cv::Point(6, 20), cv::FONT_HERSHEY_SIMPLEX, 0.50, acc ? cv::Scalar(60, 255, 110) : cv::Scalar(0, 180, 255), 2);',
                 f"    }} else {{",
                 f"        {outs[0]} = cv::Mat::zeros(128, 128, CV_8UC3);",
