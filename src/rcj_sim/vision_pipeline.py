@@ -350,8 +350,8 @@ NODE_CATALOG: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, s
         "ROI / Smiley",
         "cognitive_rings",
         "Cognitive Ray-Sampler",
-        [("Img", "image"), ("Contours", "contours")],
-        [("Annotated", "image")],
+        [("Img", "image"), ("Contours", "contours"), ("CNN", "text")],
+        [("Annotated", "image"), ("Result", "text")],
         {"num_rays": 16, "sat_thresh": 55, "val_black": 65, "index": 0, "only_when_cognitive": True},
     ),
     (
@@ -359,8 +359,16 @@ NODE_CATALOG: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, s
         "onnx_classifier",
         "ONNX Classifier",
         [("ROI", "image")],
-        [("Annotated", "image")],
+        [("Annotated", "image"), ("Label", "text")],
         {"onnx_path": "models/smiley_32x32.onnx", "conf_thresh": 0.55},
+    ),
+    (
+        "ROI / Smiley",
+        "victim_overlay",
+        "Victim Overlay",
+        [("Img", "image"), ("Contours", "contours"), ("CNN", "text"), ("Cognitive", "text")],
+        [("Annotated", "image")],
+        {},
     ),
     (
         "Enhance",
@@ -1432,26 +1440,23 @@ class VisionGraph:
             img_in = get_in(node, 0)
             bgr = _ensure_bgr(img_in) if img_in is not None else src_bgr
             contours = get_in(node, 1)
+            cnn_txt_in = get_in(node, 2)
             ih, iw = bgr.shape[:2]
             vis = bgr.copy()
             has_onnx = any(n.op == "onnx_classifier" for n in self.nodes.values())
-            if bool(p.get("only_when_cognitive", False)) and has_onnx:
-                if self.last_detection is None or self.last_detection[0] != "cognitive":
-                    if contours:
-                        sorted_c = sorted(contours, key=cv2.contourArea, reverse=True)
-                        c = sorted_c[min(max(0, int(p.get("index", 0))), len(sorted_c) - 1)]
-                        if len(c) >= 5:
-                            cv2.ellipse(vis, cv2.fitEllipse(c), (60, 255, 110) if self.last_detection else (160, 160, 160), 2)
-                    if self.last_detection is not None:
-                        d_lbl, d_conf = self.last_detection
-                        txt = f"{d_lbl.upper()} {d_conf * 100:.0f}%"
-                        cv2.putText(vis, txt, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.58, (60, 255, 110), 2, cv2.LINE_AA)
-                        node.last_info = txt
-                    else:
-                        cv2.putText(vis, "SCANNING...", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (160, 160, 160), 1, cv2.LINE_AA)
-                        node.last_info = "scanning"
-                    pin_values[node.outputs[0].id] = vis
-                    return vis
+            is_cog = False
+            if isinstance(cnn_txt_in, str) and cnn_txt_in:
+                is_cog = "cognitive" in cnn_txt_in.lower() and not cnn_txt_in.startswith("?")
+            elif self.last_detection is not None:
+                is_cog = self.last_detection[0] == "cognitive"
+
+            if bool(p.get("only_when_cognitive", False)) and (isinstance(cnn_txt_in, str) or has_onnx) and not is_cog:
+                cv2.putText(vis, "WAIT: CNN != cognitive", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (150, 150, 150), 1, cv2.LINE_AA)
+                node.last_info = "gated"
+                pin_values[node.outputs[0].id] = vis
+                if len(node.outputs) > 1:
+                    pin_values[node.outputs[1].id] = ""
+                return vis
             hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
 
             if contours:
@@ -1553,6 +1558,8 @@ class VisionGraph:
             cv2.putText(vis, state_lbl, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.58, (0, 255, 120), 2, cv2.LINE_AA)
             node.last_info = f"{state_lbl} [{''.join(ring_codes)}]"
             pin_values[node.outputs[0].id] = vis
+            if len(node.outputs) > 1:
+                pin_values[node.outputs[1].id] = node.last_info
             return vis
 
         if op == "onnx_classifier":
@@ -1602,6 +1609,8 @@ class VisionGraph:
                 cv2.putText(vis, "NO ROI", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (140, 140, 140), 2, cv2.LINE_AA)
                 node.last_info = "no ROI"
                 pin_values[node.outputs[0].id] = vis
+                if len(node.outputs) > 1:
+                    pin_values[node.outputs[1].id] = ""
                 return vis
             resized = cv2.resize(gray, (in_sz, in_sz), interpolation=cv2.INTER_AREA)
             blob = resized.astype(np.float32).reshape(1, 1, in_sz, in_sz) / 255.0
@@ -1626,6 +1635,42 @@ class VisionGraph:
             node.last_info = lbl if accepted else f"? ({lbl})"
             if accepted and cls_name.lower() != "unknown":
                 self.last_detection = (cls_name.lower(), best_conf)
+            pin_values[node.outputs[0].id] = vis
+            if len(node.outputs) > 1:
+                pin_values[node.outputs[1].id] = node.last_info
+            return vis
+
+        if op == "victim_overlay":
+            img_in = get_in(node, 0)
+            vis = _ensure_bgr(img_in).copy() if img_in is not None else src_bgr.copy()
+            contours = get_in(node, 1)
+            cnn_txt = get_in(node, 2)
+            cog_txt = get_in(node, 3)
+
+            cnn_s = str(cnn_txt).strip() if cnn_txt else ""
+            cog_s = str(cog_txt).strip() if cog_txt else ""
+            is_valid_cnn = bool(cnn_s) and not cnn_s.startswith("?") and "unknown" not in cnn_s.lower() and cnn_s != "no ROI"
+
+            if contours:
+                col_c = (60, 255, 110) if is_valid_cnn else (170, 170, 170)
+                for c in sorted(contours, key=cv2.contourArea, reverse=True)[:3]:
+                    if len(c) >= 5:
+                        cv2.ellipse(vis, cv2.fitEllipse(c), col_c, 2)
+                    else:
+                        cv2.drawContours(vis, [c], -1, col_c, 2)
+
+            if cnn_s:
+                col_t = (60, 255, 110) if is_valid_cnn else (0, 180, 255)
+                cv2.putText(vis, f"CNN: {cnn_s}", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.56, col_t, 2, cv2.LINE_AA)
+            else:
+                cv2.putText(vis, "CNN: --", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (160, 160, 160), 1, cv2.LINE_AA)
+
+            if cog_s and cog_s != "gated":
+                cv2.putText(vis, f"COG: {cog_s}", (8, 46), cv2.FONT_HERSHEY_SIMPLEX, 0.56, (0, 220, 255), 2, cv2.LINE_AA)
+                node.last_info = f"{cnn_s} | {cog_s}"
+            else:
+                node.last_info = cnn_s or "idle"
+
             pin_values[node.outputs[0].id] = vis
             return vis
 
@@ -2003,10 +2048,11 @@ def build_preset_graph(preset_idx: int) -> VisionGraph:
         clf = g.add_node("onnx_classifier", (1580, 340))
         clf.params.update({"onnx_path": "models/smiley_32x32.onnx", "conf_thresh": 0.55})
 
-        # Combined Output (draws Smiley CNN result OR runs 25-step Ray-Sampler when CNN == 'cognitive')
-        cog = g.add_node("cognitive_rings", (1800, 180))
+        # Gated Cognitive Ray-Sampler (triggers when CNN Label == 'cognitive') + Victim Overlay Endnode
+        cog = g.add_node("cognitive_rings", (1800, 260))
         cog.params.update({"num_rays": 16, "sat_thresh": 45, "val_black": 65, "index": 0, "only_when_cognitive": True})
-        out = g.add_node("output", (2020, 180))
+        ovl = g.add_node("victim_overlay", (2040, 160))
+        out = g.add_node("output", (2260, 160))
 
         g.add_link(src.outputs[0].id, gray.inputs[0].id)
         g.add_link(gray.outputs[0].id, th_l.inputs[0].id)
@@ -2025,7 +2071,12 @@ def build_preset_graph(preset_idx: int) -> VisionGraph:
         g.add_link(roi.outputs[0].id, clf.inputs[0].id)
         g.add_link(src.outputs[0].id, cog.inputs[0].id)
         g.add_link(ell.outputs[1].id, cog.inputs[1].id)
-        g.add_link(cog.outputs[0].id, out.inputs[0].id)
+        g.add_link(clf.outputs[1].id, cog.inputs[2].id)
+        g.add_link(src.outputs[0].id, ovl.inputs[0].id)
+        g.add_link(ell.outputs[1].id, ovl.inputs[1].id)
+        g.add_link(clf.outputs[1].id, ovl.inputs[2].id)
+        g.add_link(cog.outputs[1].id, ovl.inputs[3].id)
+        g.add_link(ovl.outputs[0].id, out.inputs[0].id)
         return g
 
     return build_default_smiley_graph()

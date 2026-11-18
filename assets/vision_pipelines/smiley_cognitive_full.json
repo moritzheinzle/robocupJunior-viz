@@ -417,6 +417,12 @@
           "name": "Annotated",
           "kind": "out",
           "pin_type": "image"
+        },
+        {
+          "id": 130,
+          "name": "Label",
+          "kind": "out",
+          "pin_type": "text"
         }
       ]
     },
@@ -426,7 +432,7 @@
       "title": "Cognitive Ray-Sampler",
       "pos": [
         1800.0,
-        180.0
+        260.0
       ],
       "params": {
         "num_rays": 16,
@@ -438,21 +444,78 @@
       "bypass": false,
       "inputs": [
         {
-          "id": 130,
+          "id": 131,
           "name": "Img",
           "kind": "in",
           "pin_type": "image"
         },
         {
-          "id": 131,
+          "id": 132,
           "name": "Contours",
           "kind": "in",
           "pin_type": "contours"
+        },
+        {
+          "id": 133,
+          "name": "CNN",
+          "kind": "in",
+          "pin_type": "text"
         }
       ],
       "outputs": [
         {
-          "id": 132,
+          "id": 134,
+          "name": "Annotated",
+          "kind": "out",
+          "pin_type": "image"
+        },
+        {
+          "id": 135,
+          "name": "Result",
+          "kind": "out",
+          "pin_type": "text"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "op": "victim_overlay",
+      "title": "Victim Overlay",
+      "pos": [
+        2040.0,
+        160.0
+      ],
+      "params": {},
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 136,
+          "name": "Img",
+          "kind": "in",
+          "pin_type": "image"
+        },
+        {
+          "id": 137,
+          "name": "Contours",
+          "kind": "in",
+          "pin_type": "contours"
+        },
+        {
+          "id": 138,
+          "name": "CNN",
+          "kind": "in",
+          "pin_type": "text"
+        },
+        {
+          "id": 139,
+          "name": "Cognitive",
+          "kind": "in",
+          "pin_type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 140,
           "name": "Annotated",
           "kind": "out",
           "pin_type": "image"
@@ -460,18 +523,18 @@
       ]
     },
     {
-      "id": 15,
+      "id": 16,
       "op": "output",
       "title": "Output",
       "pos": [
-        2020.0,
-        180.0
+        2260.0,
+        160.0
       ],
       "params": {},
       "bypass": false,
       "inputs": [
         {
-          "id": 133,
+          "id": 141,
           "name": "Image",
           "kind": "in",
           "pin_type": "image"
@@ -591,21 +654,56 @@
       "src_node": 1,
       "src_pin": 100,
       "dst_node": 14,
-      "dst_pin": 130
+      "dst_pin": 131
     },
     {
       "id": 10016,
       "src_node": 11,
       "src_pin": 123,
       "dst_node": 14,
-      "dst_pin": 131
+      "dst_pin": 132
     },
     {
       "id": 10017,
-      "src_node": 14,
-      "src_pin": 132,
-      "dst_node": 15,
+      "src_node": 13,
+      "src_pin": 130,
+      "dst_node": 14,
       "dst_pin": 133
+    },
+    {
+      "id": 10018,
+      "src_node": 1,
+      "src_pin": 100,
+      "dst_node": 15,
+      "dst_pin": 136
+    },
+    {
+      "id": 10019,
+      "src_node": 11,
+      "src_pin": 123,
+      "dst_node": 15,
+      "dst_pin": 137
+    },
+    {
+      "id": 10020,
+      "src_node": 13,
+      "src_pin": 130,
+      "dst_node": 15,
+      "dst_pin": 138
+    },
+    {
+      "id": 10021,
+      "src_node": 14,
+      "src_pin": 135,
+      "dst_node": 15,
+      "dst_pin": 139
+    },
+    {
+      "id": 10022,
+      "src_node": 15,
+      "src_pin": 140,
+      "dst_node": 16,
+      "dst_pin": 141
     }
   ]
 }

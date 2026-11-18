@@ -158,6 +158,8 @@ def _pin_color(pin_type: str) -> tuple[float, float, float, float]:
         return (0.95, 0.62, 0.12, 1.0)
     if pin_type == "contours":
         return (0.18, 0.78, 0.45, 1.0)
+    if pin_type == "text":
+        return (0.78, 0.48, 0.92, 1.0)
     return (0.14, 0.62, 0.92, 1.0)
 
 
