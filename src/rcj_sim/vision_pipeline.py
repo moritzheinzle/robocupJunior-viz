@@ -1436,8 +1436,19 @@ class VisionGraph:
             has_onnx = any(n.op == "onnx_classifier" for n in self.nodes.values())
             if bool(p.get("only_when_cognitive", False)) and has_onnx:
                 if self.last_detection is None or self.last_detection[0] != "cognitive":
-                    cv2.putText(vis, "WAIT: CNN != cognitive", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (140, 140, 140), 1, cv2.LINE_AA)
-                    node.last_info = "gated (not cognitive)"
+                    if contours:
+                        sorted_c = sorted(contours, key=cv2.contourArea, reverse=True)
+                        c = sorted_c[min(max(0, int(p.get("index", 0))), len(sorted_c) - 1)]
+                        if len(c) >= 5:
+                            cv2.ellipse(vis, cv2.fitEllipse(c), (60, 255, 110) if self.last_detection else (160, 160, 160), 2)
+                    if self.last_detection is not None:
+                        d_lbl, d_conf = self.last_detection
+                        txt = f"{d_lbl.upper()} {d_conf * 100:.0f}%"
+                        cv2.putText(vis, txt, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.58, (60, 255, 110), 2, cv2.LINE_AA)
+                        node.last_info = txt
+                    else:
+                        cv2.putText(vis, "SCANNING...", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (160, 160, 160), 1, cv2.LINE_AA)
+                        node.last_info = "scanning"
                     pin_values[node.outputs[0].id] = vis
                     return vis
             hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
