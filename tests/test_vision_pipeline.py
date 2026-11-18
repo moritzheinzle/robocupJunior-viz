@@ -250,3 +250,66 @@ def test_cognitive_rings_ray_sampler_node() -> None:
         bgr = cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGR)
         g.evaluate(bgr)
         assert expected in cog.last_info, f"Expected {expected}, got {cog.last_info}"
+
+
+def test_tiny_cnn_train_onnx_export_benchmark_and_vision_node(tmp_path) -> None:
+    import torch
+    from rcj_sim.cnn_trainer import (
+        TinySmileyCNN,
+        benchmark_onnx_on_arrays,
+        export_tiny_cnn_onnx,
+    )
+
+    torch.manual_seed(0)
+    rng = np.random.default_rng(0)
+    n_per = 16
+    xs: list[np.ndarray] = []
+    ys: list[int] = []
+    for _ in range(n_per):
+        img_h = np.zeros((32, 32), dtype=np.float32)
+        cv2.circle(img_h, (16, 9), 5, 1.0, -1)
+        xs.append(np.clip(img_h + rng.normal(0.0, 0.03, (32, 32)).astype(np.float32), 0.0, 1.0))
+        ys.append(0)
+
+        img_s = np.zeros((32, 32), dtype=np.float32)
+        cv2.circle(img_s, (16, 23), 5, 1.0, -1)
+        xs.append(np.clip(img_s + rng.normal(0.0, 0.03, (32, 32)).astype(np.float32), 0.0, 1.0))
+        ys.append(1)
+
+    x_arr = np.stack(xs, axis=0)
+    y_arr = np.array(ys, dtype=np.int64)
+
+    model = TinySmileyCNN(num_classes=2)
+    opt = torch.optim.AdamW(model.parameters(), lr=3e-3)
+    loss_fn = torch.nn.CrossEntropyLoss()
+    x_t = torch.from_numpy(x_arr).unsqueeze(1)
+    y_t = torch.from_numpy(y_arr)
+    model.train()
+    for _ in range(15):
+        opt.zero_grad()
+        loss = loss_fn(model(x_t), y_t)
+        loss.backward()
+        opt.step()
+
+    out_onnx = tmp_path / "smiley_32x32.onnx"
+    export_tiny_cnn_onnx(model, out_onnx, ["happy", "sad"], 32)
+    assert out_onnx.is_file()
+    assert out_onnx.with_suffix(".labels.json").is_file()
+
+    bench = benchmark_onnx_on_arrays(out_onnx, x_arr, y_arr, ["happy", "sad"], 32)
+    assert bench["accuracy"] >= 0.9
+    assert len(bench["per_class"]) == 2
+
+    g = VisionGraph()
+    src = g.add_node("source", (0, 0))
+    clf = g.add_node("onnx_classifier", (180, 0))
+    clf.params["onnx_path"] = str(out_onnx)
+    clf.params["conf_thresh"] = 0.5
+    out = g.add_node("output", (360, 0))
+    g.add_link(src.outputs[0].id, clf.inputs[0].id)
+    g.add_link(clf.outputs[0].id, out.inputs[0].id)
+
+    happy_bgr = cv2.cvtColor((x_arr[0] * 255.0).astype(np.uint8), cv2.COLOR_GRAY2BGR)
+    res = g.evaluate(happy_bgr)
+    assert res is not None
+    assert "happy" in clf.last_info, f"Expected 'happy' in {clf.last_info}"

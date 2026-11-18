@@ -244,6 +244,15 @@ def export_graph_to_cpp(graph: VisionGraph, out_path: Path | None = None) -> str
         elif op == "invert":
             iv = in_var(node, 0)
             lines.append(f"    cv::Mat {outs[0]}; cv::bitwise_not({iv}, {outs[0]});")
+        elif op == "onnx_classifier":
+            iv = in_var(node, 0)
+            onnx_path = str(p.get("onnx_path", "models/smiley_32x32.onnx")).replace("\\", "\\\\").replace('"', '\\"')
+            lines.append(f'    static cv::dnn::Net net_{node.id} = cv::dnn::readNetFromONNX("{onnx_path}");')
+            lines.append(f"    cv::Mat {outs[0]};")
+            lines.append(f"    if ({iv}.channels() == 3) cv::cvtColor({iv}, {outs[0]}, cv::COLOR_BGR2GRAY); else {outs[0]} = {iv};")
+            lines.append(f"    cv::Mat blob_{node.id} = cv::dnn::blobFromImage({outs[0]}, 1.0 / 255.0, cv::Size(32, 32));")
+            lines.append(f"    net_{node.id}.setInput(blob_{node.id});")
+            lines.append(f"    cv::Mat logits_{node.id} = net_{node.id}.forward();")
         elif op == "smiley_32x32":
             cv_in = in_var(node, 0)
             iv = in_var(node, 1)

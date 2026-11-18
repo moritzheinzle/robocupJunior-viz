@@ -1,0 +1,360 @@
+"""Fast CM5-oriented Tiny-CNN trainer, ONNX exporter, OpenCV DNN benchmark & CM5 deployer."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import cv2
+import numpy as np
+import torch
+import torch.nn as nn
+from torch.utils.data import DataLoader, Dataset
+
+
+class TinySmileyCNN(nn.Module):
+    """Lightweight Conv3x3+BN+ReLU+MaxPool+GAP CNN optimized for OpenCV cv::dnn on CM5."""
+
+    def __init__(self, num_classes: int) -> None:
+        super().__init__()
+        self.features = nn.Sequential(
+            nn.Conv2d(1, 16, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(16),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(2),
+            nn.Conv2d(16, 32, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(32),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(2),
+            nn.Conv2d(32, 48, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(48),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(2),
+            nn.Conv2d(48, 64, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(64),
+            nn.ReLU(inplace=True),
+            nn.AdaptiveAvgPool2d((1, 1)),
+        )
+        self.head = nn.Sequential(
+            nn.Flatten(),
+            nn.Dropout(0.15),
+            nn.Linear(64, num_classes),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.head(self.features(x))
+
+
+class _ArrayDataset(Dataset):
+    def __init__(self, x: np.ndarray, y: np.ndarray, augment: bool = False, seed: int = 42) -> None:
+        self.x = x
+        self.y = y
+        self.augment = augment
+        self.rng = np.random.default_rng(seed)
+
+    def __len__(self) -> int:
+        return len(self.y)
+
+    def __getitem__(self, idx: int) -> tuple[torch.Tensor, int]:
+        img = self.x[idx].copy()  # (H, W) float32 in [0, 1]
+        if self.augment:
+            # Horizontal flip only (vertical flip would invert happy <-> sad!)
+            if self.rng.random() < 0.5:
+                img = np.ascontiguousarray(img[:, ::-1])
+            sx = int(self.rng.integers(-1, 2))
+            sy = int(self.rng.integers(-1, 2))
+            if sx != 0 or sy != 0:
+                img = np.roll(img, shift=(sy, sx), axis=(0, 1))
+            alpha = float(self.rng.uniform(0.85, 1.15))
+            beta = float(self.rng.uniform(-0.08, 0.08))
+            img = np.clip(img * alpha + beta, 0.0, 1.0)
+            if self.rng.random() < 0.5:
+                img = np.clip(img + self.rng.normal(0.0, 0.025, img.shape).astype(np.float32), 0.0, 1.0)
+        t = torch.from_numpy(img[None, :, :])
+        return t, int(self.y[idx])
+
+
+@dataclass
+class TrainState:
+    dataset_dir: str = "datasets/smiley_32x32"
+    out_onnx: str = "models/smiley_32x32.onnx"
+    input_size_idx: int = 0  # 0=32x32, 1=64x64
+    epochs: int = 25
+    batch_size: int = 64
+    lr: float = 1.5e-3
+    augment: bool = True
+    cm5_host: str = "robobert"
+    cm5_dir: str = "~/rcj-calib/models"
+
+    training: bool = False
+    cancel_requested: bool = False
+    progress: float = 0.0
+    epoch: int = 0
+    train_loss: float = 0.0
+    val_acc: float = 0.0
+    best_val_acc: float = 0.0
+    status_msg: str = "Ready to train TinySmileyCNN."
+    bench_summary: str = ""
+    per_class_rows: list[dict[str, Any]] = field(default_factory=list)
+    _thread: threading.Thread | None = field(default=None, repr=False)
+
+    @property
+    def input_size(self) -> int:
+        return 32 if self.input_size_idx == 0 else 64
+
+
+def load_dataset_arrays(dataset_dir: Path, input_size: int = 32) -> tuple[np.ndarray, np.ndarray, list[str]]:
+    """Load grayscale images normalized to [0, 1] float32 and integer class indices."""
+    npz_file = dataset_dir / "dataset.npz"
+    meta_file = dataset_dir / "metadata.jsonl"
+
+    raw_imgs: list[np.ndarray] = []
+    raw_lbls: list[str] = []
+
+    if npz_file.exists():
+        npz = np.load(npz_file)
+        imgs_arr = npz["images"]
+        lbls_arr = npz["labels"]
+        for i in range(len(imgs_arr)):
+            raw_imgs.append(imgs_arr[i])
+            raw_lbls.append(str(lbls_arr[i]))
+    elif meta_file.exists():
+        for ln in meta_file.read_text(encoding="utf-8").splitlines():
+            if not ln.strip():
+                continue
+            m = json.loads(ln)
+            im = cv2.imread(str(dataset_dir / m["file"]), cv2.IMREAD_GRAYSCALE)
+            if im is not None:
+                raw_imgs.append(im)
+                raw_lbls.append(str(m["label"]))
+    else:
+        for sub in sorted(p for p in dataset_dir.iterdir() if p.is_dir()):
+            for ip in sorted(sub.glob("*.png")):
+                im = cv2.imread(str(ip), cv2.IMREAD_GRAYSCALE)
+                if im is not None:
+                    raw_imgs.append(im)
+                    raw_lbls.append(sub.name)
+
+    if len(raw_imgs) < 4:
+        raise ValueError(f"Need at least 4 samples in {dataset_dir} to train (found {len(raw_imgs)}).")
+
+    classes = sorted(set(raw_lbls))
+    cls_to_id = {c: i for i, c in enumerate(classes)}
+    x_list: list[np.ndarray] = []
+    y_list: list[int] = []
+    for im, lb in zip(raw_imgs, raw_lbls):
+        if im.ndim == 3:
+            im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
+        if im.shape != (input_size, input_size):
+            interp = cv2.INTER_AREA if min(im.shape[:2]) >= input_size else cv2.INTER_LINEAR
+            im = cv2.resize(im, (input_size, input_size), interpolation=interp)
+        x_list.append(im.astype(np.float32) * (1.0 / 255.0))
+        y_list.append(cls_to_id[lb])
+
+    return np.stack(x_list, axis=0), np.array(y_list, dtype=np.int64), classes
+
+
+def _stratified_split(y: np.ndarray, val_frac: float = 0.2, seed: int = 42) -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(seed)
+    tr_idx, va_idx = [], []
+    for cls_id in np.unique(y):
+        idxs = np.where(y == cls_id)[0]
+        rng.shuffle(idxs)
+        n_val = max(1, int(round(len(idxs) * val_frac))) if len(idxs) >= 2 else 0
+        va_idx.extend(idxs[:n_val].tolist())
+        tr_idx.extend(idxs[n_val:].tolist())
+    if not va_idx and len(tr_idx) >= 2:
+        va_idx.append(tr_idx.pop())
+    return np.array(tr_idx, dtype=np.int64), np.array(va_idx, dtype=np.int64)
+
+
+def export_tiny_cnn_onnx(model: TinySmileyCNN, out_onnx: Path, classes: list[str], input_size: int) -> Path:
+    """Export trained TinySmileyCNN to ONNX and sidecar labels JSON, verified with cv2.dnn."""
+    model_cpu = model.to("cpu").eval()
+    out_onnx.parent.mkdir(parents=True, exist_ok=True)
+    dummy = torch.randn(1, 1, input_size, input_size, dtype=torch.float32)
+    torch.onnx.export(
+        model_cpu,
+        dummy,
+        str(out_onnx),
+        input_names=["input"],
+        output_names=["logits"],
+        opset_version=13,
+        do_constant_folding=True,
+        dynamo=False,
+    )
+    labels_path = out_onnx.with_suffix(".labels.json")
+    labels_path.write_text(
+        json.dumps({"classes": classes, "input_size": int(input_size)}, indent=2),
+        encoding="utf-8",
+    )
+    # Verify OpenCV DNN can load & infer
+    net = cv2.dnn.readNetFromONNX(str(out_onnx))
+    net.setInput(np.zeros((1, 1, input_size, input_size), dtype=np.float32))
+    out = net.forward()
+    if out.shape[-1] != len(classes):
+        raise RuntimeError(f"ONNX output shape mismatch: {out.shape} vs {len(classes)} classes")
+    return out_onnx
+
+
+def benchmark_onnx_on_arrays(
+    onnx_path: Path,
+    x_val: np.ndarray,
+    y_val: np.ndarray,
+    classes: list[str],
+    input_size: int,
+) -> dict[str, Any]:
+    """Benchmark an exported ONNX model with OpenCV cv::dnn and compute Precision/Recall/F1."""
+    net = cv2.dnn.readNetFromONNX(str(onnx_path))
+    preds: list[int] = []
+    t0 = time.perf_counter()
+    for i in range(len(x_val)):
+        blob = x_val[i][None, None, :, :].astype(np.float32)
+        net.setInput(blob)
+        logits = net.forward().reshape(-1)
+        preds.append(int(np.argmax(logits)))
+    dt_ms = (time.perf_counter() - t0) * 1000.0 / max(len(x_val), 1)
+    y_pred = np.array(preds, dtype=np.int64)
+    acc = float(np.mean(y_pred == y_val)) if len(y_val) > 0 else 0.0
+
+    rows: list[dict[str, Any]] = []
+    for cid, cname in enumerate(classes):
+        tp = int(np.sum((y_pred == cid) & (y_val == cid)))
+        fp = int(np.sum((y_pred == cid) & (y_val != cid)))
+        fn = int(np.sum((y_pred != cid) & (y_val == cid)))
+        prec = tp / max(tp + fp, 1)
+        rec = tp / max(tp + fn, 1)
+        f1 = (2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
+        rows.append({
+            "class": cname,
+            "precision": prec,
+            "recall": rec,
+            "f1": f1,
+            "support": int(np.sum(y_val == cid)),
+        })
+    return {"accuracy": acc, "ms_per_roi": dt_ms, "per_class": rows, "n": len(y_val)}
+
+
+def start_cnn_training(state: TrainState, root_dir: Path) -> None:
+    if state.training:
+        return
+    state.training = True
+    state.cancel_requested = False
+    state.progress = 0.0
+    state.epoch = 0
+    state.best_val_acc = 0.0
+    state.per_class_rows.clear()
+    state.bench_summary = ""
+    state.status_msg = "Loading dataset..."
+
+    ds_dir = Path(state.dataset_dir.strip())
+    if not ds_dir.is_absolute():
+        ds_dir = root_dir / ds_dir
+    out_onnx = Path(state.out_onnx.strip())
+    if not out_onnx.is_absolute():
+        out_onnx = root_dir / out_onnx
+    in_sz = state.input_size
+
+    def _worker() -> None:
+        try:
+            x, y, classes = load_dataset_arrays(ds_dir, input_size=in_sz)
+            tr_idx, va_idx = _stratified_split(y, val_frac=0.2, seed=42)
+            tr_ds = _ArrayDataset(x[tr_idx], y[tr_idx], augment=state.augment, seed=42)
+            va_ds = _ArrayDataset(x[va_idx], y[va_idx], augment=False)
+            tr_loader = DataLoader(tr_ds, batch_size=max(8, int(state.batch_size)), shuffle=True)
+            va_loader = DataLoader(va_ds, batch_size=max(8, int(state.batch_size)), shuffle=False)
+
+            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+            model = TinySmileyCNN(len(classes)).to(device)
+            opt = torch.optim.AdamW(model.parameters(), lr=float(state.lr), weight_decay=1e-4)
+            epochs = max(1, int(state.epochs))
+            sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
+            crit = nn.CrossEntropyLoss(label_smoothing=0.05)
+
+            best_state: dict[str, torch.Tensor] | None = None
+            state.status_msg = f"Training on {device.type.upper()} ({len(tr_idx)} train / {len(va_idx)} val)..."
+
+            for ep in range(1, epochs + 1):
+                if state.cancel_requested:
+                    state.status_msg = "Training cancelled."
+                    return
+                model.train()
+                loss_sum = 0.0
+                n_tr = 0
+                for xb, yb in tr_loader:
+                    xb, yb = xb.to(device), yb.to(device)
+                    opt.zero_grad(set_to_none=True)
+                    logits = model(xb)
+                    loss = crit(logits, yb)
+                    loss.backward()
+                    opt.step()
+                    loss_sum += float(loss.item()) * len(yb)
+                    n_tr += len(yb)
+                sched.step()
+
+                model.eval()
+                correct = 0
+                total_v = 0
+                with torch.no_grad():
+                    for xb, yb in va_loader:
+                        xb, yb = xb.to(device), yb.to(device)
+                        preds = model(xb).argmax(dim=1)
+                        correct += int((preds == yb).sum().item())
+                        total_v += len(yb)
+
+                va_acc = correct / max(total_v, 1)
+                state.epoch = ep
+                state.train_loss = loss_sum / max(n_tr, 1)
+                state.val_acc = va_acc
+                state.progress = ep / float(epochs)
+                if va_acc >= state.best_val_acc:
+                    state.best_val_acc = va_acc
+                    best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+
+            if best_state is not None:
+                model.load_state_dict(best_state)
+            export_tiny_cnn_onnx(model, out_onnx, classes, in_sz)
+            bench = benchmark_onnx_on_arrays(out_onnx, x[va_idx], y[va_idx], classes, in_sz)
+            state.per_class_rows = bench["per_class"]
+            state.bench_summary = (
+                f"Val Acc: {bench['accuracy']*100:.1f}% ({bench['n']} ROIs) | "
+                f"OpenCV DNN: {bench['ms_per_roi']:.2f} ms/ROI | {out_onnx.name}"
+            )
+            state.status_msg = f"Exported {out_onnx} (Best Val Acc {state.best_val_acc*100:.1f}%)"
+        except Exception as exc:
+            state.status_msg = f"Train err: {exc}"
+        finally:
+            state.training = False
+
+    t = threading.Thread(target=_worker, daemon=True)
+    state._thread = t
+    t.start()
+
+
+def deploy_onnx_to_cm5(state: TrainState, root_dir: Path) -> None:
+    onnx_p = Path(state.out_onnx.strip())
+    if not onnx_p.is_absolute():
+        onnx_p = root_dir / onnx_p
+    labels_p = onnx_p.with_suffix(".labels.json")
+    host = state.cm5_host.strip()
+    rdir = state.cm5_dir.strip()
+
+    def _worker() -> None:
+        try:
+            if not onnx_p.exists():
+                state.status_msg = f"Model not found: {onnx_p}"
+                return
+            state.status_msg = f"Deploying {onnx_p.name} to {host}:{rdir}..."
+            subprocess.run(["ssh", "-o", "ConnectTimeout=5", host, f"mkdir -p {rdir}"], check=True, capture_output=True, text=True)
+            files = [str(onnx_p)] + ([str(labels_p)] if labels_p.exists() else [])
+            subprocess.run(["scp", "-o", "ConnectTimeout=5", *files, f"{host}:{rdir}/"], check=True, capture_output=True, text=True)
+            state.status_msg = f"Deployed {onnx_p.name} to {host}:{rdir}/"
+        except Exception as exc:
+            state.status_msg = f"CM5 deploy err: {exc}"
+
+    threading.Thread(target=_worker, daemon=True).start()

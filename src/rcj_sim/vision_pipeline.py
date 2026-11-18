@@ -355,6 +355,14 @@ NODE_CATALOG: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, s
         {"num_rays": 16, "sat_thresh": 55, "val_black": 65, "index": 0},
     ),
     (
+        "ROI / Smiley",
+        "onnx_classifier",
+        "ONNX Classifier",
+        [("ROI", "image")],
+        [("Annotated", "image")],
+        {"onnx_path": "models/smiley_32x32.onnx", "conf_thresh": 0.55},
+    ),
+    (
         "Enhance",
         "undistort",
         "Undistort (Calib)",
@@ -381,6 +389,7 @@ class VisionGraph:
         self.last_rois: list[dict[str, Any]] = []
         self.active_calib: Any = None
         self._undistort_cache: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
+        self._onnx_cache: dict[str, tuple[float, Any, list[str], int]] = {}
         self.last_total_ms: float = 0.0
         self.needs_pos_init: bool = True
         self.graph_version: int = 1
@@ -1495,6 +1504,72 @@ class VisionGraph:
             cv2.ellipse(vis, ((cx, cy), (rx * 2.0, ry * 2.0), math.degrees(ang_rad)), (60, 255, 110), 2)
             cv2.putText(vis, state_lbl, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.58, (0, 255, 120), 2, cv2.LINE_AA)
             node.last_info = f"{state_lbl} [{''.join(ring_codes)}]"
+            pin_values[node.outputs[0].id] = vis
+            return vis
+
+        if op == "onnx_classifier":
+            import json
+            from pathlib import Path
+
+            img = get_in(node, 0)
+            if img is None or not isinstance(img, np.ndarray) or img.size == 0:
+                node.last_info = "no input"
+                return None
+
+            onnx_path_str = str(p.get("onnx_path", "models/smiley_32x32.onnx")).strip()
+            conf_thresh = float(p.get("conf_thresh", 0.55))
+            onnx_file = Path(onnx_path_str)
+            if not onnx_file.is_file():
+                vis = cv2.resize(
+                    img if img.ndim == 3 else cv2.cvtColor(img, cv2.COLOR_GRAY2BGR),
+                    (128, 128),
+                    interpolation=cv2.INTER_NEAREST,
+                )
+                cv2.putText(vis, "NO ONNX", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 80, 255), 2, cv2.LINE_AA)
+                node.last_info = "missing .onnx"
+                pin_values[node.outputs[0].id] = vis
+                return vis
+
+            mtime = onnx_file.stat().st_mtime
+            cached = self._onnx_cache.get(onnx_path_str)
+            if cached is None or cached[0] != mtime:
+                net = cv2.dnn.readNetFromONNX(str(onnx_file))
+                classes = ["happy", "sad", "neutral", "unknown"]
+                in_sz = 32
+                labels_file = onnx_file.with_suffix(".labels.json")
+                if labels_file.is_file():
+                    try:
+                        meta = json.loads(labels_file.read_text(encoding="utf-8"))
+                        classes = list(meta.get("classes", classes))
+                        in_sz = int(meta.get("input_size", in_sz))
+                    except Exception:
+                        pass
+                cached = (mtime, net, classes, in_sz)
+                self._onnx_cache[onnx_path_str] = cached
+
+            _, net, classes, in_sz = cached
+            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+            resized = cv2.resize(gray, (in_sz, in_sz), interpolation=cv2.INTER_AREA)
+            blob = resized.astype(np.float32).reshape(1, 1, in_sz, in_sz) / 255.0
+            net.setInput(blob)
+            logits = net.forward().reshape(-1).astype(np.float64)
+            logits -= float(np.max(logits))
+            probs = np.exp(logits)
+            probs /= float(np.sum(probs)) + 1e-12
+            best_idx = int(np.argmax(probs))
+            best_conf = float(probs[best_idx])
+            cls_name = classes[best_idx] if best_idx < len(classes) else f"cls{best_idx}"
+            accepted = best_conf >= conf_thresh
+
+            vis = cv2.resize(
+                cv2.cvtColor(resized, cv2.COLOR_GRAY2BGR),
+                (128, 128),
+                interpolation=cv2.INTER_NEAREST,
+            )
+            col = (60, 255, 110) if accepted else (0, 180, 255)
+            lbl = f"{cls_name} {best_conf * 100:.0f}%"
+            cv2.putText(vis, lbl, (6, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.52, col, 2, cv2.LINE_AA)
+            node.last_info = lbl if accepted else f"? ({lbl})"
             pin_values[node.outputs[0].id] = vis
             return vis
 

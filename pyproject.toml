@@ -13,6 +13,9 @@ dependencies = [
     "openexr>=3.5.4",
     "cascadio>=0.1.1",
     "opencv-python>=5.1.0.95",
+    "torch>=2.15.0",
+    "onnx>=1.23.2",
+    "onnxscript>=0.7.2",
 ]
 
 [project.scripts]

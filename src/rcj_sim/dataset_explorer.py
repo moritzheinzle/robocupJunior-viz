@@ -11,6 +11,7 @@ from imgui_bundle import imgui
 import moderngl
 import numpy as np
 
+from .cnn_trainer import TrainState, deploy_onnx_to_cm5, start_cnn_training
 from .vision_pipeline import upload_bgr_to_gl_texture
 
 
@@ -40,6 +41,7 @@ class DatasetExplorerState:
     _preview_tex: moderngl.Texture | None = None
     _tex_dirty: bool = True
     _last_page_key: tuple[int, int, int] | None = None
+    train_state: TrainState = field(default_factory=TrainState)
 
 
 def _recompute_counts(state: DatasetExplorerState) -> None:
@@ -208,6 +210,7 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
         imgui.pop_item_width()
         imgui.same_line()
         if imgui.button("Load Dataset"):
+            state.train_state.dataset_dir = state.dataset_dir
             load_dataset(state, root_dir)
 
         classes = list(state.class_counts.keys())
@@ -292,4 +295,50 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
             imgui.text("Class Distribution:")
             for c, cnt in state.class_counts.items():
                 imgui.text_disabled(f"  {c}: {cnt}")
+    imgui.end()
+
+    # ---- WINDOW 3: Train CM5 Tiny-CNN & ONNX Benchmark ----
+    if imgui.begin("Train CNN & Export ONNX"):
+        ts = state.train_state
+        _, ts.dataset_dir = imgui.input_text("Dataset Dir##tr", ts.dataset_dir)
+        _, ts.out_onnx = imgui.input_text("Out ONNX##tr", ts.out_onnx)
+        _, ts.input_size_idx = imgui.combo("Input Size##tr", ts.input_size_idx, ["32 x 32 (Fastest CM5)", "64 x 64 (High Detail)"])
+        _, ts.epochs = imgui.slider_int("Epochs##tr", ts.epochs, 5, 100)
+        _, ts.batch_size = imgui.slider_int("Batch Size##tr", ts.batch_size, 16, 256)
+        _, ts.lr = imgui.slider_float("Learn Rate##tr", ts.lr, 1e-4, 5e-3, "%.4f")
+        _, ts.augment = imgui.checkbox("Safe Augmentations (H-Flip/Shift/Gain)##tr", ts.augment)
+
+        if ts.training:
+            imgui.progress_bar(ts.progress, (-1, 22.0), f"Epoch {ts.epoch}/{ts.epochs} | Loss:{ts.train_loss:.3f} | Val:{ts.val_acc*100:.1f}%")
+            if imgui.button("Cancel Training##tr", (-1, 26.0)):
+                ts.cancel_requested = True
+        else:
+            imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
+            if imgui.button("Train & Export ONNX", (-1, 32.0)):
+                start_cnn_training(ts, root_dir)
+            imgui.pop_style_color()
+
+        imgui.text_wrapped(ts.status_msg)
+        if ts.bench_summary:
+            imgui.text_colored((0.18, 0.78, 0.45, 1.0), ts.bench_summary)
+
+        if ts.per_class_rows and imgui.begin_table("##BenchTable", 5, imgui.TableFlags_.borders | imgui.TableFlags_.row_bg):
+            for col_name in ("Class", "Prec", "Rec", "F1", "N"):
+                imgui.table_setup_column(col_name)
+            imgui.table_headers_row()
+            for r in ts.per_class_rows:
+                imgui.table_next_row()
+                imgui.table_set_column_index(0); imgui.text(r["class"])
+                imgui.table_set_column_index(1); imgui.text(f"{r['precision']*100:.1f}%")
+                imgui.table_set_column_index(2); imgui.text(f"{r['recall']*100:.1f}%")
+                imgui.table_set_column_index(3); imgui.text(f"{r['f1']*100:.1f}%")
+                imgui.table_set_column_index(4); imgui.text(str(r["support"]))
+            imgui.end_table()
+
+        imgui.separator()
+        imgui.text("Deploy to CM5 (robobert)")
+        _, ts.cm5_host = imgui.input_text("Host##trcm5", ts.cm5_host)
+        _, ts.cm5_dir = imgui.input_text("Remote Dir##trcm5", ts.cm5_dir)
+        if imgui.button("Deploy .onnx to CM5", (-1, 28.0)):
+            deploy_onnx_to_cm5(ts, root_dir)
     imgui.end()
