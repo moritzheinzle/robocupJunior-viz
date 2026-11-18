@@ -188,6 +188,9 @@ def _draw_node_params(node: VisionNode) -> None:
         _, p["square_pad"] = imgui.checkbox("Square##s32", bool(p.get("square_pad", True)))
         imgui.same_line()
         _, p["invert"] = imgui.checkbox("Inv##s32", bool(p.get("invert", False)))
+    elif op == "smiley_algo":
+        _, p["curve_thresh"] = imgui.slider_float("Curve##sa", float(p.get("curve_thresh", 1.4)), 0.4, 4.0, "%.2f")
+        _, p["invert"] = imgui.checkbox("Inv Strokes##sa", bool(p.get("invert", True)))
     elif op == "hough_circles":
         _, p["dp"] = imgui.slider_float("dp##hc", float(p.get("dp", 1.2)), 1.0, 2.5, "%.1f")
         _, p["min_dist"] = imgui.slider_int("Dist##hc", int(p.get("min_dist", 28)), 5, 120)

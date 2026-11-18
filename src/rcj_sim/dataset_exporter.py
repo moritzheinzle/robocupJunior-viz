@@ -14,11 +14,20 @@ import numpy as np
 
 from .fisheye_rig import DualFisheyeRig, FisheyeParams, project_victim_bbox_fisheye
 from .maze_generator import _random_high_contrast_pair
-from .maze_schema import MazeData, SmileyStyle, VictimSpec
-from .mesh_builder import build_victim_mesh
+from .maze_schema import MazeData, MazeSettings, SmileyStyle, SpawnSpec, TileSpec, VictimSpec
+from .mesh_builder import build_floor_meshes, build_victim_mesh, build_walls_mesh
 from .pbr_renderer import LightingSettings, PBRRenderer
-from .textures import generate_victim_pbr
+from .textures import generate_floor_tile_pbr, generate_victim_pbr, generate_white_wall_pbr
 from .vision_pipeline import VisionGraph, apply_sensor_noise, read_gl_texture_bgr
+
+STUDIO_CONFIGS = [
+    "Left Wall Straight",
+    "Left Wall Angled",
+    "Right Wall Straight",
+    "Right Wall Angled",
+    "Corridor Straight/Angled",
+    "Open 1-Wall + Floor",
+]
 
 SYNTH_SMILEY_SUBTYPES = ["happy", "sad", "neutral"]
 SYNTH_FAKE_SUBTYPES = [
@@ -300,6 +309,102 @@ def _build_synthetic_victim(
     )
 
 
+def build_studio_1wall_maze(cfg_idx: int, v: VictimSpec, settings: MazeSettings) -> tuple[MazeData, VictimSpec]:
+    """Build an isolated 1-tile (1-wall + 1-floor + optional neighbor walls) studio MazeData."""
+    cfg_idx = cfg_idx % len(STUDIO_CONFIGS)
+    # 0=Left Straight, 1=Left Angled, 2=Right Straight, 3=Right Angled, 4=Corridor, 5=Open 1-Wall
+    if cfg_idx in (0, 1):
+        walls = {"north": False, "south": False, "west": True, "east": False}
+        side = "west"
+    elif cfg_idx in (2, 3):
+        walls = {"north": False, "south": False, "west": False, "east": True}
+        side = "east"
+    elif cfg_idx == 4:
+        walls = {"north": False, "south": False, "west": True, "east": True}
+        side = v.wall_side if v.wall_side in ("west", "east") else "west"
+    else:
+        walls = {"north": True, "south": False, "west": False, "east": False}
+        side = "north"
+
+    studio_v = VictimSpec(
+        id=v.id, col=0, row=0, wall_side=side, type=v.type, subtype=v.subtype,
+        elevation_level=0, offset_xy=v.offset_xy, mount_y_m=v.mount_y_m,
+        diameter_m=v.diameter_m, protrusion_m=0.0028, rotation_deg=v.rotation_deg,
+        style=v.style, rings=v.rings,
+    )
+    tile = TileSpec(col=0, row=0, floor="white", elevation_level=0, elevation_m=0.0, walls=walls)
+    studio_maze = MazeData(
+        schema_version="2027.1.0", name="Studio 1-Wall", cols=1, rows=1, settings=settings,
+        tiles={(0, 0, 0): tile}, victims=[studio_v], spawn=SpawnSpec(col=0, row=0, heading_deg=0.0),
+    )
+    return studio_maze, studio_v
+
+
+def render_studio_victim_pose(
+    ctx: Any,
+    studio_cfg_idx: int,
+    v: VictimSpec,
+    base_settings: MazeSettings,
+    rig: DualFisheyeRig,
+    fisheye: FisheyeParams,
+    robot_model: np.ndarray,
+    pose_range: Any,
+    light_var: Any,
+    noise_var: Any,
+    base_lighting: LightingSettings,
+    rng: random.Random | None = None,
+) -> tuple[VictimSamplePose, np.ndarray, str]:
+    """Render a victim in an isolated 1-wall + 1-floor studio scene under the given config."""
+    r = rng if rng is not None else random
+    studio_maze, studio_v = build_studio_1wall_maze(studio_cfg_idx, v, base_settings)
+
+    # Adjust pose_range temporarily for Straight vs Angled configs
+    p_rng = copy.deepcopy(pose_range)
+    cfg_name = STUDIO_CONFIGS[studio_cfg_idx % len(STUDIO_CONFIGS)]
+    if "Straight" in cfg_name and "Angled" not in cfg_name:
+        p_rng.yaw_max_deg = min(4.0, p_rng.yaw_max_deg)
+    elif "Angled" in cfg_name and "Corridor" not in cfg_name:
+        p_rng.yaw_max_deg = max(18.0, p_rng.yaw_max_deg)
+
+    # Build lightweight isolated PBRRenderer
+    sr = PBRRenderer(ctx, maze_extent_m=max(0.6, base_settings.tile_size_m * 2.0))
+    f_meshes = build_floor_meshes(studio_maze)
+    f_mat = sr.upload_material(generate_floor_tile_pbr("white", size=256), metallic=0.0)
+    for fm in f_meshes.values():
+        it = sr.create_draw_item(fm, f_mat)
+        if it:
+            sr.static_items.append(it)
+    w_mesh, w_aabbs = build_walls_mesh(studio_maze)
+    w_mat = sr.upload_material(generate_white_wall_pbr(size=256), metallic=0.0)
+    w_it = sr.create_draw_item(w_mesh, w_mat)
+    if w_it:
+        sr.static_items.append(w_it)
+    v_mesh = build_victim_mesh(studio_maze, studio_v)
+    v_mat = sr.upload_material(generate_victim_pbr(studio_v, size=128), metallic=0.0, repeat=False)
+    v_it = sr.create_draw_item(v_mesh, v_mat)
+    if v_it:
+        sr.static_items.append(v_it)
+
+    try:
+        sp = sample_victim_render_pose(
+            studio_maze, studio_v, w_aabbs, p_rng, light_var, noise_var, base_lighting, rng=r
+        )
+        sr.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
+        rig.render_victim_pose(sr, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
+        src_bgr = read_gl_texture_bgr(rig.victim_cam.out_tex)
+        src_bgr = apply_sensor_noise(src_bgr, grain_sigma=sp.grain_sigma, jpeg_quality=sp.jpeg_quality)
+    finally:
+        for it in sr.static_items:
+            it.vao.release()
+            it.shadow_vao.release()
+        for mat in (f_mat, w_mat, v_mat):
+            mat.albedo.release()
+            mat.roughness.release()
+            mat.normal.release()
+
+    return sp, src_bgr, cfg_name
+
+
 def export_32x32_dataset(
     maze: MazeData,
     victims: list[VictimSpec],
@@ -322,10 +427,11 @@ def export_32x32_dataset(
     synthesize_variations: bool = True,
     include_fakes: bool = True,
     synth_class_preset_idx: int = 0,
+    use_studio_1wall: bool = True,
 ) -> dict[str, Any]:
     """Render and export N labeled 32x32 samples with visibility verification."""
     solid_walls = collect_solid_walls(maze)
-    if not victims and not (synthesize_variations and solid_walls):
+    if not victims and not ((synthesize_variations or use_studio_1wall) and (solid_walls or use_studio_1wall)):
         raise ValueError("No victims or solid walls available to export.")
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -349,59 +455,76 @@ def export_32x32_dataset(
         v = None
         gt_box = None
 
-        # Sample until we find a physically reachable, unoccluded & FOV-visible victim pose
-        for _attempt in range(12):
-            if synthesize_variations and solid_walls:
-                col, row, lvl, wside = rng.choice(solid_walls)
-                subtype = synth_pool[idx % len(synth_pool)]
-                cand_v = _build_synthetic_victim(
-                    col, row, lvl, wside, subtype,
-                    maze.settings.tile_size_m, maze.settings.wall_height_m, rng,
+        if use_studio_1wall:
+            subtype = synth_pool[idx % len(synth_pool)]
+            cand_v = _build_synthetic_victim(
+                0, 0, 0, "north", subtype,
+                maze.settings.tile_size_m, maze.settings.wall_height_m, rng,
+            ) if synthesize_variations else (victims[idx % len(victims)] if victims else _build_synthetic_victim(0, 0, 0, "north", subtype, maze.settings.tile_size_m, maze.settings.wall_height_m, rng))
+            cfg_idx = idx % len(STUDIO_CONFIGS)
+            sp, src_bgr, _cfg_name = render_studio_victim_pose(
+                renderer.ctx, cfg_idx, cand_v, maze.settings, rig, fisheye,
+                robot_model, pose_range, light_var, noise_var, base_lighting, rng=rng,
+            )
+            v = cand_v
+            gt_box = project_victim_bbox_fisheye(
+                sp.v_pos, sp.r_wall, max(0.015, v.diameter_m * 0.5),
+                sp.c_pos, sp.c_rot, fisheye, rig.out_width, rig.out_height,
+            )
+        else:
+            # Sample until we find a physically reachable, unoccluded & FOV-visible victim pose
+            for _attempt in range(12):
+                if synthesize_variations and solid_walls:
+                    col, row, lvl, wside = rng.choice(solid_walls)
+                    subtype = synth_pool[idx % len(synth_pool)]
+                    cand_v = _build_synthetic_victim(
+                        col, row, lvl, wside, subtype,
+                        maze.settings.tile_size_m, maze.settings.wall_height_m, rng,
+                    )
+                else:
+                    cand_v = victims[idx % len(victims)] if idx < len(victims) else rng.choice(victims)
+
+                cand_sp = sample_victim_render_pose(
+                    maze, cand_v, wall_aabbs, pose_range, light_var, noise_var, base_lighting, rng=rng
                 )
-            else:
-                cand_v = victims[idx % len(victims)] if idx < len(victims) else rng.choice(victims)
+                cand_gt = project_victim_bbox_fisheye(
+                    cand_sp.v_pos, cand_sp.r_wall, max(0.015, cand_v.diameter_m * 0.5),
+                    cand_sp.c_pos, cand_sp.c_rot, fisheye, rig.out_width, rig.out_height,
+                )
+                if cand_gt is None or (cand_gt[2] - cand_gt[0]) < 10 or (cand_gt[3] - cand_gt[1]) < 10:
+                    continue
+                tile = maze.tiles.get((cand_v.col, cand_v.row, cand_v.elevation_level))
+                base_y = tile.elevation_m if tile else 0.0
+                if not _is_segment_clear_of_walls(cand_sp.c_pos, cand_sp.v_pos, wall_aabbs, base_y, maze.settings.wall_height_m):
+                    continue
+                v, sp, gt_box = cand_v, cand_sp, cand_gt
+                break
 
-            cand_sp = sample_victim_render_pose(
-                maze, cand_v, wall_aabbs, pose_range, light_var, noise_var, base_lighting, rng=rng
-            )
-            cand_gt = project_victim_bbox_fisheye(
-                cand_sp.v_pos, cand_sp.r_wall, max(0.015, cand_v.diameter_m * 0.5),
-                cand_sp.c_pos, cand_sp.c_rot, fisheye, rig.out_width, rig.out_height,
-            )
-            if cand_gt is None or (cand_gt[2] - cand_gt[0]) < 10 or (cand_gt[3] - cand_gt[1]) < 10:
+            if v is None or sp is None:
+                missed += 1
                 continue
-            tile = maze.tiles.get((cand_v.col, cand_v.row, cand_v.elevation_level))
-            base_y = tile.elevation_m if tile else 0.0
-            if not _is_segment_clear_of_walls(cand_sp.c_pos, cand_sp.v_pos, wall_aabbs, base_y, maze.settings.wall_height_m):
-                continue
-            v, sp, gt_box = cand_v, cand_sp, cand_gt
-            break
 
-        if v is None or sp is None:
-            missed += 1
-            continue
+            if synthesize_variations:
+                v_mesh = build_victim_mesh(maze, v)
+                temp_mat = renderer.upload_material(generate_victim_pbr(v, size=128), metallic=0.0, repeat=False)
+                temp_item = renderer.create_draw_item(v_mesh, temp_mat)
+                if temp_item is not None:
+                    renderer.static_items.append(temp_item)
 
-        if synthesize_variations:
-            v_mesh = build_victim_mesh(maze, v)
-            temp_mat = renderer.upload_material(generate_victim_pbr(v, size=128), metallic=0.0, repeat=False)
-            temp_item = renderer.create_draw_item(v_mesh, temp_mat)
-            if temp_item is not None:
-                renderer.static_items.append(temp_item)
-
-        try:
-            renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
-            rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
-            src_bgr = read_gl_texture_bgr(rig.victim_cam.out_tex)
-            src_bgr = apply_sensor_noise(src_bgr, grain_sigma=sp.grain_sigma, jpeg_quality=sp.jpeg_quality)
-        finally:
-            if temp_item is not None:
-                renderer.static_items.pop()
-                temp_item.vao.release()
-                temp_item.shadow_vao.release()
-            if temp_mat is not None:
-                temp_mat.albedo.release()
-                temp_mat.roughness.release()
-                temp_mat.normal.release()
+            try:
+                renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
+                rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
+                src_bgr = read_gl_texture_bgr(rig.victim_cam.out_tex)
+                src_bgr = apply_sensor_noise(src_bgr, grain_sigma=sp.grain_sigma, jpeg_quality=sp.jpeg_quality)
+            finally:
+                if temp_item is not None:
+                    renderer.static_items.pop()
+                    temp_item.vao.release()
+                    temp_item.shadow_vao.release()
+                if temp_mat is not None:
+                    temp_mat.albedo.release()
+                    temp_mat.roughness.release()
+                    temp_mat.normal.release()
 
         iou = 0.0
         lbl = victim_label(v)

@@ -653,6 +653,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     synthesize_variations=ui_state.dataset_synth_all,
                     include_fakes=(ui_state.victim_category_idx != 1),
                     synth_class_preset_idx=ui_state.dataset_synth_preset_idx,
+                    use_studio_1wall=ui_state.dataset_studio_1wall,
                 )
                 ui_state.dataset_status = (
                     f"Exported {res['count']} samples (GT:{res['gt_valid']} FP:{res['fp_saved']} Miss:{res['missed']})"

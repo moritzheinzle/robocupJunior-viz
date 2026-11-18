@@ -92,3 +92,26 @@ def test_dirty_cache_and_cpp_export_and_sensor_noise() -> None:
     assert "cv::Mat run_vision_pipeline(const cv::Mat& src_bgr)" in cpp
     assert "cv::fitEllipse" in cpp
     assert "cv::Size(32, 32)" in cpp
+
+
+def test_algorithmic_smiley_classifier_node() -> None:
+    g = VisionGraph()
+    src = g.add_node("source", (0, 0))
+    sa = g.add_node("smiley_algo", (180, 0))
+    out = g.add_node("output", (360, 0))
+    g.add_link(src.outputs[0].id, sa.inputs[0].id)
+    g.add_link(sa.outputs[0].id, out.inputs[0].id)
+
+    for subtype, expected in [("happy", "HAPPY"), ("sad", "SAD"), ("neutral", "NEUTRAL")]:
+        img = np.full((32, 32, 3), 240, dtype=np.uint8)
+        cv2.circle(img, (16, 16), 13, (20, 20, 20), 2)
+        cv2.circle(img, (11, 11), 2, (20, 20, 20), -1)
+        cv2.circle(img, (21, 11), 2, (20, 20, 20), -1)
+        if subtype == "happy":
+            cv2.ellipse(img, (16, 18), (6, 5), 0, 15, 165, (20, 20, 20), 2)
+        elif subtype == "sad":
+            cv2.ellipse(img, (16, 24), (6, 5), 0, 195, 345, (20, 20, 20), 2)
+        else:
+            cv2.line(img, (10, 21), (22, 21), (20, 20, 20), 2)
+        g.evaluate(img)
+        assert sa.last_info == expected

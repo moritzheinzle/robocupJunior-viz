@@ -108,6 +108,7 @@ class UIState:
     dataset_save_fp: bool = True
     dataset_synth_all: bool = True
     dataset_synth_preset_idx: int = 0
+    dataset_studio_1wall: bool = True
     dataset_status: str = ""
     calib_json_path: str = "assets/fisheye_calib.json"
     calib_board_dir: str = "assets/checkerboards"
@@ -860,6 +861,7 @@ def draw_hud(
                     _, ui_state.dataset_gt_bw = imgui.combo("GT Format##ds", ui_state.dataset_gt_bw, ["Grayscale", "Otsu BW"])
                 elif ui_state.dataset_roi_mode == 0:
                     _, ui_state.dataset_save_fp = imgui.checkbox("Save Stray ROIs as background_fp", ui_state.dataset_save_fp)
+                _, ui_state.dataset_studio_1wall = imgui.checkbox("Studio 1-Wall + Floor (All Angle/Wall Configs)", ui_state.dataset_studio_1wall)
                 _, ui_state.dataset_synth_all = imgui.checkbox("Synthesize All Smiley & Fake Variations", ui_state.dataset_synth_all)
                 if ui_state.dataset_synth_all:
                     _, ui_state.dataset_synth_preset_idx = imgui.combo(

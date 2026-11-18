@@ -314,6 +314,14 @@ NODE_CATALOG: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, s
         [("32x32", "image")],
         {"mode": 1, "index": 0, "pad": 4, "square_pad": True, "invert": False},  # 0=Gray,1=Otsu,2=Adaptive,3=As-Is
     ),
+    (
+        "ROI / Smiley",
+        "smiley_algo",
+        "Smiley Algo Classifier",
+        [("32x32", "image")],
+        [("Annotated", "image")],
+        {"curve_thresh": 1.4, "invert": True},
+    ),
 ]
 
 NODE_CATALOG_MAP = {item[1]: item for item in NODE_CATALOG}
@@ -1149,6 +1157,51 @@ class VisionGraph:
             node.last_info = "32x32 OK"
             pin_values[node.outputs[0].id] = out
             return out
+
+        if op == "smiley_algo":
+            img_in = get_in(node, 0)
+            if img_in is None:
+                return None
+            g32 = _ensure_gray(img_in)
+            if g32.shape != (32, 32):
+                g32 = cv2.resize(g32, (32, 32), interpolation=cv2.INTER_AREA)
+            _, bw = cv2.threshold(g32, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+            if bool(p.get("invert", True)):
+                bw = cv2.bitwise_not(bw)
+
+            # Upper-half eye check (y=7..17)
+            eyes_l = bw[7:17, 6:16]
+            eyes_r = bw[7:17, 16:26]
+            l_cnt = int(np.count_nonzero(eyes_l))
+            r_cnt = int(np.count_nonzero(eyes_r))
+            mouth = bw[17:25, 9:23]
+            ys, xs = np.where(mouth > 0)
+
+            label = "fake/none"
+            if l_cnt >= 2 and r_cnt >= 2 and 0.3 <= (l_cnt / max(r_cnt, 1)) <= 3.3 and len(xs) >= 5:
+                span = int(xs.max() - xs.min())
+                if span >= 6:
+                    x0, x1 = int(xs.min()), int(xs.max())
+                    t1 = x0 + span * 0.33
+                    t2 = x0 + span * 0.67
+                    ends_y = ys[(xs <= t1) | (xs >= t2)]
+                    mid_y = ys[(xs > t1) & (xs < t2)]
+                    if len(ends_y) > 0 and len(mid_y) > 0:
+                        diff = float(np.mean(mid_y) - np.mean(ends_y))
+                        ct = float(p.get("curve_thresh", 0.85))
+                        if diff > ct:
+                            label = "happy"
+                        elif diff < -ct:
+                            label = "sad"
+                        else:
+                            label = "neutral"
+
+            vis = cv2.resize(_ensure_bgr(g32), (128, 128), interpolation=cv2.INTER_NEAREST)
+            col = (60, 240, 100) if label in ("happy", "sad", "neutral") else (60, 80, 240)
+            cv2.putText(vis, label.upper(), (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.55, col, 2)
+            node.last_info = label.upper()
+            pin_values[node.outputs[0].id] = vis
+            return vis
 
         return None
 
