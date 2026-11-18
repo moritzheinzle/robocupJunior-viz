@@ -45,3 +45,37 @@ def test_checkerboard_calibration_and_json_roundtrip(tmp_path: Path) -> None:
     loaded.load_calibration_json(calib_json)
     assert abs(loaded.k1 - params.k1) < 1e-5
     assert abs(loaded.fov_deg - params.fov_deg) < 1e-3
+
+
+def test_pi_libcamera_calib_cli_offline_roundtrip(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    board_dir = tmp_path / "pi_boards"
+    board_dir.mkdir()
+    for i, (tx, ty) in enumerate([(0.0, 0.0), (20.0, 10.0), (-16.0, 12.0), (12.0, -14.0)]):
+        img = _render_synthetic_checkerboard(7, 5, 34, tx, ty)
+        cv2.imwrite(str(board_dir / f"board_{i:03d}.png"), img)
+
+    out_json = tmp_path / "pi_calib.json"
+    subprocess.run(
+        [
+            sys.executable,
+            "scripts/pi_libcamera_calib.py",
+            "--input-dir",
+            str(board_dir),
+            "--cols",
+            "6",
+            "--rows",
+            "4",
+            "--square-mm",
+            "25",
+            "--out",
+            str(out_json),
+        ],
+        check=True,
+    )
+    assert out_json.exists()
+    loaded = FisheyeParams()
+    loaded.load_calibration_json(out_json)
+    assert 70.0 <= loaded.fov_deg <= 200.0
