@@ -101,10 +101,10 @@ class TileSpec:
 
 @dataclass
 class SmileyStyle:
-    stroke_color: str = "#111111"
-    stroke_width: float = 3.5
+    stroke_color: str = "#222222"
+    stroke_width: float = 5.0
     bg_color: str = "#f5f5f5"
-    eye_shape: EyeShape = "circle"
+    eye_shape: EyeShape = "oval"
 
 
 @dataclass
@@ -355,9 +355,9 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
                                     protrusion_m=protr_m,
                                     style=SmileyStyle(
                                         stroke_color=stroke_hex,
-                                        stroke_width=float(sm.get("stroke_width", 3.8)),
+                                        stroke_width=float(sm.get("stroke_width", 5.0)),
                                         bg_color=str(sm.get("bg_color", "#f7f7f7")),
-                                        eye_shape=sm.get("eye_shape", "circle"),
+                                        eye_shape=sm.get("eye_shape", "oval"),
                                     ),
                                 )
                             )
@@ -571,10 +571,10 @@ def load_maze(path: str | Path) -> MazeData:
     for v in data.get("victims", []):
         st = v.get("style", {})
         style = SmileyStyle(
-            stroke_color=str(st.get("stroke_color", "#111111")),
-            stroke_width=float(st.get("stroke_width", 3.5)),
+            stroke_color=str(st.get("stroke_color", "#222222")),
+            stroke_width=float(st.get("stroke_width", 5.0)),
             bg_color=str(st.get("bg_color", "#f5f5f5")),
-            eye_shape=st.get("eye_shape", "circle"),
+            eye_shape=st.get("eye_shape", "oval"),
         )
         off = v.get("offset_xy", [0.0, 0.0])
         victims.append(

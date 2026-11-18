@@ -156,3 +156,27 @@ def test_multiple_independent_channel_split_nodes() -> None:
     img[:, :, 2] = 200
     res = g.evaluate(img)
     assert int(res.mean()) == (10 | 200)
+
+
+def test_modular_64x64_roi_and_separate_basic_nodes() -> None:
+    syn = _synthetic_smiley()
+    g = build_preset_graph(6)  # Modular ROI 64x64 (Separate Nodes)
+    out = g.evaluate(syn)
+    assert out.shape[:2] == (64, 64)
+    assert g.last_roi_count >= 1
+
+    # Compose resize + invert separately
+    g2 = VisionGraph()
+    src = g2.add_node("source", (0, 0))
+    rs = g2.add_node("resize", (160, 0))
+    rs.params.update({"preset": 1})  # 64x64
+    inv = g2.add_node("invert", (320, 0))
+    out_n = g2.add_node("output", (480, 0))
+    g2.add_link(src.outputs[0].id, rs.inputs[0].id)
+    g2.add_link(rs.outputs[0].id, inv.inputs[0].id)
+    g2.add_link(inv.outputs[0].id, out_n.inputs[0].id)
+
+    white = np.full((120, 120, 3), 255, dtype=np.uint8)
+    res = g2.evaluate(white)
+    assert res.shape == (64, 64, 3)
+    assert int(res.max()) == 0

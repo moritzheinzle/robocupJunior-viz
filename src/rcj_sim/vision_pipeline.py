@@ -301,18 +301,34 @@ NODE_CATALOG: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, s
     (
         "ROI / Smiley",
         "roi_crop",
-        "ROI Crop Preview",
+        "ROI Crop",
         [("Contours", "contours"), ("Base", "image")],
         [("Crop", "image")],
-        {"index": 0, "pad": 12},
+        {"index": 0, "pad": 6, "square_pad": True, "fit_view": False},
+    ),
+    (
+        "ROI / Smiley",
+        "resize",
+        "Resize / Scale",
+        [("In", "image")],
+        [("Out", "image")],
+        {"preset": 1, "width": 64, "height": 64, "interp": 0},  # preset: 0=32x32,1=64x64,2=128x128,3=Custom
+    ),
+    (
+        "ROI / Smiley",
+        "invert",
+        "Invert (NOT)",
+        [("In", "image")],
+        [("Out", "image")],
+        {},
     ),
     (
         "ROI / Smiley",
         "smiley_32x32",
-        "Smiley 32x32 Output",
+        "Smiley ROI 32/64",
         [("Contours", "contours"), ("Img/Mask", "image")],
-        [("32x32", "image")],
-        {"mode": 2, "index": 0, "pad": 4, "square_pad": True, "invert": False},  # 0=Gray,1=Otsu,2=Adaptive,3=As-Is
+        [("ROI", "image")],
+        {"mode": 2, "size": 0, "index": 0, "pad": 4, "square_pad": True, "invert": False},  # size: 0=32,1=64,2=128
     ),
     (
         "ROI / Smiley",
@@ -1096,17 +1112,75 @@ class VisionGraph:
         if op == "roi_crop":
             contours = get_in(node, 0)
             base = get_in(node, 1)
-            img_ref = _ensure_bgr(base) if base is not None else src_bgr
+            img_ref = base if base is not None else src_bgr
             if not contours:
+                node.last_info = "No ROI"
+                out = np.zeros((64, 64), dtype=np.uint8) if img_ref.ndim == 2 else np.zeros((64, 64, 3), dtype=np.uint8)
+                pin_values[node.outputs[0].id] = out
+                return out
+            sorted_c = sorted(contours, key=cv2.contourArea, reverse=True)
+            idx = min(max(0, int(p.get("index", 0))), len(sorted_c) - 1)
+            pad = max(0, int(p.get("pad", 6)))
+            x, y, bw, bh = cv2.boundingRect(sorted_c[idx])
+            if bool(p.get("square_pad", True)):
+                side = max(bw, bh) + 2 * pad
+                cx_r, cy_r = x + bw * 0.5, y + bh * 0.5
+                x0 = max(0, int(round(cx_r - side * 0.5)))
+                y0 = max(0, int(round(cy_r - side * 0.5)))
+                x1 = min(img_ref.shape[1], int(round(cx_r + side * 0.5)))
+                y1 = min(img_ref.shape[0], int(round(cy_r + side * 0.5)))
+            else:
+                y0, y1 = max(0, y - pad), min(img_ref.shape[0], y + bh + pad)
+                x0, x1 = max(0, x - pad), min(img_ref.shape[1], x + bw + pad)
+            crop = img_ref[y0:y1, x0:x1]
+            if crop.size == 0:
+                node.last_info = "Empty"
                 pin_values[node.outputs[0].id] = img_ref
                 return img_ref
-            idx = min(int(p.get("index", 0)), len(contours) - 1)
-            pad = int(p.get("pad", 12))
-            x, y, bw, bh = cv2.boundingRect(contours[idx])
-            y0, y1 = max(0, y - pad), min(img_ref.shape[0], y + bh + pad)
-            x0, x1 = max(0, x - pad), min(img_ref.shape[1], x + bw + pad)
-            crop = img_ref[y0:y1, x0:x1]
-            out = cv2.resize(crop, (img_ref.shape[1], img_ref.shape[0]), interpolation=cv2.INTER_NEAREST) if crop.size > 0 else img_ref
+            node.last_info = f"{crop.shape[1]}x{crop.shape[0]}"
+            if bool(p.get("fit_view", False)):
+                out = cv2.resize(crop, (img_ref.shape[1], img_ref.shape[0]), interpolation=cv2.INTER_NEAREST)
+            else:
+                out = crop.copy()
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "resize":
+            img_in = get_in(node, 0)
+            if img_in is None:
+                return None
+            preset = int(p.get("preset", 1))
+            if preset == 0:
+                tw, th = 32, 32
+            elif preset == 1:
+                tw, th = 64, 64
+            elif preset == 2:
+                tw, th = 128, 128
+            else:
+                tw = max(8, int(p.get("width", 64)))
+                th = max(8, int(p.get("height", 64)))
+            ih, iw = img_in.shape[:2]
+            interp_idx = int(p.get("interp", 0))
+            if interp_idx == 1:
+                interp = cv2.INTER_NEAREST
+            elif interp_idx == 2:
+                interp = cv2.INTER_LINEAR
+            elif interp_idx == 3:
+                interp = cv2.INTER_AREA
+            elif interp_idx == 4:
+                interp = cv2.INTER_CUBIC
+            else:
+                interp = cv2.INTER_AREA if (iw >= tw and ih >= th) else cv2.INTER_LINEAR
+            out = cv2.resize(img_in, (tw, th), interpolation=interp)
+            node.last_info = f"{tw}x{th}"
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "invert":
+            img_in = get_in(node, 0)
+            if img_in is None:
+                return None
+            out = cv2.bitwise_not(img_in)
             pin_values[node.outputs[0].id] = out
             return out
 
@@ -1114,9 +1188,11 @@ class VisionGraph:
             contours = get_in(node, 0)
             img_in = get_in(node, 1)
             gray_ref = _ensure_gray(img_in) if img_in is not None else _ensure_gray(src_bgr)
+            sz_map = (32, 64, 128)
+            tsz = sz_map[max(0, min(2, int(p.get("size", 0))))]
             if not contours:
                 node.last_info = "No ROI"
-                out = np.zeros((32, 32), dtype=np.uint8)
+                out = np.zeros((tsz, tsz), dtype=np.uint8)
                 pin_values[node.outputs[0].id] = out
                 return out
 
@@ -1138,14 +1214,14 @@ class VisionGraph:
 
             crop = gray_ref[y0:y1, x0:x1]
             if crop.size == 0:
-                out = np.zeros((32, 32), dtype=np.uint8)
+                out = np.zeros((tsz, tsz), dtype=np.uint8)
                 node.last_info = "Empty"
                 pin_values[node.outputs[0].id] = out
                 return out
 
-            interp = cv2.INTER_AREA if min(crop.shape[:2]) >= 32 else cv2.INTER_LINEAR
-            scaled = cv2.resize(crop, (32, 32), interpolation=interp)
-            # Local contrast enhancement inside the 32x32 crop prevents dark-circle collapse
+            interp = cv2.INTER_AREA if min(crop.shape[:2]) >= tsz else cv2.INTER_LINEAR
+            scaled = cv2.resize(crop, (tsz, tsz), interpolation=interp)
+            # Local contrast enhancement inside the ROI crop prevents dark-circle collapse
             scaled = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(4, 4)).apply(scaled)
             mode = int(p.get("mode", 2))
             if mode == 1:
@@ -1156,7 +1232,7 @@ class VisionGraph:
                 out = scaled
             if bool(p.get("invert", False)):
                 out = cv2.bitwise_not(out)
-            node.last_info = "32x32 OK"
+            node.last_info = f"{tsz}x{tsz} OK"
             pin_values[node.outputs[0].id] = out
             return out
 
@@ -1305,6 +1381,7 @@ VISION_PRESETS = [
     "Hough Circle Detector",
     "Canny Edge + Convex Hull",
     "Smiley CNN Ready (32x32 Gray)",
+    "Modular ROI 64x64 (Separate Nodes)",
 ]
 
 
@@ -1434,6 +1511,56 @@ def build_preset_graph(preset_idx: int) -> VisionGraph:
         g.add_link(ell.outputs[1].id, s32.inputs[0].id)
         g.add_link(clahe.outputs[0].id, s32.inputs[1].id)
         g.add_link(s32.outputs[0].id, out.inputs[0].id)
+        return g
+
+    if preset_idx == 6:
+        g = VisionGraph()
+        src = g.add_node("source", (20, 60))
+        gray = g.add_node("grayscale", (210, 60))
+        gray.params["mode"] = 1  # LAB L
+        clahe1 = g.add_node("clahe", (400, 60))
+        clahe1.params.update({"clip_limit": 2.4, "tile_grid": 8})
+        blur = g.add_node("blur", (590, 60))
+        blur.params.update({"method": 0, "ksize": 3, "sigma": 0.9})
+        ath1 = g.add_node("adaptive_thresh", (780, 60))
+        ath1.params.update({"method": 1, "block_size": 23, "c_val": 5, "invert": True})
+        morph = g.add_node("morphology", (210, 300))
+        morph.params.update({"op": 1, "shape": 1, "ksize": 3, "iterations": 1})
+        cnts = g.add_node("find_contours", (400, 300))
+        cnts.params.update({"mode": 1, "min_area": 120, "max_area": 65000})
+        ell = g.add_node("ellipse_filter", (590, 300))
+        ell.params.update({
+            "min_area": 150,
+            "max_area": 55000,
+            "min_aspect": 0.45,
+            "max_aspect": 2.10,
+            "min_circularity": 0.35,
+            "min_solidity": 0.55,
+        })
+        crop = g.add_node("roi_crop", (780, 300))
+        crop.params.update({"index": 0, "pad": 4, "square_pad": True, "fit_view": False})
+        scale = g.add_node("resize", (970, 300))
+        scale.params.update({"preset": 1, "width": 64, "height": 64, "interp": 0})
+        clahe2 = g.add_node("clahe", (1160, 300))
+        clahe2.params.update({"clip_limit": 2.2, "tile_grid": 4})
+        ath2 = g.add_node("adaptive_thresh", (1350, 300))
+        ath2.params.update({"method": 1, "block_size": 11, "c_val": 2, "invert": False})
+        out = g.add_node("output", (1540, 300))
+
+        g.add_link(src.outputs[0].id, gray.inputs[0].id)
+        g.add_link(gray.outputs[0].id, clahe1.inputs[0].id)
+        g.add_link(clahe1.outputs[0].id, blur.inputs[0].id)
+        g.add_link(blur.outputs[0].id, ath1.inputs[0].id)
+        g.add_link(ath1.outputs[0].id, morph.inputs[0].id)
+        g.add_link(morph.outputs[0].id, cnts.inputs[0].id)
+        g.add_link(cnts.outputs[0].id, ell.inputs[0].id)
+        g.add_link(src.outputs[0].id, ell.inputs[1].id)
+        g.add_link(ell.outputs[1].id, crop.inputs[0].id)
+        g.add_link(gray.outputs[0].id, crop.inputs[1].id)
+        g.add_link(crop.outputs[0].id, scale.inputs[0].id)
+        g.add_link(scale.outputs[0].id, clahe2.inputs[0].id)
+        g.add_link(clahe2.outputs[0].id, ath2.inputs[0].id)
+        g.add_link(ath2.outputs[0].id, out.inputs[0].id)
         return g
 
     return build_default_smiley_graph()

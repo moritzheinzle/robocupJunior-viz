@@ -102,7 +102,7 @@ class GeneratorConfig:
     multiple_victims_per_wall: bool = True
     smiley_diameter_mm: int = 40
     cog_diameter_mm: int = 50
-    smiley_stroke_width: float = 3.8
+    smiley_stroke_width: float = 5.0
     victim_protrusion_mm: float = 1.0
     rotation_max_deg: float = 15.0
     wall_pos_x_min: float = 0.25
@@ -331,7 +331,7 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
             eye_sh = rng.choice(["circle", "oval", "arc", "dot"])
             sw = round(max(2.0, cfg.smiley_stroke_width + rng.uniform(-1.0, 1.0)), 1)
         else:
-            col, bg_col, eye_sh, sw = "#111111", "#f7f7f7", "circle", round(cfg.smiley_stroke_width, 1)
+            col, bg_col, eye_sh, sw = "#222222", "#f7f7f7", "oval", round(cfg.smiley_stroke_width, 1)
         victims_map.setdefault(slot, []).append(
             {
                 "id": f"v-smiley-{i + 1}",

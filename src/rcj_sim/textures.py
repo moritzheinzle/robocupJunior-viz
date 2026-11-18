@@ -417,14 +417,16 @@ def generate_victim_pbr(victim: VictimSpec, size: int = 256) -> PBRTextureSet:
                 draw.line([cx - int(r * 0.4), cy + int(r * 0.32), cx + int(r * 0.4), cy + int(r * 0.32)], fill=fg + (255,), width=sw)
             else:
                 # Normal Smiley (happy / sad / neutral)
-                ex_off = int(r * 0.36)
-                ey = cy - int(r * 0.22)
+                ex_off = int(r * 0.34)
+                ey = cy - int(r * 0.24)
                 er = max(4, int(r * 0.13))
                 for sign in (-1, 1):
                     ex = cx + sign * ex_off
                     if st.eye_shape == "oval":
+                        ew = max(4, int(r * 0.125))
+                        eh = max(6, int(r * 0.23))
                         draw.ellipse(
-                            [ex - int(er * 0.8), ey - int(er * 1.35), ex + int(er * 0.8), ey + int(er * 1.35)],
+                            [ex - ew, ey - eh, ex + ew, ey + eh],
                             fill=fg + (255,),
                         )
                     elif st.eye_shape == "arc":
@@ -441,21 +443,29 @@ def generate_victim_pbr(victim: VictimSpec, size: int = 256) -> PBRTextureSet:
                     else:
                         draw.ellipse([ex - er, ey - er, ex + er, ey + er], fill=fg + (255,))
 
-                mr_x = int(r * 0.52)
-                mr_y = int(r * 0.42)
-                my = cy + int(r * 0.12)
+                mr_x = int(r * 0.62)
                 if victim.subtype == "happy":
-                    draw.arc([cx - mr_x, my - mr_y, cx + mr_x, my + mr_y], start=15, end=165, fill=fg + (255,), width=sw)
+                    draw.arc(
+                        [cx - mr_x, cy - int(r * 0.50), cx + mr_x, cy + int(r * 0.58)],
+                        start=30,
+                        end=150,
+                        fill=fg + (255,),
+                        width=sw,
+                    )
                 elif victim.subtype == "sad":
                     draw.arc(
-                        [cx - mr_x, my + int(mr_y * 0.15), cx + mr_x, my + int(mr_y * 1.85)],
-                        start=195,
-                        end=345,
+                        [cx - mr_x, cy + int(r * 0.12), cx + mr_x, cy + int(r * 1.16)],
+                        start=210,
+                        end=330,
                         fill=fg + (255,),
                         width=sw,
                     )
                 else:
-                    draw.line([cx - int(mr_x * 0.75), my + int(mr_y * 0.45), cx + int(mr_x * 0.75), my + int(mr_y * 0.45)], fill=fg + (255,), width=sw)
+                    draw.line(
+                        [cx - int(r * 0.52), cy + int(r * 0.34), cx + int(r * 0.52), cy + int(r * 0.34)],
+                        fill=fg + (255,),
+                        width=sw,
+                    )
 
     # Subtle card border
     draw_border = ImageDraw.Draw(img)

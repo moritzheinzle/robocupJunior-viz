@@ -198,14 +198,37 @@ def export_graph_to_cpp(graph: VisionGraph, out_path: Path | None = None) -> str
             lines.append(f"        if (mx <= 1.0f || (mn / mx) < {min_asp:.3f} || (mn / mx) > {max_asp:.3f}) continue;")
             lines.append(f"        {outs[1]}.push_back(c); cv::ellipse({outs[2]}, el, cv::Scalar(255), -1); cv::ellipse({outs[0]}, el, cv::Scalar(60, 255, 110), 2);")
             lines.append("    }")
+        elif op == "roi_crop":
+            cv_in = in_var(node, 0)
+            iv = in_var(node, 1)
+            pad = max(0, int(p.get("pad", 6)))
+            lines.append(f"    cv::Mat {outs[0]} = {iv};")
+            lines.append(f"    if (!{cv_in}.empty()) {{")
+            lines.append(f"        auto best_it = std::max_element({cv_in}.begin(), {cv_in}.end(), [](const auto& a, const auto& b){{ return cv::contourArea(a) < cv::contourArea(b); }});")
+            lines.append(f"        cv::Rect r = cv::boundingRect(*best_it);")
+            lines.append(f"        int side = std::max(r.width, r.height) + 2 * {pad};")
+            lines.append(f"        int cx = r.x + r.width / 2, cy = r.y + r.height / 2;")
+            lines.append(f"        cv::Rect roi(std::max(0, cx - side / 2), std::max(0, cy - side / 2), 0, 0);")
+            lines.append(f"        roi.width = std::min({iv}.cols - roi.x, side); roi.height = std::min({iv}.rows - roi.y, side);")
+            lines.append(f"        if (roi.width > 0 && roi.height > 0) {outs[0]} = {iv}(roi).clone();")
+            lines.append("    }")
+        elif op == "resize":
+            iv = in_var(node, 0)
+            preset = int(p.get("preset", 1))
+            tw, th = (32, 32) if preset == 0 else ((64, 64) if preset == 1 else ((128, 128) if preset == 2 else (max(8, int(p.get("width", 64))), max(8, int(p.get("height", 64))))))
+            lines.append(f"    cv::Mat {outs[0]}; cv::resize({iv}, {outs[0]}, cv::Size({tw}, {th}), 0, 0, cv::INTER_AREA);")
+        elif op == "invert":
+            iv = in_var(node, 0)
+            lines.append(f"    cv::Mat {outs[0]}; cv::bitwise_not({iv}, {outs[0]});")
         elif op == "smiley_32x32":
             cv_in = in_var(node, 0)
             iv = in_var(node, 1)
             pad = max(0, int(p.get("pad", 4)))
             mode = int(p.get("mode", 1))
             inv = bool(p.get("invert", False))
+            tsz = (32, 64, 128)[max(0, min(2, int(p.get("size", 0))))]
             lines.append(f"    cv::Mat gray_ref_{nid} = ensure_gray({iv});")
-            lines.append(f"    cv::Mat {outs[0]} = cv::Mat::zeros(32, 32, CV_8UC1);")
+            lines.append(f"    cv::Mat {outs[0]} = cv::Mat::zeros({tsz}, {tsz}, CV_8UC1);")
             lines.append(f"    if (!{cv_in}.empty()) {{")
             lines.append(f"        auto best_it = std::max_element({cv_in}.begin(), {cv_in}.end(), [](const auto& a, const auto& b){{ return cv::contourArea(a) < cv::contourArea(b); }});")
             lines.append(f"        cv::Rect r = cv::boundingRect(*best_it);")
@@ -214,7 +237,7 @@ def export_graph_to_cpp(graph: VisionGraph, out_path: Path | None = None) -> str
             lines.append(f"        cv::Rect roi(std::max(0, cx - side / 2), std::max(0, cy - side / 2), 0, 0);")
             lines.append(f"        roi.width = std::min(gray_ref_{nid}.cols - roi.x, side); roi.height = std::min(gray_ref_{nid}.rows - roi.y, side);")
             lines.append(f"        if (roi.width > 0 && roi.height > 0) {{")
-            lines.append(f"            cv::Mat scaled; cv::resize(gray_ref_{nid}(roi), scaled, cv::Size(32, 32), 0, 0, cv::INTER_AREA);")
+            lines.append(f"            cv::Mat scaled; cv::resize(gray_ref_{nid}(roi), scaled, cv::Size({tsz}, {tsz}), 0, 0, cv::INTER_AREA);")
             if mode == 1:
                 lines.append(f"            cv::threshold(scaled, {outs[0]}, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);")
             elif mode == 2:

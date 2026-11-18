@@ -180,11 +180,23 @@ def _draw_node_params(node: VisionNode) -> None:
         _, p["min_circ"] = imgui.slider_float("MinCirc##sy", float(p.get("min_circ", 0.45)), 0.05, 1.0, "%.2f")
         _, p["min_inner_contrast"] = imgui.slider_float("Contrast##sy", float(p.get("min_inner_contrast", 14.0)), 2.0, 60.0, "%.1f")
     elif op == "roi_crop":
-        _, p["index"] = imgui.slider_int("ROI ###rc", int(p.get("index", 0)), 0, 5)
-        _, p["pad"] = imgui.slider_int("Pad##rc", int(p.get("pad", 12)), 0, 60)
+        _, p["index"] = imgui.slider_int("ROI##rc", int(p.get("index", 0)), 0, 5)
+        _, p["pad"] = imgui.slider_int("Pad##rc", int(p.get("pad", 6)), 0, 60)
+        _, p["square_pad"] = imgui.checkbox("Square##rc", bool(p.get("square_pad", True)))
+        imgui.same_line()
+        _, p["fit_view"] = imgui.checkbox("Fit##rc", bool(p.get("fit_view", False)))
+    elif op == "resize":
+        _, p["preset"] = imgui.combo("Size##rs", int(p.get("preset", 1)), ["32x32", "64x64", "128x128", "Custom"])
+        if int(p["preset"]) == 3:
+            _, p["width"] = imgui.slider_int("W##rs", int(p.get("width", 64)), 8, 512)
+            _, p["height"] = imgui.slider_int("H##rs", int(p.get("height", 64)), 8, 512)
+        _, p["interp"] = imgui.combo("Interp##rs", int(p.get("interp", 0)), ["Auto", "Nearest", "Linear", "Area", "Cubic"])
+    elif op == "invert":
+        pass
     elif op == "smiley_32x32":
-        _, p["mode"] = imgui.combo("Out##s32", int(p.get("mode", 1)), ["Grayscale", "Otsu Bin", "Adaptive Bin", "As-Is"])
-        _, p["index"] = imgui.slider_int("ROI ###s32", int(p.get("index", 0)), 0, 5)
+        _, p["size"] = imgui.combo("Size##s32", int(p.get("size", 0)), ["32x32", "64x64", "128x128"])
+        _, p["mode"] = imgui.combo("Out##s32", int(p.get("mode", 2)), ["Grayscale", "Otsu Bin", "Adaptive Bin", "As-Is"])
+        _, p["index"] = imgui.slider_int("ROI##s32", int(p.get("index", 0)), 0, 5)
         _, p["pad"] = imgui.slider_int("Pad##s32", int(p.get("pad", 4)), 0, 24)
         _, p["square_pad"] = imgui.checkbox("Square##s32", bool(p.get("square_pad", True)))
         imgui.same_line()
