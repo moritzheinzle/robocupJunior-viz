@@ -20,7 +20,6 @@ from .cnn_trainer import (
     predict_onnx_sample,
     start_cnn_training,
 )
-from .dataset_exporter import generate_grayscale_fakes_into_dataset
 from .vision_pipeline import upload_bgr_to_gl_texture
 
 
@@ -88,9 +87,6 @@ class DatasetExplorerState:
     _last_page_key: tuple[int, int, int] | None = None
     train_state: TrainState = field(default_factory=TrainState)
     tester: CnnTesterState = field(default_factory=CnnTesterState)
-    fake_gen_count: int = 300
-    fake_gen_size_idx: int = 0
-    fake_gen_seed: int = 12345
 
 
 def _recompute_counts(state: DatasetExplorerState) -> None:
@@ -319,28 +315,13 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
         if imgui.button("Next >") and state.page + 1 < total_pages:
             state.page += 1
 
-        imgui.text_disabled(state.status_msg)
-        if imgui.collapsing_header("Generate Direct Grayscale Fakes (unknown)##dsfg"):
-            imgui.push_item_width(90.0)
-            _, state.fake_gen_count = imgui.input_int("Count##dsfg", state.fake_gen_count)
-            state.fake_gen_count = max(1, min(10000, state.fake_gen_count))
+        imgui.text_disabled(f"{state.status_msg}  |  Showing {len(vis)}/{len(state.samples)}")
+        if state.filter_class_idx > 0 or state.tester.test_filter_idx > 0:
             imgui.same_line()
-            _, state.fake_gen_size_idx = imgui.combo("Size##dsfg", state.fake_gen_size_idx, ["32x32", "64x64"])
-            imgui.same_line()
-            _, state.fake_gen_seed = imgui.input_int("Seed##dsfg", state.fake_gen_seed)
-            imgui.pop_item_width()
-            imgui.same_line()
-            if imgui.button("+ Generate Fakes##dsfg"):
-                ds_p = Path(state.dataset_dir.strip())
-                if not ds_p.is_absolute():
-                    ds_p = root_dir / ds_p
-                sz = 32 if state.fake_gen_size_idx == 0 else 64
-                res = generate_grayscale_fakes_into_dataset(
-                    ds_p, count=state.fake_gen_count, size=sz, seed=state.fake_gen_seed, label="unknown"
-                )
-                state.train_state.dataset_dir = state.dataset_dir
-                load_dataset(state, root_dir)
-                state.status_msg = f"Added {res['added']} {sz}x{sz} grayscale fakes -> {res['total']} total"
+            if imgui.button("Clear Filter##dsf"):
+                state.filter_class_idx = 0
+                state.tester.test_filter_idx = 0
+                state.page = 0
         imgui.separator()
 
         start = state.page * state.page_size

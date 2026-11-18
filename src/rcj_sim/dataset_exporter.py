@@ -1230,27 +1230,18 @@ def generate_synthetic_2d_smiley_patch(
         rgba = generate_victim_pbr(v, size=hi).albedo
         bgr = cv2.cvtColor(rgba[:, :, :3], cv2.COLOR_RGB2BGR)
         gray_fg = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
-        alpha = (rgba[:, :, 3].astype(np.float32) / 255.0)
 
-        # Randomized wall lighting gradient background
-        bg_val = rng.uniform(135.0, 240.0) if rng.random() < 0.85 else rng.uniform(60.0, 130.0)
-        yy, xx = np.mgrid[0:hi, 0:hi].astype(np.float32) / float(hi)
-        bg = np.clip(
-            bg_val + rng.uniform(-30.0, 30.0) * (xx - 0.5) + rng.uniform(-30.0, 30.0) * (yy - 0.5),
-            0.0,
-            255.0,
-        )
-        comp = gray_fg * alpha + bg * (1.0 - alpha)
+        # Mask out the opaque square card corners so only the circular smiley disc is warped
+        yy_m, xx_m = np.mgrid[0:hi, 0:hi].astype(np.float32)
+        dist_c = np.sqrt((xx_m - (hi * 0.5)) ** 2 + (yy_m - (hi * 0.5)) ** 2)
+        r_disc = hi * 0.425
+        alpha_circ = np.clip((r_disc + 1.5 - dist_c) / 2.0, 0.0, 1.0)
+        alpha = (rgba[:, :, 3].astype(np.float32) / 255.0) * alpha_circ
 
-        # Randomize global brightness / contrast jitter
-        gain = rng.uniform(0.68, 1.28)
-        bias = rng.uniform(-24.0, 24.0)
-        comp = np.clip(comp * gain + bias, 0.0, 255.0).astype(np.uint8)
-
-        # 2D perspective tilt + scale + shift jitter (simulates camera angle without 3D)
-        margin = int(hi * rng.uniform(0.02, 0.12))
+        # 2D perspective tilt + tight ROI scale/shift jitter BEFORE compositing onto wall background
+        margin = int(hi * rng.uniform(-0.04, 0.06))
         src_pts = np.float32([[0, 0], [hi - 1, 0], [hi - 1, hi - 1], [0, hi - 1]])
-        tilt = max(0.0, min(0.24, perspective_max_deg / 120.0))
+        tilt = max(0.0, min(0.22, perspective_max_deg / 130.0))
         j = hi * tilt
         dst_pts = np.float32([
             [margin + rng.uniform(-j, j), margin + rng.uniform(-j, j)],
@@ -1259,7 +1250,23 @@ def generate_synthetic_2d_smiley_patch(
             [margin + rng.uniform(-j, j), hi - 1 - margin + rng.uniform(-j, j)],
         ])
         M = cv2.getPerspectiveTransform(src_pts, dst_pts)
-        warped = cv2.warpPerspective(comp, M, (hi, hi), borderMode=cv2.BORDER_REPLICATE)
+        warped_fg = cv2.warpPerspective(gray_fg, M, (hi, hi), borderMode=cv2.BORDER_CONSTANT, borderValue=0.0)
+        warped_alpha = cv2.warpPerspective(alpha, M, (hi, hi), borderMode=cv2.BORDER_CONSTANT, borderValue=0.0)
+
+        # Randomized wall lighting gradient background
+        bg_val = rng.uniform(145.0, 238.0) if rng.random() < 0.85 else rng.uniform(75.0, 135.0)
+        yy, xx = np.mgrid[0:hi, 0:hi].astype(np.float32) / float(hi)
+        bg = np.clip(
+            bg_val + rng.uniform(-28.0, 28.0) * (xx - 0.5) + rng.uniform(-28.0, 28.0) * (yy - 0.5),
+            0.0,
+            255.0,
+        )
+        comp = warped_fg * warped_alpha + bg * (1.0 - warped_alpha)
+
+        # Global brightness / contrast jitter
+        gain = rng.uniform(0.72, 1.24)
+        bias = rng.uniform(-20.0, 20.0)
+        warped = np.clip(comp * gain + bias, 0.0, 255.0).astype(np.uint8)
 
         if rng.random() < blur_prob:
             k = rng.choice((3, 5))

@@ -982,44 +982,9 @@ def draw_hud(
                     )
                     _, sv.rot_max_deg = imgui.slider_float("Rotation +/-##sv", sv.rot_max_deg, 0.0, 180.0, "%.0f deg")
                     _, sv.vary_eye_shape = imgui.checkbox("Vary Eye Shape##sv", sv.vary_eye_shape)
-            if imgui.collapsing_header("Batch 32x32 Dataset Export"):
-                _, ui_state.dataset_out_dir = imgui.input_text("Out Dir##ds", ui_state.dataset_out_dir)
-                _, ui_state.dataset_roi_mode = imgui.combo(
-                    "ROI Mode##ds",
-                    ui_state.dataset_roi_mode,
-                    ["Vision ROI + IoU Check", "Ground-Truth 3D ROI", "Vision ROI (No IoU)"],
-                )
-                if ui_state.dataset_roi_mode == 1:
-                    _, ui_state.dataset_gt_bw = imgui.combo("GT Format##ds", ui_state.dataset_gt_bw, ["Grayscale", "Otsu BW"])
-                elif ui_state.dataset_roi_mode == 0:
-                    _, ui_state.dataset_save_fp = imgui.checkbox("Save Stray ROIs as background_fp", ui_state.dataset_save_fp)
-                _, ui_state.dataset_group_unknown = imgui.checkbox("Group Fakes/FP as 'unknown'##ds", ui_state.dataset_group_unknown)
-                _, ui_state.dataset_include_wall_fakes = imgui.checkbox("Include 3D Wall Fakes##ds", ui_state.dataset_include_wall_fakes)
-                if ui_state.dataset_roi_mode in (0, 2):
-                    roi_opts = get_dataset_roi_script_options(Path(__file__).resolve().parents[2])
-                    ui_state.dataset_roi_script_idx = min(ui_state.dataset_roi_script_idx, len(roi_opts) - 1)
-                    _, ui_state.dataset_roi_script_idx = imgui.combo(
-                        "ROI Script##ds",
-                        ui_state.dataset_roi_script_idx,
-                        [o[0] for o in roi_opts],
-                    )
-                _, ui_state.dataset_samples = imgui.slider_int("Samples##ds", ui_state.dataset_samples, 20, 5000)
-                _, ui_state.dataset_seed = imgui.input_int("Seed##ds", ui_state.dataset_seed)
-                _, ui_state.dataset_curriculum_idx = imgui.combo(
-                    "Difficulty##ds",
-                    ui_state.dataset_curriculum_idx,
-                    ["Off (Manual)", "Easy", "Medium", "Hard"],
-                )
-                _, ui_state.dataset_curriculum_seed = imgui.input_int("Curriculum Seed##ds", ui_state.dataset_curriculum_seed)
-                if ui_state.dataset_exporting:
-                    imgui.progress_bar(ui_state.dataset_progress, (-1, 22.0), ui_state.dataset_progress_text)
-                    if imgui.button("Cancel Export##ds", (-1, 26.0)):
-                        actions.cancel_export = True
-                else:
-                    if imgui.button("Export 32x32 Dataset", (-1, 30.0)):
-                        actions.export_dataset = True
-                if ui_state.dataset_status:
-                    imgui.text_wrapped(ui_state.dataset_status)
+            imgui.spacing()
+            if imgui.button("Open Dataset Generator ->", (-1, 28.0)):
+                ui_state.active_workspace = 4
             imgui.separator()
             imgui.text_wrapped(ui_state.victim_view_info)
         imgui.end()
@@ -1041,6 +1006,13 @@ def draw_hud(
 
     elif ui_state.active_workspace == 4:
         root_p = Path(__file__).resolve().parents[2]
+        if not ui_state.dataset_explorer.samples and not getattr(ui_state, "_ds_auto_loaded", False):
+            ui_state._ds_auto_loaded = True  # type: ignore[attr-defined]
+            ds_check = Path(ui_state.dataset_explorer.dataset_dir.strip())
+            if not ds_check.is_absolute():
+                ds_check = root_p / ds_check
+            if (ds_check / "metadata.jsonl").is_file() or (ds_check / "dataset.npz").is_file():
+                load_dataset(ui_state.dataset_explorer, root_p)
         draw_dataset_explorer_tab(ui_state.dataset_explorer, root_p)
         if imgui.begin("Dataset Generator"):
             _, ui_state.dataset_gen_mode = imgui.combo(
