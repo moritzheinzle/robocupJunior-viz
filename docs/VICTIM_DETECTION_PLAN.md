@@ -20,7 +20,6 @@ On the Raspberry Pi CM5 with **Dual 160° Fisheye Cameras (`640x480`)**, we must
 |---|---|---|---|---|
 | Monolithic `320x240` RGB YOLO11n | ~25–45 ms | High | Low–Medium (1 cm rings blur at 15 cm; fails on merged same-color rings) | Too slow & weak on ring math |
 | Pure Classical CV (Hough + Rules) | ~2 ms | Medium (fragile to glare/tilt) | High (with radial sampling) | Fragile on tilted/glare smileys |
-| **Algorithmic Ellipse-Dewarp + Mouth Curve** | **~1.9 ms** | **High (when ROI is clean)** | **High (radial median)** | **Zero-ML baseline; super fast** |
 | **Hybrid: Shared ROI + Radial Ring Decoder + `32x32` Grayscale Tiny-CNN** | **~2.5–4.0 ms total** | **Very High (98%+)** | **Very High (radial median + LAB)** | **Optimal Speed & Accuracy** |
 
 ```mermaid
@@ -53,15 +52,6 @@ Run **once per frame** (optionally gated when side ToF reads `3–28 cm`) using 
 3. **Color Classification & Sum:** Map each ring's median `(L, a, b)` / `(H, S, V)` to `{black:-2, red:-1, yellow:0, green:+1, blue:+2}` and sum `S = sum(v_1..v_5)`.
    - Valid cognitive states: `S == 2` (`Harmed`), `S == 1` (`Stable`), `S == 0` (`Unharmed`).
    - Reject if radial variance within a ring is too high (not concentric) or `S not in {0, 1, 2}`.
-
-### Stage 2B-Alt — Algorithmic Smiley Classifier (Zero-ML, ~0.2 ms)
-If you want **zero neural-network dependencies** or a fast pre-filter before the CNN:
-1. **Dewarp fitted ellipse** to an upright `32x32` circle (inverted binary/adaptive mask so strokes = `255`).
-2. **Upper-half Eye Check (`y = 7..16`):** Require 2 symmetric foreground blobs (`x_left in 6..15`, `x_right in 17..26`) with comparable area (`0.4 <= A_L/A_R <= 2.5`) — rejects `fake_empty`, `H/S/U`, triangles, and wall corners.
-3. **Lower-half Mouth Curvature (`y = 17..27, x = 7..25`):** Compute mean stroke `y` at left/right thirds (`y_ends`) vs. center third (`y_mid`):
-   - `y_mid - y_ends > +1.4 px` → **`happy`** (smile curves down in image Y)
-   - `y_mid - y_ends < -1.4 px` → **`sad`** (frown curves up in image Y)
-   - `|y_mid - y_ends| <= 1.4 px` and horizontal span `>= 8 px` → **`neutral`**
 
 ### Stage 2B — `32x32` Grayscale Tiny-CNN for Smileys (~0.8 ms)
 1. **Input:** Square-padded `32x32` **CLAHE-normalized Grayscale** crop from Stage 1 (preserving thin eyes/mouths that binary thresholding can drop).
