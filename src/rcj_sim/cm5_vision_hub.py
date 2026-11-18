@@ -116,18 +116,20 @@ def start_remote_cm5_vision(state: CM5VisionState) -> None:
 
     def _task() -> None:
         cmd = (
-            f"cd {rdir} && pkill -f rcj_vision_stream || true; "
+            f"killall -9 rcj_vision_stream rpicam-vid 2>/dev/null || true; "
+            f"ps -eo pid,args | awk '/pi_libcamera_calib\\.py/ && !/awk/ {{print $1}}' | xargs -r kill 2>/dev/null || true; "
+            f"sleep 0.3; cd {rdir}; "
             f"nohup ./rcj_vision_stream --mode {mode} --port {state.port} "
             f"--cam {state.cam_idx} --w {w} --h {h} --fps {state.fps}{v4l2_flag} "
-            f"> rcj_vision_stream.log 2>&1 < /dev/null & sleep 0.4; pgrep -a rcj_vision_stream || true"
+            f"> rcj_vision_stream.log 2>&1 < /dev/null & sleep 1.0; pidof rcj_vision_stream || true"
         )
         res = subprocess.run(
             ["ssh", "-o", "ConnectTimeout=5", state.host, cmd],
             capture_output=True, text=True, timeout=15,
         )
         out = (res.stdout or res.stderr).strip()
-        state.remote_running = "rcj_vision_stream" in out
-        state.status_msg = "Started rcj_vision_stream on CM5." if state.remote_running else f"Start failed: {out}"
+        state.remote_running = any(tok.isdigit() for tok in out.split())
+        state.status_msg = f"Started rcj_vision_stream (PID {out})." if state.remote_running else f"Start failed: {out}"
 
     _run_bg(state, f"Starting rcj_vision_stream ({mode}) on {state.host}...", _task)
 
@@ -135,7 +137,7 @@ def start_remote_cm5_vision(state: CM5VisionState) -> None:
 def stop_remote_cm5_vision(state: CM5VisionState) -> None:
     def _task() -> None:
         res = subprocess.run(
-            ["ssh", "-o", "ConnectTimeout=5", state.host, "pkill -f rcj_vision_stream || true"],
+            ["ssh", "-o", "ConnectTimeout=5", state.host, "killall -9 rcj_vision_stream 2>/dev/null || true"],
             capture_output=True, text=True, timeout=10,
         )
         if res.returncode == 0:
@@ -153,7 +155,7 @@ def refresh_remote_cm5_status(state: CM5VisionState) -> None:
 
     def _task() -> None:
         cmd = (
-            f"pgrep -a rcj_vision_stream || echo '__NOT_RUNNING__'; "
+            f"pidof rcj_vision_stream || echo '__NOT_RUNNING__'; "
             f"echo '--- LOG ---'; tail -n 25 {rdir}/rcj_vision_stream.log 2>/dev/null || true"
         )
         res = subprocess.run(
@@ -163,7 +165,7 @@ def refresh_remote_cm5_status(state: CM5VisionState) -> None:
         txt = res.stdout.strip()
         parts = txt.split("--- LOG ---", 1)
         proc_part = parts[0].strip()
-        state.remote_running = "__NOT_RUNNING__" not in proc_part and "rcj_vision_stream" in proc_part
+        state.remote_running = "__NOT_RUNNING__" not in proc_part and any(t.isdigit() for t in proc_part.split())
         state.remote_log = parts[1].strip() if len(parts) > 1 else ""
         state.status_msg = "Process running on CM5." if state.remote_running else "Process not running on CM5."
 
