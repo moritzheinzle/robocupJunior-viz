@@ -352,7 +352,7 @@ NODE_CATALOG: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, s
         "Undistort (Calib)",
         [("In", "image")],
         [("Out", "image")],
-        {"balance": 0.0, "fov_scale": 1.0, "model": 0},  # model: 0=Fisheye (KB), 1=Pinhole
+        {"balance": 0.5, "fov_scale": 1.0, "model": 0},  # model: 0=Fisheye (KB), 1=Pinhole
     ),
 ]
 
@@ -1231,15 +1231,21 @@ class VisionGraph:
             cx_n = float(getattr(cal, "cx_norm", 0.5))
             cy_n = float(getattr(cal, "cy_norm", 0.5))
             asp = float(getattr(cal, "aspect_ratio", 1.0))
-            bal = max(0.0, min(1.0, float(p.get("balance", 0.0))))
+            fx_n = float(getattr(cal, "fx_norm", 0.0))
+            fy_n = float(getattr(cal, "fy_norm", 0.0))
+            bal = max(0.0, min(1.0, float(p.get("balance", 0.5))))
             fsc = max(0.3, min(2.0, float(p.get("fov_scale", 1.0))))
             mod = int(p.get("model", 0))
-            ckey = (w, h, round(fov_deg, 3), round(k1, 6), round(k2, 6), round(k3, 6), round(k4, 6), round(cx_n, 4), round(cy_n, 4), round(asp, 4), round(bal, 3), round(fsc, 3), mod)
+            ckey = (w, h, round(fov_deg, 3), round(k1, 6), round(k2, 6), round(k3, 6), round(k4, 6), round(cx_n, 4), round(cy_n, 4), round(asp, 4), round(fx_n, 5), round(fy_n, 5), round(bal, 3), round(fsc, 3), mod)
             maps = self._undistort_cache.get(ckey)
             if maps is None:
-                f_px = (w * 0.5) / max(math.tan(math.radians(fov_deg * 0.25)), 1e-4)
+                if fx_n > 0.0 and fy_n > 0.0:
+                    fx_px, fy_px = fx_n * w, fy_n * h
+                else:
+                    fy_px = (w * 0.5) / max(math.tan(math.radians(fov_deg * 0.5)), 1e-4)
+                    fx_px = fy_px * asp
                 k_mat = np.array(
-                    [[f_px * asp, 0.0, cx_n * w], [0.0, f_px, cy_n * h], [0.0, 0.0, 1.0]],
+                    [[fx_px, 0.0, cx_n * w], [0.0, fy_px, cy_n * h], [0.0, 0.0, 1.0]],
                     dtype=np.float64,
                 )
                 d_vec = np.array([k1, k2, k3, k4], dtype=np.float64)
@@ -1247,11 +1253,17 @@ class VisionGraph:
                     new_k = cv2.fisheye.estimateNewCameraMatrixForUndistortRectify(
                         k_mat, d_vec, (w, h), np.eye(3), balance=bal, fov_scale=fsc
                     )
+                    if not np.isfinite(new_k).all() or new_k[0, 0] < 10.0 or new_k[0, 0] > w * 10.0:
+                        new_k = k_mat.copy()
+                        new_k[0, 0] /= fsc
+                        new_k[1, 1] /= fsc
                     m1, m2 = cv2.fisheye.initUndistortRectifyMap(
                         k_mat, d_vec, np.eye(3), new_k, (w, h), cv2.CV_16SC2
                     )
                 else:
                     new_k, _ = cv2.getOptimalNewCameraMatrix(k_mat, d_vec, (w, h), bal, (w, h))
+                    if not np.isfinite(new_k).all() or new_k[0, 0] < 10.0:
+                        new_k = k_mat.copy()
                     m1, m2 = cv2.initUndistortRectifyMap(k_mat, d_vec, None, new_k, (w, h), cv2.CV_16SC2)
                 self._undistort_cache[ckey] = (m1, m2)
                 maps = (m1, m2)

@@ -410,12 +410,12 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
         ed.push_style_var(ed.StyleVar.node_border_width, 1.5)
         ed.push_style_var(ed.StyleVar.hovered_node_border_width, 2.5)
         ed.push_style_var(ed.StyleVar.selected_node_border_width, 3.0)
-        ed.push_style_var(ed.StyleVar.link_strength, 135.0)
+        ed.push_style_var(ed.StyleVar.link_strength, 65.0)
         ed.push_style_var(ed.StyleVar.source_direction, imgui.ImVec2(1.0, 0.0))
         ed.push_style_var(ed.StyleVar.target_direction, imgui.ImVec2(-1.0, 0.0))
-        ed.push_style_var(ed.StyleVar.snap_link_to_pin_dir, 1.0)
-        ed.push_style_var(ed.StyleVar.pin_arrow_size, 7.0)
-        ed.push_style_var(ed.StyleVar.pin_arrow_width, 6.0)
+        ed.push_style_var(ed.StyleVar.snap_link_to_pin_dir, 0.0)
+        ed.push_style_var(ed.StyleVar.pin_arrow_size, 0.0)
+        ed.push_style_var(ed.StyleVar.pin_arrow_width, 0.0)
         ed.push_style_var(ed.StyleVar.highlight_connected_links, 1.0)
 
         ed.begin("##VisionNodeGraph", imgui.ImVec2(0.0, 0.0))
@@ -479,7 +479,8 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
                         dl.add_circle((cx, cy), 5.0, col_u32, 12, 1.8)
                     imgui.same_line(spacing=2.0)
                     imgui.text(pin.name)
-                    ed.pin_pivot_rect(imgui.ImVec2(cx - 2.0, cy - 2.0), imgui.ImVec2(cx + 2.0, cy + 2.0))
+                    ed.pin_rect(imgui.ImVec2(cx - 8.0, cy - 8.0), imgui.ImVec2(cx + 8.0, cy + 8.0))
+                    ed.pin_pivot_rect(imgui.ImVec2(cx - 4.0, cy - 4.0), imgui.ImVec2(cx + 4.0, cy + 4.0))
                     ed.end_pin()
 
                 if idx < len(node.outputs):
@@ -500,7 +501,8 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
                         dl.add_circle_filled((cx, cy), 5.0, col_u32)
                     else:
                         dl.add_circle((cx, cy), 5.0, col_u32, 12, 1.8)
-                    ed.pin_pivot_rect(imgui.ImVec2(cx - 2.0, cy - 2.0), imgui.ImVec2(cx + 2.0, cy + 2.0))
+                    ed.pin_rect(imgui.ImVec2(cx - 8.0, cy - 8.0), imgui.ImVec2(cx + 8.0, cy + 8.0))
+                    ed.pin_pivot_rect(imgui.ImVec2(cx - 4.0, cy - 4.0), imgui.ImVec2(cx + 4.0, cy + 4.0))
                     ed.end_pin()
 
             params_before = dict(node.params)

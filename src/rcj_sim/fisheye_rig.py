@@ -112,6 +112,8 @@ class FisheyeParams:
     cy_norm: float = 0.5
     aspect_ratio: float = 1.0
     circular_mask: bool = False
+    fx_norm: float = 0.0
+    fy_norm: float = 0.0
 
     def reset_defaults(self) -> None:
         self.fov_deg = 160.0
@@ -123,6 +125,8 @@ class FisheyeParams:
         self.cy_norm = 0.5
         self.aspect_ratio = 1.0
         self.circular_mask = False
+        self.fx_norm = 0.0
+        self.fy_norm = 0.0
 
     def load_calibration_json(self, path: str | Path) -> None:
         """Load OpenCV fisheye calibration JSON (K, D, image_size / fov_deg)."""
@@ -137,14 +141,21 @@ class FisheyeParams:
             w, h = data["image_size"]
             self.cx_norm = float(k_mat[0][2]) / max(float(w), 1.0)
             self.cy_norm = float(k_mat[1][2]) / max(float(h), 1.0)
+            self.fx_norm = float(k_mat[0][0]) / max(float(w), 1.0)
+            self.fy_norm = float(k_mat[1][1]) / max(float(h), 1.0)
             self.aspect_ratio = float(k_mat[0][0]) / max(float(k_mat[1][1]), 1.0)
 
     def save_calibration_json(self, path: str | Path, width: int = 640, height: int = 480) -> None:
         """Save FisheyeParams as OpenCV-compatible calibration JSON."""
-        f_px = (width * 0.5) / max(math.tan(math.radians(self.fov_deg * 0.25)), 1e-4)
+        if self.fx_norm > 0.0 and self.fy_norm > 0.0:
+            fx_px = self.fx_norm * width
+            fy_px = self.fy_norm * height
+        else:
+            fy_px = (width * 0.5) / max(math.tan(math.radians(self.fov_deg * 0.5)), 1e-4)
+            fx_px = fy_px * self.aspect_ratio
         k_mat = [
-            [f_px * self.aspect_ratio, 0.0, self.cx_norm * width],
-            [0.0, f_px, self.cy_norm * height],
+            [fx_px, 0.0, self.cx_norm * width],
+            [0.0, fy_px, self.cy_norm * height],
             [0.0, 0.0, 1.0],
         ]
         payload = {
@@ -214,6 +225,8 @@ def calibrate_fisheye_from_checkerboards(
     params.k1, params.k2, params.k3, params.k4 = (float(d_vec[i, 0]) for i in range(4))
     params.cx_norm = float(k_mat[0, 2]) / max(float(w), 1.0)
     params.cy_norm = float(k_mat[1, 2]) / max(float(h), 1.0)
+    params.fx_norm = float(k_mat[0, 0]) / max(float(w), 1.0)
+    params.fy_norm = float(k_mat[1, 1]) / max(float(h), 1.0)
     params.aspect_ratio = float(k_mat[0, 0]) / max(float(k_mat[1, 1]), 1.0)
     fx = max(float(k_mat[0, 0]), 1.0)
     params.fov_deg = float(max(60.0, min(200.0, math.degrees(2.0 * math.atan((w * 0.5) / fx)))))
