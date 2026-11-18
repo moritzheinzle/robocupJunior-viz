@@ -1150,6 +1150,20 @@ class VisionGraph:
                 pin_values[node.outputs[0].id] = out
                 return out
             sorted_c = sorted(contours, key=cv2.contourArea, reverse=True)
+            if self.last_roi_count == 0:
+                self.last_roi_count = len(sorted_c)
+                for c_r in sorted_c[:6]:
+                    rx, ry, rbw, rbh = cv2.boundingRect(c_r)
+                    self.last_rois.append({
+                        "cx": float(rx + rbw * 0.5),
+                        "cy": float(ry + rbh * 0.5),
+                        "area": float(cv2.contourArea(c_r)),
+                        "aspect": float(rbw) / max(float(rbh), 1.0),
+                        "circ": 1.0,
+                        "sol": 1.0,
+                        "bbox": (int(rx), int(ry), int(rx + rbw), int(ry + rbh)),
+                        "crop": src_bgr[max(0, ry - 4) : min(src_bgr.shape[0], ry + rbh + 4), max(0, rx - 4) : min(src_bgr.shape[1], rx + rbw + 4)].copy(),
+                    })
             idx = min(max(0, int(p.get("index", 0))), len(sorted_c) - 1)
             pad = max(0, int(p.get("pad", 6)))
             x, y, bw, bh = cv2.boundingRect(sorted_c[idx])
@@ -1303,6 +1317,20 @@ class VisionGraph:
 
             # Sort contours by area descending so index=0 picks the primary smiley
             sorted_c = sorted(contours, key=cv2.contourArea, reverse=True)
+            if self.last_roi_count == 0:
+                self.last_roi_count = len(sorted_c)
+                for c_r in sorted_c[:6]:
+                    rx, ry, rbw, rbh = cv2.boundingRect(c_r)
+                    self.last_rois.append({
+                        "cx": float(rx + rbw * 0.5),
+                        "cy": float(ry + rbh * 0.5),
+                        "area": float(cv2.contourArea(c_r)),
+                        "aspect": float(rbw) / max(float(rbh), 1.0),
+                        "circ": 1.0,
+                        "sol": 1.0,
+                        "bbox": (int(rx), int(ry), int(rx + rbw), int(ry + rbh)),
+                        "crop": src_bgr[max(0, ry - 4) : min(src_bgr.shape[0], ry + rbh + 4), max(0, rx - 4) : min(src_bgr.shape[1], rx + rbw + 4)].copy(),
+                    })
             idx = min(max(0, int(p.get("index", 0))), len(sorted_c) - 1)
             pad = max(0, int(p.get("pad", 4)))
             x, y, bw, bh = cv2.boundingRect(sorted_c[idx])

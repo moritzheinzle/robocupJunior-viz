@@ -126,7 +126,7 @@ class UIState:
     dataset_synth_all: bool = True
     dataset_synth_preset_idx: int = 0
     dataset_studio_1wall: bool = False
-    dataset_curriculum_idx: int = 2  # 0=off, 1=easy, 2=medium, 3=hard
+    dataset_curriculum_idx: int = 0  # 0=off, 1=easy, 2=medium, 3=hard
     dataset_curriculum_seed: int = 123
     dataset_status: str = ""
     dataset_exporting: bool = False
