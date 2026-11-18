@@ -8,6 +8,7 @@ from pathlib import Path
 import random
 import time
 
+import cv2
 import glfw
 from imgui_bundle import imgui
 from imgui_bundle.python_backends.glfw_backend import GlfwRenderer
@@ -475,22 +476,27 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                         disp_l = vs.graph.evaluate(l_bgr)
                         disp_r = vs.graph.evaluate(r_bgr)
                         vs.left_label, vs.right_label = "Ext Left (Processed)", "Ext Right (Processed)"
-                elif sm == 7:
+                elif sm == 4:
                     cm5_bgr, cm5_seq = ui_state.pi_calib.latest_bgr()
                     src_bgr = cm5_bgr if cm5_bgr is not None else np.zeros((480, 640, 3), dtype=np.uint8)
-                    out_bgr, _ = vs.graph.evaluate_cached(src_bgr, (cm5_seq << 3) | 7)
+                    out_bgr, _ = vs.graph.evaluate_cached(src_bgr, (cm5_seq << 3) | 4)
                     disp_l = src_bgr
-                    disp_r = (
-                        cv2.resize(out_bgr, (256, 256), interpolation=cv2.INTER_NEAREST)
-                        if max(out_bgr.shape[:2]) <= 64
+                    raw_r = (
+                        vs.graph.node_previews[vs.selected_node_id]
+                        if (vs.inspect_selected_node and vs.selected_node_id in vs.graph.node_previews)
                         else out_bgr
                     )
-                    vs.left_label = "CM5 Live (Raw)"
-                    vs.right_label = f"CM5 Output ({out_bgr.shape[1]}x{out_bgr.shape[0]})"
-                elif sm in (4, 5):
+                    disp_r = (
+                        cv2.resize(raw_r, (256, 256), interpolation=cv2.INTER_NEAREST)
+                        if max(raw_r.shape[:2]) <= 64
+                        else raw_r
+                    )
+                    vs.left_label = "CM5 Cam Left (Raw)"
+                    vs.right_label = f"CM5 Output ({raw_r.shape[1]}x{raw_r.shape[0]})"
+                elif sm == 5:
                     with ui_state.live_server.state.lock:
-                        ext = ui_state.live_server.state.left_cam_bgr if sm == 4 else ui_state.live_server.state.right_cam_bgr
-                        seq = ui_state.live_server.state.left_cam_seq if sm == 4 else ui_state.live_server.state.right_cam_seq
+                        ext = ui_state.live_server.state.right_cam_bgr
+                        seq = ui_state.live_server.state.right_cam_seq
                         src_bgr = ext.copy() if ext is not None else np.zeros((240, 320, 3), dtype=np.uint8)
                     out_bgr, _ = vs.graph.evaluate_cached(src_bgr, (seq << 3) | sm)
                     disp_l = src_bgr
@@ -499,7 +505,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                         if (vs.inspect_selected_node and vs.selected_node_id in vs.graph.node_previews)
                         else out_bgr
                     )
-                    vs.left_label = "Ext Left (Raw)" if sm == 4 else "Ext Right (Raw)"
+                    vs.left_label = "Ext Right (Raw)"
                     vs.right_label = "Pipeline Output"
                 elif sm == 1:
                     l_bgr = read_gl_texture_bgr(rig.left.out_tex)

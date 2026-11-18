@@ -26,10 +26,9 @@ SOURCE_MODES = [
     "Live Dual Cams (Left & Right)",
     "Live Left Cam",
     "Live Right Cam",
-    "External Live Left Cam (API)",
+    "CM5 Cam Left",
     "External Live Right Cam (API)",
     "External Dual Cams (API)",
-    "CM5 Live Cam (Pi)",
 ]
 
 CAT_COLORS: dict[str, tuple[float, float, float, float]] = {
