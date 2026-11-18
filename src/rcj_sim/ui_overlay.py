@@ -14,6 +14,7 @@ from .victim_presets import (
     save_victim_preset,
 )
 from .dataset_exporter import SYNTH_CLASS_PRESETS
+from .dataset_gen_ui import draw_dataset_generator_window
 from .fisheye_rig import DualFisheyeRig, FisheyeParams, calibrate_fisheye_from_checkerboards
 from .cm5_vision_hub import CM5VisionState, draw_cm5_vision_panel
 from .live_api import LiveRunServer
@@ -1092,111 +1093,12 @@ def draw_hud(
             if (ds_check / "metadata.jsonl").is_file() or (ds_check / "dataset.npz").is_file():
                 load_dataset(ui_state.dataset_explorer, root_p)
         draw_dataset_explorer_tab(ui_state.dataset_explorer, root_p)
-        if imgui.begin("Dataset Generator"):
-            _, ui_state.dataset_gen_mode = imgui.combo(
-                "Mode##dsg",
-                ui_state.dataset_gen_mode,
-                ["Fast Synthetic 2D (No 3D/ROI)", "3D PBR + Fisheye/ROI"],
-            )
-            _, ui_state.dataset_out_dir = imgui.input_text("Out Dir##dsg", ui_state.dataset_out_dir)
-            _, ui_state.dataset_append = imgui.checkbox("Append to Existing Dataset##dsg", ui_state.dataset_append)
-            imgui.separator()
-
-            if ui_state.dataset_gen_mode == 0:
-                _, ui_state.dataset_fast2d_preset_idx = imgui.combo(
-                    "Classes##dsg2d",
-                    ui_state.dataset_fast2d_preset_idx,
-                    [p[0] for p in SYNTH_CLASS_PRESETS],
-                )
-                _, ui_state.dataset_samples = imgui.slider_int("Samples##dsg2d", ui_state.dataset_samples, 20, 10000)
-                _, ui_state.dataset_fast2d_size_idx = imgui.combo("Size##dsg2d", ui_state.dataset_fast2d_size_idx, ["32 x 32", "64 x 64"])
-                _, ui_state.dataset_fast2d_bw = imgui.checkbox("Otsu BW (Instead of Grayscale)##dsg2d", ui_state.dataset_fast2d_bw)
-                _, ui_state.dataset_group_unknown = imgui.checkbox("Group Fakes as 'unknown'##dsg2d", ui_state.dataset_group_unknown)
-                _, ui_state.dataset_seed = imgui.input_int("Seed##dsg2d", ui_state.dataset_seed)
-
-                if imgui.collapsing_header("Smiley & Camera Variance##dsg2d", imgui.TreeNodeFlags_.default_open):
-                    sv = ui_state.smiley_var
-                    _, sv.enabled = imgui.checkbox("Randomize Smiley Style##dsg2d", sv.enabled)
-                    if sv.enabled:
-                        _, sv.stroke_min = imgui.slider_float("Stroke Min##dsg2d", sv.stroke_min, 1.0, 6.0, "%.1f")
-                        _, sv.stroke_max = imgui.slider_float("Stroke Max##dsg2d", sv.stroke_max, 1.5, 9.5, "%.1f")
-                        sv.stroke_max = max(sv.stroke_min, sv.stroke_max)
-                        _, sv.color_mode = imgui.combo(
-                            "Colors##dsg2d",
-                            sv.color_mode,
-                            ["High-Contrast All", "Dark / Charcoal Only", "Vibrant Colors", "Low-Contrast / Pastel"],
-                        )
-                        _, sv.rot_max_deg = imgui.slider_float("Rotation +/-##dsg2d", sv.rot_max_deg, 0.0, 180.0, "%.0f deg")
-                        _, sv.vary_eye_shape = imgui.checkbox("Vary Eye Shape##dsg2d", sv.vary_eye_shape)
-                    _, ui_state.dataset_fast2d_persp_deg = imgui.slider_float("Perspective Tilt##dsg2d", ui_state.dataset_fast2d_persp_deg, 0.0, 45.0, "%.0f deg")
-                    _, ui_state.dataset_fast2d_noise_max = imgui.slider_float("Sensor Noise Max##dsg2d", ui_state.dataset_fast2d_noise_max, 0.0, 25.0, "%.1f")
-                    _, ui_state.dataset_fast2d_white_outside = imgui.checkbox("Pure White Outside Smileys##dsg2d", ui_state.dataset_fast2d_white_outside)
-                    _, ui_state.dataset_fast2d_fake_white_ratio = imgui.slider_float("Fakes White-Rim Ratio##dsg2d", ui_state.dataset_fast2d_fake_white_ratio, 0.0, 1.0, "%.2f")
-                    _, ui_state.dataset_fast2d_rim_pad_min = imgui.slider_float("Rim Pad Min##dsg2d", ui_state.dataset_fast2d_rim_pad_min, 1.00, 1.25, "%.2fx")
-                    _, ui_state.dataset_fast2d_rim_pad_max = imgui.slider_float("Rim Pad Max##dsg2d", ui_state.dataset_fast2d_rim_pad_max, 1.00, 1.35, "%.2fx")
-                    ui_state.dataset_fast2d_rim_pad_max = max(ui_state.dataset_fast2d_rim_pad_min, ui_state.dataset_fast2d_rim_pad_max)
-                    _, ui_state.dataset_fast2d_blur_prob = imgui.slider_float("Blur Prob##dsg2d", ui_state.dataset_fast2d_blur_prob, 0.0, 1.0, "%.2f")
-                    _, ui_state.dataset_fast2d_jpeg_min = imgui.slider_int("JPEG Min Q##dsg2d", ui_state.dataset_fast2d_jpeg_min, 30, 100)
-                    _, ui_state.dataset_fast2d_gain_min = imgui.slider_float("Gain Min##dsg2d", ui_state.dataset_fast2d_gain_min, 0.45, 1.2, "%.2fx")
-                    _, ui_state.dataset_fast2d_gain_max = imgui.slider_float("Gain Max##dsg2d", ui_state.dataset_fast2d_gain_max, 0.8, 1.6, "%.2fx")
-                    ui_state.dataset_fast2d_gain_max = max(ui_state.dataset_fast2d_gain_min, ui_state.dataset_fast2d_gain_max)
-
-                imgui.spacing()
-                if ui_state.dataset_exporting:
-                    imgui.progress_bar(ui_state.dataset_progress, (-1, 22.0), ui_state.dataset_progress_text)
-                    if imgui.button("Cancel Generation##dsg2d", (-1, 26.0)):
-                        actions.cancel_export = True
-                else:
-                    imgui.push_style_color(imgui.Col_.button, (0.14, 0.58, 0.34, 1.0))
-                    if imgui.button("Generate Fast 2D Dataset", (-1, 32.0)):
-                        actions.generate_fast2d = True
-                    imgui.pop_style_color()
-            else:
-                _, ui_state.dataset_studio_1wall = imgui.checkbox("Use 3-Tile Studio (Instead of Maze)##dsg3d", ui_state.dataset_studio_1wall)
-                _, ui_state.dataset_synth_all = imgui.checkbox("Vary Victim Image After Every Visit##dsg3d", ui_state.dataset_synth_all)
-                if ui_state.dataset_studio_1wall and ui_state.dataset_synth_all:
-                    _, ui_state.dataset_synth_preset_idx = imgui.combo(
-                        "Classes##dsg3d",
-                        ui_state.dataset_synth_preset_idx,
-                        [p[0] for p in SYNTH_CLASS_PRESETS],
-                    )
-                _, ui_state.dataset_roi_mode = imgui.combo(
-                    "ROI Mode##dsg3d",
-                    ui_state.dataset_roi_mode,
-                    ["Vision ROI + IoU Check", "Ground-Truth 3D ROI", "Vision ROI (No IoU)"],
-                )
-                if ui_state.dataset_roi_mode == 1:
-                    _, ui_state.dataset_gt_bw = imgui.combo("GT Format##dsg3d", ui_state.dataset_gt_bw, ["Grayscale", "Otsu BW"])
-                elif ui_state.dataset_roi_mode == 0:
-                    _, ui_state.dataset_save_fp = imgui.checkbox("Save Stray ROIs as background_fp##dsg3d", ui_state.dataset_save_fp)
-                if ui_state.dataset_roi_mode in (0, 2):
-                    roi_opts = get_dataset_roi_script_options(root_p)
-                    ui_state.dataset_roi_script_idx = min(ui_state.dataset_roi_script_idx, len(roi_opts) - 1)
-                    _, ui_state.dataset_roi_script_idx = imgui.combo(
-                        "ROI Script##dsg3d",
-                        ui_state.dataset_roi_script_idx,
-                        [o[0] for o in roi_opts],
-                    )
-                _, ui_state.dataset_group_unknown = imgui.checkbox("Group Fakes/FP as 'unknown'##dsg3d", ui_state.dataset_group_unknown)
-                _, ui_state.dataset_include_wall_fakes = imgui.checkbox("Include 3D Wall Fakes##dsg3d", ui_state.dataset_include_wall_fakes)
-                _, ui_state.dataset_samples = imgui.slider_int("Samples##dsg3d", ui_state.dataset_samples, 20, 5000)
-                _, ui_state.dataset_seed = imgui.input_int("Seed##dsg3d", ui_state.dataset_seed)
-                _, ui_state.dataset_curriculum_idx = imgui.combo(
-                    "Difficulty##dsg3d",
-                    ui_state.dataset_curriculum_idx,
-                    ["Off (Manual)", "Easy", "Medium", "Hard"],
-                )
-                if ui_state.dataset_exporting:
-                    imgui.progress_bar(ui_state.dataset_progress, (-1, 22.0), ui_state.dataset_progress_text)
-                    if imgui.button("Cancel Export##dsg3d", (-1, 26.0)):
-                        actions.cancel_export = True
-                else:
-                    if imgui.button("Export 3D PBR Dataset", (-1, 32.0)):
-                        actions.export_dataset = True
-
-            if ui_state.dataset_status:
-                imgui.text_wrapped(ui_state.dataset_status)
-        imgui.end()
+        draw_dataset_generator_window(
+            ui_state,
+            actions,
+            root_p,
+            get_dataset_roi_script_options(root_p),
+        )
 
     elif ui_state.active_workspace == 5:
         root_p = Path(__file__).resolve().parents[2]

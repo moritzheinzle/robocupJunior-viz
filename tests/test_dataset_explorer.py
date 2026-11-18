@@ -160,3 +160,28 @@ def test_file_browser_scan_files_and_dirs(tmp_path: Path) -> None:
         pick_dirs=True,
     )
     assert [e.name for e in fb.entries] == ["ds_a"]
+
+
+def test_dataset_gen_presets_and_json_roundtrip(tmp_path):
+    from rcj_sim.dataset_gen_ui import (
+        DATASET_GEN_PRESETS,
+        apply_dataset_preset,
+        load_dataset_preset_json,
+        save_dataset_preset_json,
+    )
+    from rcj_sim.ui_overlay import UIState
+
+    st = UIState()
+    name = apply_dataset_preset(st, 0)
+    assert name == DATASET_GEN_PRESETS[0][0]
+    assert st.dataset_fast2d_size_idx == 1
+    assert st.dataset_samples == 3000
+
+    p = tmp_path / "preset.json"
+    save_dataset_preset_json(st, p)
+    st2 = UIState()
+    st2.dataset_samples = 42
+    load_dataset_preset_json(st2, p)
+    assert st2.dataset_samples == 3000
+    assert st2.dataset_fast2d_size_idx == 1
+    assert st2.smiley_var.rot_max_deg == st.smiley_var.rot_max_deg
