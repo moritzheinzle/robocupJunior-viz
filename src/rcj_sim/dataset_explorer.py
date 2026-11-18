@@ -272,58 +272,117 @@ def _draw_dual_curve_chart(
     s2: list[float],
     lbl1: str,
     lbl2: str,
-    col1: tuple[int, int, int, int],
-    col2: tuple[int, int, int, int],
+    col1_dark: tuple[int, int, int, int],
+    col2_dark: tuple[int, int, int, int],
+    col1_light: tuple[int, int, int, int],
+    col2_light: tuple[int, int, int, int],
     y_min: float | None = None,
     y_max: float | None = None,
-    height: float = 88.0,
+    as_pct: bool = False,
+    height: float = 112.0,
 ) -> None:
-    """Draw a compact multi-curve training chart with gridlines and live values."""
-    w = max(120.0, imgui.get_content_region_avail().x)
-    v1 = f"{s1[-1]:.3f}" if s1 else "-"
-    v2 = f"{s2[-1]:.3f}" if s2 else "-"
-    imgui.text(f"{title}  ({lbl1}: {v1} | {lbl2}: {v2})")
+    """Draw a theme-aware, interactive multi-curve chart with axes, legend, and hover tooltip."""
+    is_light = imgui.get_style().color_(imgui.Col_.window_bg).x > 0.5
+    c1 = col1_light if is_light else col1_dark
+    c2 = col2_light if is_light else col2_dark
+
+    def _fmt(v: float) -> str:
+        return f"{v * 100.0:.1f}%" if as_pct else f"{v:.3f}"
+
+    dl = imgui.get_window_draw_list()
+    avail_w = max(180.0, imgui.get_content_region_avail().x)
+
+    # Header with colored legend swatches
+    imgui.text(title)
+    imgui.same_line()
+    imgui.text_disabled("  ")
+    imgui.same_line()
+    lp = imgui.get_cursor_screen_pos()
+    dl.add_circle_filled(imgui.ImVec2(lp.x + 5, lp.y + 8), 4.5, imgui.IM_COL32(*c1))
+    imgui.dummy((12, 14))
+    imgui.same_line(0, 3)
+    imgui.text(f"{lbl1}: {_fmt(s1[-1]) if s1 else '-'}")
+    imgui.same_line()
+    lp2 = imgui.get_cursor_screen_pos()
+    dl.add_circle_filled(imgui.ImVec2(lp2.x + 8, lp2.y + 8), 4.5, imgui.IM_COL32(*c2))
+    imgui.dummy((15, 14))
+    imgui.same_line(0, 3)
+    imgui.text(f"{lbl2}: {_fmt(s2[-1]) if s2 else '-'}")
 
     p0 = imgui.get_cursor_screen_pos()
-    imgui.dummy((w, height))
-    dl = imgui.get_window_draw_list()
-    p1 = imgui.ImVec2(p0.x + w, p0.y + height)
-    dl.add_rect_filled(p0, p1, imgui.IM_COL32(28, 31, 38, 220), 4.0)
-    dl.add_rect(p0, p1, imgui.IM_COL32(75, 82, 95, 200), 4.0)
+    imgui.dummy((avail_w, height))
+    p1 = imgui.ImVec2(p0.x + avail_w, p0.y + height)
 
-    for g in (0.25, 0.5, 0.75):
-        gy = p0.y + height * g
-        dl.add_line(imgui.ImVec2(p0.x + 2, gy), imgui.ImVec2(p1.x - 2, gy), imgui.IM_COL32(60, 66, 78, 130), 1.0)
+    bg_col = imgui.IM_COL32(250, 249, 246, 255) if is_light else imgui.IM_COL32(26, 29, 36, 235)
+    brd_col = imgui.IM_COL32(205, 200, 190, 255) if is_light else imgui.IM_COL32(70, 76, 90, 220)
+    grid_col = imgui.IM_COL32(226, 222, 214, 255) if is_light else imgui.IM_COL32(55, 60, 72, 160)
+    txt_col = imgui.IM_COL32(95, 98, 108, 255) if is_light else imgui.IM_COL32(165, 172, 185, 255)
+
+    dl.add_rect_filled(p0, p1, bg_col, 6.0)
+    dl.add_rect(p0, p1, brd_col, 6.0)
+
+    pad_l, pad_r, pad_t, pad_b = 44.0, 10.0, 8.0, 18.0
+    gx0, gy0 = p0.x + pad_l, p0.y + pad_t
+    gx1, gy1 = p1.x - pad_r, p1.y - pad_b
+    gw, gh = max(20.0, gx1 - gx0), max(20.0, gy1 - gy0)
 
     vals = [v for v in (s1 + s2) if v == v]
-    if len(vals) < 1:
-        return
-    lo = min(vals) if y_min is None else y_min
-    hi = max(vals) if y_max is None else y_max
+    lo = (min(vals) if vals else 0.0) if y_min is None else y_min
+    hi = (max(vals) if vals else 1.0) if y_max is None else y_max
     if hi - lo < 1e-6:
         hi = lo + 1.0
 
-    def _plot(series: list[float], c_rgba: tuple[int, int, int, int]) -> None:
+    for frac in (0.0, 0.5, 1.0):
+        yy = gy1 - frac * gh
+        dl.add_line(imgui.ImVec2(gx0, yy), imgui.ImVec2(gx1, yy), grid_col, 1.0)
+        lbl = f"{(lo + frac * (hi - lo)) * 100:.0f}%" if as_pct else f"{lo + frac * (hi - lo):.2f}"
+        dl.add_text(imgui.ImVec2(p0.x + 5.0, yy - 7.0), txt_col, lbl)
+
+    n_max = max(len(s1), len(s2))
+    if n_max >= 1:
+        dl.add_text(imgui.ImVec2(gx0, gy1 + 2.0), txt_col, "E1")
+        if n_max > 1:
+            end_lbl = f"E{n_max}"
+            dl.add_text(imgui.ImVec2(gx1 - len(end_lbl) * 7.0, gy1 + 2.0), txt_col, end_lbl)
+
+    if len(vals) < 1:
+        return
+
+    def _plot(series: list[float], c_rgba: tuple[int, int, int, int]) -> list[imgui.ImVec2]:
         n = len(series)
         if n == 0:
-            return
+            return []
         u32 = imgui.IM_COL32(*c_rgba)
-        if n == 1:
-            t = max(0.0, min(1.0, (series[0] - lo) / (hi - lo)))
-            cy = p1.y - 4.0 - t * (height - 8.0)
-            dl.add_circle_filled(imgui.ImVec2(p0.x + 6.0, cy), 3.0, u32)
-            return
-        pts = []
+        pts: list[imgui.ImVec2] = []
         for i, val in enumerate(series):
-            x = p0.x + 4.0 + (w - 8.0) * (i / float(max(1, n - 1)))
+            x = gx0 + (gw * (i / float(max(1, n_max - 1))) if n_max > 1 else 0.0)
             t = max(0.0, min(1.0, (val - lo) / (hi - lo)))
-            y = p1.y - 4.0 - t * (height - 8.0)
+            y = gy1 - t * gh
             pts.append(imgui.ImVec2(x, y))
         for i in range(len(pts) - 1):
-            dl.add_line(pts[i], pts[i + 1], u32, 2.0)
+            dl.add_line(pts[i], pts[i + 1], u32, 2.2)
+        if n <= 35:
+            for pt in pts:
+                dl.add_circle_filled(pt, 2.5, u32)
+        return pts
 
-    _plot(s1, col1)
-    _plot(s2, col2)
+    pts1 = _plot(s1, c1)
+    pts2 = _plot(s2, c2)
+
+    if imgui.is_item_hovered() and n_max >= 1:
+        mp = imgui.get_mouse_pos()
+        if gx0 <= mp.x <= gx1 and gy0 <= mp.y <= gy1:
+            rel = (mp.x - gx0) / gw if n_max > 1 else 0.0
+            idx = min(n_max - 1, max(0, int(round(rel * (n_max - 1)))))
+            hx = gx0 + (gw * (idx / float(max(1, n_max - 1))) if n_max > 1 else 0.0)
+            dl.add_line(imgui.ImVec2(hx, gy0), imgui.ImVec2(hx, gy1), brd_col, 1.0)
+            if idx < len(pts1):
+                dl.add_circle_filled(pts1[idx], 4.5, imgui.IM_COL32(*c1))
+            if idx < len(pts2):
+                dl.add_circle_filled(pts2[idx], 4.5, imgui.IM_COL32(*c2))
+            t1 = _fmt(s1[idx]) if idx < len(s1) else "-"
+            t2 = _fmt(s2[idx]) if idx < len(s2) else "-"
+            imgui.set_tooltip(f"Epoch {idx + 1}\n{lbl1}: {t1}\n{lbl2}: {t2}")
 
 
 def _draw_confusion_matrix(cm: list[list[int]], classes: list[str]) -> None:
@@ -507,21 +566,88 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
     # ---- WINDOW 3: Train CM5 Tiny-CNN & ONNX Benchmark ----
     if imgui.begin("Train CNN & Export ONNX"):
         ts = state.train_state
-        p3_w = (imgui.get_content_region_avail().x - 16.0) / 3.0
-        if imgui.button("64x64 ResNet##trp", (p3_w, 22.0)):
-            ts.input_size_idx, ts.arch_idx, ts.preprocess_idx = 1, 1, 0
-            ts.epochs, ts.lr, ts.out_onnx = 25, 1.5e-3, "models/resnet_64x64_gray.onnx"
-        imgui.same_line()
-        if imgui.button("64x64 Otsu##trp", (p3_w, 22.0)):
-            ts.input_size_idx, ts.arch_idx, ts.preprocess_idx = 1, 1, 1
-            ts.epochs, ts.lr, ts.out_onnx = 25, 1.5e-3, "models/resnet_64x64_otsu.onnx"
-        imgui.same_line()
-        if imgui.button("32x32 Tiny##trp", (p3_w, 22.0)):
-            ts.input_size_idx, ts.arch_idx, ts.preprocess_idx = 0, 0, 0
-            ts.epochs, ts.lr, ts.out_onnx = 25, 1.5e-3, "models/smiley_32x32.onnx"
+        tr_presets_dir = root_dir / "models" / "presets"
+        tr_pname = str(getattr(ts, "_preset_file", "train_preset.json"))
+        _, tr_pname = imgui.input_text("Preset##trp", tr_pname)
+        ts._preset_file = tr_pname  # type: ignore[attr-defined]
+        pb_w = (imgui.get_content_region_avail().x - 16.0) / 3.0
 
+        def _tr_cfg_dict() -> dict[str, Any]:
+            return {
+                "dataset_dir": ts.dataset_dir, "out_onnx": ts.out_onnx,
+                "input_size_idx": ts.input_size_idx, "arch_idx": ts.arch_idx,
+                "preprocess_idx": ts.preprocess_idx, "epochs": ts.epochs,
+                "batch_size": ts.batch_size, "lr": ts.lr,
+                "use_class_weights": ts.use_class_weights,
+                "early_stop_patience": ts.early_stop_patience,
+                "augment": ts.augment, "real_cam_aug": ts.real_cam_aug,
+            }
+
+        def _apply_tr_cfg(cfg: dict[str, Any]) -> None:
+            for k, v in cfg.items():
+                if hasattr(ts, k):
+                    setattr(ts, k, v)
+
+        if imgui.button("Save Preset##trp", (pb_w, 24.0)):
+            try:
+                fn = tr_pname.strip() or "train_preset.json"
+                if not fn.endswith(".json"):
+                    fn += ".json"
+                tr_presets_dir.mkdir(parents=True, exist_ok=True)
+                (tr_presets_dir / fn).write_text(json.dumps(_tr_cfg_dict(), indent=2), encoding="utf-8")
+                ts.status_msg = f"Saved preset: {fn}"
+            except Exception as exc:
+                ts.status_msg = f"Preset save err: {exc}"
+        imgui.same_line()
+        if imgui.button("Load Preset##trp", (pb_w, 24.0)):
+            try:
+                _apply_tr_cfg(json.loads((tr_presets_dir / tr_pname.strip()).read_text(encoding="utf-8")))
+                ts.status_msg = f"Loaded preset: {tr_pname}"
+            except Exception as exc:
+                ts.status_msg = f"Preset load err: {exc}"
+        imgui.same_line()
+        if imgui.button("Browse...##trp", (pb_w, 24.0)):
+            tr_presets_dir.mkdir(parents=True, exist_ok=True)
+            def _pick_tr_preset(rel_p: str) -> None:
+                sel = root_dir / rel_p
+                ts._preset_file = sel.name  # type: ignore[attr-defined]
+                try:
+                    _apply_tr_cfg(json.loads(sel.read_text(encoding="utf-8")))
+                    ts.status_msg = f"Loaded preset: {sel.name}"
+                except Exception as exc:
+                    ts.status_msg = f"Preset load err: {exc}"
+            open_file_browser(
+                state.file_browser, title="Browse Training Presets",
+                base_dir=tr_presets_dir, root_dir=root_dir, extensions=(".json",),
+                on_select=_pick_tr_preset,
+            )
+
+        imgui.separator()
+        bw_sm = 74.0
+        imgui.set_next_item_width(max(120.0, imgui.get_content_region_avail().x - bw_sm - 88.0))
         _, ts.dataset_dir = imgui.input_text("Dataset Dir##tr", ts.dataset_dir)
+        imgui.same_line()
+        if imgui.button("Browse##trds", (bw_sm, 0.0)):
+            ds_base = root_dir / "datasets"
+            ds_base.mkdir(parents=True, exist_ok=True)
+            open_file_browser(
+                state.file_browser, title="Select Training Dataset",
+                base_dir=ds_base, root_dir=root_dir, pick_dirs=True,
+                on_select=lambda rp: setattr(ts, "dataset_dir", rp),
+            )
+
+        imgui.set_next_item_width(max(120.0, imgui.get_content_region_avail().x - bw_sm - 88.0))
         _, ts.out_onnx = imgui.input_text("Out ONNX##tr", ts.out_onnx)
+        imgui.same_line()
+        if imgui.button("Browse##trox", (bw_sm, 0.0)):
+            m_base = root_dir / "models"
+            m_base.mkdir(parents=True, exist_ok=True)
+            open_file_browser(
+                state.file_browser, title="Select ONNX Output",
+                base_dir=m_base, root_dir=root_dir, extensions=(".onnx",),
+                on_select=lambda rp: setattr(ts, "out_onnx", rp),
+            )
+
         if imgui.button("Auto-Name ONNX##tr"):
             arch_s = "resnet" if ts.arch_idx == 1 else "tiny"
             prep_s = "otsu" if ts.preprocess_idx == 1 else "gray"
@@ -579,8 +705,11 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
                 "Val",
                 (70, 200, 255, 255),
                 (70, 235, 130, 255),
+                (28, 118, 215, 255),
+                (20, 155, 78, 255),
                 y_min=0.0,
                 y_max=1.0,
+                as_pct=True,
             )
             _draw_dual_curve_chart(
                 "Loss",
@@ -590,6 +719,8 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
                 "Val",
                 (255, 175, 65, 255),
                 (245, 85, 95, 255),
+                (210, 110, 15, 255),
+                (200, 42, 62, 255),
                 y_min=0.0,
             )
 
