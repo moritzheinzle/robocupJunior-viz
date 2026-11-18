@@ -346,6 +346,14 @@ NODE_CATALOG: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, s
         [("Annotated", "image")],
         {"curve_thresh": 1.4, "invert": True},
     ),
+    (
+        "Enhance",
+        "undistort",
+        "Undistort (Calib)",
+        [("In", "image")],
+        [("Out", "image")],
+        {"balance": 0.0, "fov_scale": 1.0, "model": 0},  # model: 0=Fisheye (KB), 1=Pinhole
+    ),
 ]
 
 NODE_CATALOG_MAP = {item[1]: item for item in NODE_CATALOG}
@@ -363,6 +371,8 @@ class VisionGraph:
         self.node_previews: dict[int, np.ndarray] = {}
         self.last_roi_count: int = 0
         self.last_rois: list[dict[str, Any]] = []
+        self.active_calib: Any = None
+        self._undistort_cache: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
         self.last_total_ms: float = 0.0
         self.needs_pos_init: bool = True
         self.graph_version: int = 1
@@ -1204,6 +1214,49 @@ class VisionGraph:
                 interp = cv2.INTER_AREA if (iw >= tw and ih >= th) else cv2.INTER_LINEAR
             out = cv2.resize(img_in, (tw, th), interpolation=interp)
             node.last_info = f"{tw}x{th}"
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "undistort":
+            img_in = get_in(node, 0)
+            if img_in is None:
+                return None
+            h, w = img_in.shape[:2]
+            cal = self.active_calib
+            fov_deg = float(getattr(cal, "fov_deg", 160.0))
+            k1 = float(getattr(cal, "k1", -0.042))
+            k2 = float(getattr(cal, "k2", 0.012))
+            k3 = float(getattr(cal, "k3", -0.004))
+            k4 = float(getattr(cal, "k4", 0.001))
+            cx_n = float(getattr(cal, "cx_norm", 0.5))
+            cy_n = float(getattr(cal, "cy_norm", 0.5))
+            asp = float(getattr(cal, "aspect_ratio", 1.0))
+            bal = max(0.0, min(1.0, float(p.get("balance", 0.0))))
+            fsc = max(0.3, min(2.0, float(p.get("fov_scale", 1.0))))
+            mod = int(p.get("model", 0))
+            ckey = (w, h, round(fov_deg, 3), round(k1, 6), round(k2, 6), round(k3, 6), round(k4, 6), round(cx_n, 4), round(cy_n, 4), round(asp, 4), round(bal, 3), round(fsc, 3), mod)
+            maps = self._undistort_cache.get(ckey)
+            if maps is None:
+                f_px = (w * 0.5) / max(math.tan(math.radians(fov_deg * 0.25)), 1e-4)
+                k_mat = np.array(
+                    [[f_px * asp, 0.0, cx_n * w], [0.0, f_px, cy_n * h], [0.0, 0.0, 1.0]],
+                    dtype=np.float64,
+                )
+                d_vec = np.array([k1, k2, k3, k4], dtype=np.float64)
+                if mod == 0:
+                    new_k = cv2.fisheye.estimateNewCameraMatrixForUndistortRectify(
+                        k_mat, d_vec, (w, h), np.eye(3), balance=bal, fov_scale=fsc
+                    )
+                    m1, m2 = cv2.fisheye.initUndistortRectifyMap(
+                        k_mat, d_vec, np.eye(3), new_k, (w, h), cv2.CV_16SC2
+                    )
+                else:
+                    new_k, _ = cv2.getOptimalNewCameraMatrix(k_mat, d_vec, (w, h), bal, (w, h))
+                    m1, m2 = cv2.initUndistortRectifyMap(k_mat, d_vec, None, new_k, (w, h), cv2.CV_16SC2)
+                self._undistort_cache[ckey] = (m1, m2)
+                maps = (m1, m2)
+            out = cv2.remap(img_in, maps[0], maps[1], interpolation=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+            node.last_info = f"FOV={fov_deg:.0f}"
             pin_values[node.outputs[0].id] = out
             return out
 

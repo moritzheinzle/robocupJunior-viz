@@ -195,6 +195,10 @@ def _draw_node_params(node: VisionNode) -> None:
         _, p["interp"] = imgui.combo("Interp##rs", int(p.get("interp", 0)), ["Auto", "Nearest", "Linear", "Area", "Cubic"])
     elif op == "invert":
         pass
+    elif op == "undistort":
+        _, p["model"] = imgui.combo("Model##ud", int(p.get("model", 0)), ["Fisheye (KB)", "Pinhole"])
+        _, p["balance"] = imgui.slider_float("Bal##ud", float(p.get("balance", 0.0)), 0.0, 1.0, "%.2f")
+        _, p["fov_scale"] = imgui.slider_float("FOVx##ud", float(p.get("fov_scale", 1.0)), 0.3, 2.0, "%.2f")
     elif op == "smiley_32x32":
         _, p["size"] = imgui.combo("Size##s32", int(p.get("size", 0)), ["32x32", "64x64", "128x128"])
         _, p["mode"] = imgui.combo("Out##s32", int(p.get("mode", 2)), ["Grayscale", "Otsu Bin", "Adaptive Bin", "As-Is"])

@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import shutil
 import subprocess
 import threading
@@ -170,6 +171,11 @@ class _PiCalibServerState:
         self.last_detected = False
         self.last_rms: float | None = None
         self.last_error: str = ""
+        self.stream_fps: float = 0.0
+        self._fps_count: int = 0
+        self._fps_t0: float = time.monotonic()
+        self._prev_cpu_tot: int = 0
+        self._prev_cpu_idle: int = 0
         self._vid_proc: subprocess.Popen[bytes] | None = None
         self._cfg_dirty = False
         self._vid_cli = _find_cli("rpicam-vid", "libcamera-vid")
@@ -210,6 +216,64 @@ class _PiCalibServerState:
             self.last_jpeg = jpg
             self.last_detected = bool(detected)
             self.last_error = ""
+            self._fps_count += 1
+            dt = time.monotonic() - self._fps_t0
+            if dt >= 1.0:
+                self.stream_fps = round(self._fps_count / dt, 1)
+                self._fps_count = 0
+                self._fps_t0 = time.monotonic()
+
+    def read_telemetry(self) -> dict[str, Any]:
+        cpu_temp_c: float | None = None
+        try:
+            raw_t = Path("/sys/class/thermal/thermal_zone0/temp").read_text(encoding="utf-8").strip()
+            cpu_temp_c = round(float(raw_t) / 1000.0, 1)
+        except Exception:
+            pass
+
+        cpu_pct = 0.0
+        try:
+            parts = Path("/proc/stat").read_text(encoding="utf-8").splitlines()[0].split()[1:]
+            vals = [int(x) for x in parts[:8]]
+            tot = sum(vals)
+            idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
+            dt = tot - self._prev_cpu_tot
+            di = idle - self._prev_cpu_idle
+            if self._prev_cpu_tot > 0 and dt > 0:
+                cpu_pct = round(max(0.0, min(100.0, 100.0 * (1.0 - di / dt))), 1)
+            self._prev_cpu_tot = tot
+            self._prev_cpu_idle = idle
+        except Exception:
+            pass
+
+        load_1m = 0.0
+        try:
+            load_1m = round(float(os.getloadavg()[0]), 2)
+        except Exception:
+            pass
+
+        mem_used_mb = 0
+        mem_total_mb = 0
+        try:
+            info: dict[str, int] = {}
+            for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+                k, v = line.split(":", 1)
+                info[k] = int(v.strip().split()[0])
+            tot_kb = info.get("MemTotal", 0)
+            avail_kb = info.get("MemAvailable", info.get("MemFree", 0))
+            mem_total_mb = tot_kb // 1024
+            mem_used_mb = max(0, (tot_kb - avail_kb) // 1024)
+        except Exception:
+            pass
+
+        return {
+            "cpu_temp_c": cpu_temp_c,
+            "cpu_percent": cpu_pct,
+            "cpu_load_1m": load_1m,
+            "mem_used_mb": mem_used_mb,
+            "mem_total_mb": mem_total_mb,
+            "stream_fps": self.stream_fps,
+        }
 
     def _run_demo_loop(self) -> None:
         while self.running:
@@ -361,6 +425,7 @@ def _make_calib_handler(state: _PiCalibServerState):
                         "last_rms": state.last_rms,
                         "error": state.last_error,
                     }
+                    payload.update(state.read_telemetry())
                 self._send_json(payload)
                 return
 
@@ -430,6 +495,24 @@ def _make_calib_handler(state: _PiCalibServerState):
                     if cam_changed:
                         state._cfg_dirty = True
                 self._send_json({"ok": True})
+                return
+
+            if self.path.startswith("/system"):
+                action = str(data.get("action", "")).strip().lower()
+                if action == "restart_stream":
+                    with state.lock:
+                        state._cfg_dirty = True
+                    self._send_json({"ok": True, "action": "restart_stream"})
+                    return
+                if action in ("reboot", "shutdown"):
+                    cmd = ["sudo", "-n", "reboot"] if action == "reboot" else ["sudo", "-n", "poweroff"]
+                    self._send_json({"ok": True, "action": action})
+                    threading.Thread(
+                        target=lambda: (time.sleep(0.25), subprocess.run(cmd, check=False)),
+                        daemon=True,
+                    ).start()
+                    return
+                self._send_json({"ok": False, "error": f"Unknown action: {action}"}, code=400)
                 return
 
             if self.path.startswith("/capture"):

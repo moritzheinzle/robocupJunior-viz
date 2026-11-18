@@ -183,3 +183,23 @@ def test_modular_64x64_roi_and_separate_basic_nodes() -> None:
     res = g2.evaluate(white)
     assert res.shape == (64, 64, 3)
     assert int(res.max()) == 0
+
+
+def test_undistort_calib_node() -> None:
+    from rcj_sim.fisheye_rig import FisheyeParams
+
+    g = VisionGraph()
+    g.active_calib = FisheyeParams(fov_deg=160.0, k1=-0.08, k2=0.02)
+    src = g.add_node("source", (0, 0))
+    ud = g.add_node("undistort", (180, 0))
+    ud.params.update({"balance": 0.2, "fov_scale": 1.0, "model": 0})
+    out = g.add_node("output", (360, 0))
+    g.add_link(src.outputs[0].id, ud.inputs[0].id)
+    g.add_link(ud.outputs[0].id, out.inputs[0].id)
+
+    grid = np.full((120, 160, 3), 240, dtype=np.uint8)
+    cv2.rectangle(grid, (20, 20), (140, 100), (20, 20, 20), 2)
+    res = g.evaluate(grid)
+    assert res.shape == grid.shape
+    assert not np.array_equal(res, grid)
+    assert "FOV=160" in ud.last_info

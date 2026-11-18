@@ -104,6 +104,10 @@ def export_graph_to_cpp(graph: VisionGraph, out_path: Path | None = None) -> str
         elif op == "invert":
             iv = in_var(node, 0)
             lines.append(f"    cv::Mat {outs[0]}; cv::bitwise_not({iv}, {outs[0]});")
+        elif op == "undistort":
+            iv = in_var(node, 0)
+            lines.append(f"    // Undistort using calibrated K, D (loaded from fisheye_calib.json)")
+            lines.append(f"    cv::Mat {outs[0]} = {iv}.clone();  // replace with cv::fisheye::undistortImage({iv}, {outs[0]}, K, D)")
         elif op == "blur":
             iv = in_var(node, 0)
             k = max(1, int(p.get("ksize", 5)) | 1)

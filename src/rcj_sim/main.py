@@ -462,6 +462,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 )
             if ui_state.active_workspace == 3:
                 vs = ui_state.vision
+                vs.graph.active_calib = fisheye
                 sm = vs.source_mode
                 if sm == 6:
                     with ui_state.live_server.state.lock:

@@ -67,6 +67,13 @@ class PiCalibState:
     stream_glo: int = 0
     stream_aspect: float = 4.0 / 3.0
     local_board_root: str = "assets/checkerboards"
+    cpu_temp_c: float | None = None
+    cpu_percent: float = 0.0
+    cpu_load_1m: float = 0.0
+    mem_used_mb: int = 0
+    mem_total_mb: int = 0
+    stream_fps: float = 0.0
+    _confirm_power: str = ""
 
     _resolved_host: str = field(default="", repr=False)
     _resolved_for: str = field(default="", repr=False)
@@ -274,6 +281,12 @@ def start_pi_stream_polling(state: PiCalibState, root_dir: Path | None = None) -
                 try:
                     st = _http_json(f"{state.base_url}/status", method="GET", timeout=1.5)
                     state.connected = True
+                    state.cpu_temp_c = None if st.get("cpu_temp_c") is None else float(st["cpu_temp_c"])
+                    state.cpu_percent = float(st.get("cpu_percent", 0.0))
+                    state.cpu_load_1m = float(st.get("cpu_load_1m", 0.0))
+                    state.mem_used_mb = int(st.get("mem_used_mb", 0))
+                    state.mem_total_mb = int(st.get("mem_total_mb", 0))
+                    state.stream_fps = float(st.get("stream_fps", 0.0))
                     if st.get("error"):
                         state.status_msg = f"Pi cam error: {st['error']}"
                     elif state.status_msg.startswith(("Connecting", "Disconnected")):
@@ -331,6 +344,32 @@ def stop_pi_stream_polling(state: PiCalibState) -> None:
     state._polling = False
     state.connected = False
     state.status_msg = "Disconnected."
+
+
+def send_cm5_system_action(state: PiCalibState, action: str) -> None:
+    """Send reboot, shutdown, or restart_stream to CM5 via HTTP /system (with SSH fallback)."""
+    host = state.host.strip()
+
+    def _worker() -> None:
+        try:
+            if state.connected:
+                _http_json(f"{state.base_url}/system", method="POST", payload={"action": action}, timeout=3.0)
+                state.status_msg = f"Sent '{action}' to CM5."
+                if action in ("reboot", "shutdown"):
+                    state.connected = False
+                return
+        except Exception:
+            pass
+        if action in ("reboot", "shutdown"):
+            cmd = "sudo -n reboot" if action == "reboot" else "sudo -n poweroff"
+            try:
+                subprocess.run(["ssh", "-o", "ConnectTimeout=5", host, cmd], check=True, capture_output=True, text=True)
+                state.status_msg = f"Sent '{action}' via SSH to {host}."
+                state.connected = False
+            except Exception as exc:
+                state.status_msg = f"{action} failed: {exc}"
+
+    threading.Thread(target=_worker, daemon=True).start()
 
 
 def deploy_and_start_on_pi(state: PiCalibState, root_dir: Path) -> None:
@@ -465,7 +504,48 @@ def draw_cm5_tab(state: PiCalibState, root_dir: Path) -> None:
     imgui.separator()
     badge_col = (0.18, 0.78, 0.45, 1.0) if state.connected else (0.75, 0.55, 0.15, 1.0)
     imgui.text_colored(badge_col, "Status: CONNECTED" if state.connected else "Status: Disconnected")
-    imgui.text_disabled("Once connected, calibrate in 3D Simulator -> Lens,\nor select 'CM5 Live Cam (Pi)' in Vision -> Source.")
+
+    if state.connected:
+        imgui.separator()
+        imgui.text("CM5 Performance & Health")
+        if state.cpu_temp_c is not None:
+            tcol = (
+                (0.18, 0.78, 0.45, 1.0)
+                if state.cpu_temp_c < 65.0
+                else ((0.95, 0.65, 0.12, 1.0) if state.cpu_temp_c < 78.0 else (0.90, 0.25, 0.25, 1.0))
+            )
+            imgui.text_colored(tcol, f"CPU Temp: {state.cpu_temp_c:.1f} C")
+        imgui.text(f"CPU: {state.cpu_percent:.1f}%  |  Load (1m): {state.cpu_load_1m:.2f}")
+        if state.mem_total_mb > 0:
+            imgui.text(f"RAM: {state.mem_used_mb} / {state.mem_total_mb} MB")
+        imgui.text(f"Stream FPS: {state.stream_fps:.1f} fps")
+
+    imgui.separator()
+    imgui.text("CM5 Power & Service")
+    if imgui.button("Restart Stream##cm5", (-1, 24.0)):
+        send_cm5_system_action(state, "restart_stream")
+    pbtn_w = (imgui.get_content_region_avail().x - 8.0) * 0.5
+    if state._confirm_power == "reboot":
+        imgui.push_style_color(imgui.Col_.button, (0.85, 0.45, 0.10, 1.0))
+        if imgui.button("Confirm Reboot?##cm5", (pbtn_w, 26.0)):
+            state._confirm_power = ""
+            send_cm5_system_action(state, "reboot")
+        imgui.pop_style_color()
+    else:
+        if imgui.button("Reboot CM5##cm5", (pbtn_w, 26.0)):
+            state._confirm_power = "reboot"
+    imgui.same_line()
+    if state._confirm_power == "shutdown":
+        imgui.push_style_color(imgui.Col_.button, (0.82, 0.18, 0.18, 1.0))
+        if imgui.button("Confirm Shutdown?##cm5", (pbtn_w, 26.0)):
+            state._confirm_power = ""
+            send_cm5_system_action(state, "shutdown")
+        imgui.pop_style_color()
+    else:
+        if imgui.button("Shutdown CM5##cm5", (pbtn_w, 26.0)):
+            state._confirm_power = "shutdown"
+
+    imgui.text_disabled("Once connected, calibrate in 3D Simulator -> Lens,\nor select 'CM5 Cam Left' in Vision -> Source.")
     imgui.text_wrapped(state.status_msg)
     imgui.end_child()
 
