@@ -15,18 +15,18 @@ import numpy as np
 from .fisheye_rig import DualFisheyeRig, FisheyeParams, project_victim_bbox_fisheye
 from .maze_generator import _random_high_contrast_pair
 from .maze_schema import MazeData, MazeSettings, SmileyStyle, SpawnSpec, TileSpec, VictimSpec
-from .mesh_builder import build_floor_meshes, build_victim_mesh, build_walls_mesh
+from .mesh_builder import build_alu_posts_mesh, build_floor_meshes, build_victim_mesh, build_walls_mesh
 from .pbr_renderer import LightingSettings, PBRRenderer
-from .textures import generate_floor_tile_pbr, generate_victim_pbr, generate_white_wall_pbr
+from .textures import generate_alu_extrusion_pbr, generate_floor_tile_pbr, generate_victim_pbr, generate_white_wall_pbr
 from .vision_pipeline import VisionGraph, apply_sensor_noise, read_gl_texture_bgr
 
 STUDIO_CONFIGS = [
-    "Left Wall Straight",
-    "Left Wall Angled",
-    "Right Wall Straight",
-    "Right Wall Angled",
-    "Corridor Straight/Angled",
-    "Open 1-Wall + Floor",
+    "3-Tile: 3-Wide Wall (Straight)",
+    "3-Tile: 3-Wide Wall (Angled)",
+    "3-Tile: Left 90° + Right Parallel",
+    "3-Tile: Right 90° + Left Parallel",
+    "3-Tile: Both 90° Corners",
+    "3-Tile: Open Sides (1-Wall + 3-Floor)",
 ]
 
 SYNTH_SMILEY_SUBTYPES = ["happy", "sad", "neutral"]
@@ -310,32 +310,46 @@ def _build_synthetic_victim(
 
 
 def build_studio_1wall_maze(cfg_idx: int, v: VictimSpec, settings: MazeSettings) -> tuple[MazeData, VictimSpec]:
-    """Build an isolated 1-tile (1-wall + 1-floor + optional neighbor walls) studio MazeData."""
+    """Build a 3-floor-in-a-line studio MazeData with parallel (2/3-wide) or 90-deg side walls."""
     cfg_idx = cfg_idx % len(STUDIO_CONFIGS)
-    # 0=Left Straight, 1=Left Angled, 2=Right Straight, 3=Right Angled, 4=Corridor, 5=Open 1-Wall
+    # Center tile (1, 0) always has the main north wall holding the victim.
+    # Neighbor tiles (0, 0) and (2, 0) have either a parallel north wall or a 90-deg wall towards the robot.
+    w_left = {"north": False, "south": False, "west": False, "east": False}
+    w_mid = {"north": True, "south": False, "west": False, "east": False}
+    w_right = {"north": False, "south": False, "west": False, "east": False}
+
     if cfg_idx in (0, 1):
-        walls = {"north": False, "south": False, "west": True, "east": False}
-        side = "west"
-    elif cfg_idx in (2, 3):
-        walls = {"north": False, "south": False, "west": False, "east": True}
-        side = "east"
+        # 3-wide continuous long wall
+        w_left["north"] = True
+        w_right["north"] = True
+    elif cfg_idx == 2:
+        # Left 90-deg wall towards robot + Right parallel (2-wide wall)
+        w_mid["west"] = True
+        w_right["north"] = True
+    elif cfg_idx == 3:
+        # Right 90-deg wall towards robot + Left parallel (2-wide wall)
+        w_left["north"] = True
+        w_mid["east"] = True
     elif cfg_idx == 4:
-        walls = {"north": False, "south": False, "west": True, "east": True}
-        side = v.wall_side if v.wall_side in ("west", "east") else "west"
-    else:
-        walls = {"north": True, "south": False, "west": False, "east": False}
-        side = "north"
+        # Both left and right 90-deg walls towards robot (U-alcove)
+        w_mid["west"] = True
+        w_mid["east"] = True
+    # cfg_idx == 5: Open sides (only center main wall + 3 floors)
 
     studio_v = VictimSpec(
-        id=v.id, col=0, row=0, wall_side=side, type=v.type, subtype=v.subtype,
+        id=v.id, col=1, row=0, wall_side="north", type=v.type, subtype=v.subtype,
         elevation_level=0, offset_xy=v.offset_xy, mount_y_m=v.mount_y_m,
         diameter_m=v.diameter_m, protrusion_m=0.0028, rotation_deg=v.rotation_deg,
         style=v.style, rings=v.rings,
     )
-    tile = TileSpec(col=0, row=0, floor="white", elevation_level=0, elevation_m=0.0, walls=walls)
+    tiles = {
+        (0, 0, 0): TileSpec(col=0, row=0, floor="white", elevation_level=0, elevation_m=0.0, walls=w_left),
+        (1, 0, 0): TileSpec(col=1, row=0, floor="white", elevation_level=0, elevation_m=0.0, walls=w_mid),
+        (2, 0, 0): TileSpec(col=2, row=0, floor="white", elevation_level=0, elevation_m=0.0, walls=w_right),
+    }
     studio_maze = MazeData(
-        schema_version="2027.1.0", name="Studio 1-Wall", cols=1, rows=1, settings=settings,
-        tiles={(0, 0, 0): tile}, victims=[studio_v], spawn=SpawnSpec(col=0, row=0, heading_deg=0.0),
+        schema_version="2027.1.0", name="Studio 3-Tile", cols=3, rows=1, settings=settings,
+        tiles=tiles, victims=[studio_v], spawn=SpawnSpec(col=1, row=0, heading_deg=0.0),
     )
     return studio_maze, studio_v
 
@@ -367,7 +381,7 @@ def render_studio_victim_pose(
         p_rng.yaw_max_deg = max(18.0, p_rng.yaw_max_deg)
 
     # Build lightweight isolated PBRRenderer
-    sr = PBRRenderer(ctx, maze_extent_m=max(0.6, base_settings.tile_size_m * 2.0))
+    sr = PBRRenderer(ctx, maze_extent_m=max(1.0, base_settings.tile_size_m * 3.0))
     f_meshes = build_floor_meshes(studio_maze)
     f_mat = sr.upload_material(generate_floor_tile_pbr("white", size=256), metallic=0.0)
     for fm in f_meshes.values():
@@ -379,6 +393,12 @@ def render_studio_victim_pose(
     w_it = sr.create_draw_item(w_mesh, w_mat)
     if w_it:
         sr.static_items.append(w_it)
+    p_mesh, p_aabbs = build_alu_posts_mesh(studio_maze)
+    p_mat = sr.upload_material(generate_alu_extrusion_pbr(dark=False, size=256), metallic=0.88)
+    p_it = sr.create_draw_item(p_mesh, p_mat)
+    if p_it:
+        sr.static_items.append(p_it)
+    w_aabbs.extend(p_aabbs)
     v_mesh = build_victim_mesh(studio_maze, studio_v)
     v_mat = sr.upload_material(generate_victim_pbr(studio_v, size=128), metallic=0.0, repeat=False)
     v_it = sr.create_draw_item(v_mesh, v_mat)
@@ -397,7 +417,7 @@ def render_studio_victim_pose(
         for it in sr.static_items:
             it.vao.release()
             it.shadow_vao.release()
-        for mat in (f_mat, w_mat, v_mat):
+        for mat in (f_mat, w_mat, p_mat, v_mat):
             mat.albedo.release()
             mat.roughness.release()
             mat.normal.release()
