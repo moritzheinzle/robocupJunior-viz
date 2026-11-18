@@ -338,15 +338,16 @@ def deploy_and_start_on_pi(state: PiCalibState, root_dir: Path) -> None:
             state.status_msg = f"Deploying to {host}..."
             subprocess.run(["bash", str(deploy_sh), host, rdir], check=True, capture_output=True, text=True)
             state.status_msg = f"Starting libcamera stream on {host}:{port}..."
-            # [p]i_libcamera_calib.py avoids pkill matching its own SSH shell command line
+            # Stop previous server via PID file (never pkill -f, which can match the ssh bash -c line)
             remote_cmd = (
-                f"pkill -f '[p]i_libcamera_calib.py' || true; "
+                f"if [ -f {rdir}/calib_server.pid ]; then kill $(cat {rdir}/calib_server.pid) 2>/dev/null || true; fi; "
                 f"sleep 0.2; "
-                f"nohup python3 {rdir}/pi_libcamera_calib.py --serve --port {port} "
+                f"setsid python3 {rdir}/pi_libcamera_calib.py --serve --port {port} "
                 f"--camera {state.camera} --width {w} --height {h} "
                 f"--cols {state.cols} --rows {state.rows} --square-mm {state.square_mm} "
                 f"--model {state.model_name} --board-dir {rdir}/calib_boards "
-                f"--out {rdir}/fisheye_calib.json > {rdir}/calib_server.log 2>&1 < /dev/null &"
+                f"--out {rdir}/fisheye_calib.json > {rdir}/calib_server.log 2>&1 < /dev/null & "
+                f"echo $! > {rdir}/calib_server.pid"
             )
             subprocess.run(["ssh", "-o", "ConnectTimeout=5", host, remote_cmd], check=True, capture_output=True, text=True)
             time.sleep(0.9)
