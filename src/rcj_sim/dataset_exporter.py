@@ -38,9 +38,15 @@ SYNTH_FAKE_SUBTYPES = [
     "fake_letter_H",
     "fake_letter_S",
     "fake_letter_U",
+    "fake_letter_A",
+    "fake_letter_X",
     "fake_triangle",
     "fake_square",
     "fake_diamond",
+    "fake_rect_grid",
+    "fake_multi_dots",
+    "fake_noise",
+    "fake_ring_noise",
 ]
 
 
@@ -329,21 +335,22 @@ def sample_victim_render_pose(
     )
 
 
-def victim_label(v: VictimSpec) -> str:
+def victim_label(v: VictimSpec, group_unknown: bool = False) -> str:
     if v.subtype.startswith("fake"):
-        return v.subtype
+        return "unknown" if group_unknown else v.subtype
     if v.type == "cognitive":
         return f"cognitive_{v.subtype}"
     return v.subtype
 
 
 SYNTH_CLASS_PRESETS: list[tuple[str, list[str]]] = [
-    ("All (Balanced 13 Classes)", SYNTH_SMILEY_SUBTYPES + SYNTH_FAKE_SUBTYPES),
+    ("4-Class CNN (happy/sad/neutral + unknown)", ["happy", "sad", "neutral", "__random_unknown__"]),
+    ("All (Individual Fake Classes)", SYNTH_SMILEY_SUBTYPES + SYNTH_FAKE_SUBTYPES),
     ("Valid Smileys (happy/sad/neutral)", SYNTH_SMILEY_SUBTYPES),
     ("happy only", ["happy"]),
     ("sad only", ["sad"]),
     ("neutral only", ["neutral"]),
-    ("Fake / Decoys (All)", SYNTH_FAKE_SUBTYPES),
+    ("Unknown / Invalid Geometry Only", SYNTH_FAKE_SUBTYPES),
 ]
 
 
@@ -663,6 +670,7 @@ def iter_export_32x32_dataset(
     difficulty: str = "medium",
     curriculum_seed: int | None = None,
     smiley_var: Any = None,
+    group_unknown: bool = False,
 ):
     """Incrementally render and export N labeled 32x32 samples, yielding progress tuples."""
     solid_walls = collect_solid_walls(maze)
@@ -698,11 +706,13 @@ def iter_export_32x32_dataset(
             gt_box = None
 
             if use_studio_1wall:
-                pool_has_fakes = any(s.startswith("fake") for s in synth_pool)
+                pool_has_fakes = any(s.startswith("fake") or s == "__random_unknown__" for s in synth_pool)
                 if include_fakes and pool_has_fakes and preset.decoy_prob > 0.0 and cur_rng.random() < preset.decoy_prob:
                     subtype = cur_rng.choice(SYNTH_FAKE_SUBTYPES)
                 else:
                     subtype = synth_pool[idx % len(synth_pool)]
+                if subtype == "__random_unknown__":
+                    subtype = rng.choice(SYNTH_FAKE_SUBTYPES)
                 cand_v = _build_synthetic_victim(
                     0, 0, 0, "north", subtype,
                     maze.settings.tile_size_m, maze.settings.wall_height_m, rng, smiley_var=smiley_var,
@@ -713,7 +723,7 @@ def iter_export_32x32_dataset(
                     robot_model, eff_pose_range, light_var, noise_var, base_lighting, rng=rng,
                 )
                 v = cand_v
-                lbl = victim_label(v)
+                lbl = victim_label(v, group_unknown=group_unknown)
                 rendered_subtype = v.subtype
                 gt_box = project_victim_bbox_fisheye(
                     sp.v_pos, sp.r_wall, max(0.015, v.diameter_m * 0.5),
@@ -757,7 +767,7 @@ def iter_export_32x32_dataset(
                     chromatic_shift_px=sp.chromatic_shift_px,
                 )
 
-                lbl = victim_label(v)
+                lbl = victim_label(v, group_unknown=group_unknown)
                 rendered_subtype = v.subtype
                 # Vary this victim's appearance after it was visited so the next visit sees a fresh image
                 if synthesize_variations:
@@ -817,7 +827,7 @@ def iter_export_32x32_dataset(
                     if iou >= 0.30:
                         gt_valid += 1
                     elif save_fp_negatives:
-                        lbl = "background_fp"
+                        lbl = "unknown" if group_unknown else "background_fp"
                         fp_saved += 1
                     else:
                         missed += 1
@@ -900,6 +910,7 @@ def export_32x32_dataset(
     difficulty: str = "medium",
     curriculum_seed: int | None = None,
     smiley_var: Any = None,
+    group_unknown: bool = False,
 ) -> dict[str, Any]:
     """Render and export N labeled 32x32 samples synchronously."""
     final_res: dict[str, Any] = {}
@@ -930,6 +941,7 @@ def export_32x32_dataset(
         difficulty=difficulty,
         curriculum_seed=curriculum_seed,
         smiley_var=smiley_var,
+        group_unknown=group_unknown,
     ):
         if res is not None:
             final_res = res

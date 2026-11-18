@@ -123,6 +123,7 @@ class UIState:
     dataset_roi_script_idx: int = 0  # 0=Active Vision Tab, 1..N=Presets, N+1..=Saved JSONs
     dataset_gt_bw: int = 1     # 0=Grayscale, 1=Otsu BW
     dataset_save_fp: bool = True
+    dataset_group_unknown: bool = True
     dataset_synth_all: bool = True
     dataset_synth_preset_idx: int = 0
     dataset_studio_1wall: bool = False
@@ -941,6 +942,7 @@ def draw_hud(
                     _, ui_state.dataset_gt_bw = imgui.combo("GT Format##ds", ui_state.dataset_gt_bw, ["Grayscale", "Otsu BW"])
                 elif ui_state.dataset_roi_mode == 0:
                     _, ui_state.dataset_save_fp = imgui.checkbox("Save Stray ROIs as background_fp", ui_state.dataset_save_fp)
+                _, ui_state.dataset_group_unknown = imgui.checkbox("Group Fakes/FP as 'unknown'##ds", ui_state.dataset_group_unknown)
                 if ui_state.dataset_roi_mode in (0, 2):
                     roi_opts = get_dataset_roi_script_options(Path(__file__).resolve().parents[2])
                     ui_state.dataset_roi_script_idx = min(ui_state.dataset_roi_script_idx, len(roi_opts) - 1)

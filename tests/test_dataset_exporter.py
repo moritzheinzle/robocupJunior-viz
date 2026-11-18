@@ -214,3 +214,45 @@ def test_smiley_rotation_reflected_in_pbr_texture() -> None:
     a0 = generate_victim_pbr(v0, size=128).albedo
     a45 = generate_victim_pbr(v45, size=128).albedo
     assert not np.array_equal(a0, a45)
+
+
+def test_unknown_invalid_geometry_and_group_unknown_export(tmp_path: Path, gl_ctx: moderngl.Context) -> None:
+    from rcj_sim.dataset_exporter import SYNTH_FAKE_SUBTYPES
+    from rcj_sim.maze_schema import SmileyStyle, VictimSpec
+    from rcj_sim.textures import generate_victim_pbr
+
+    for sub in ("fake_noise", "fake_rect_grid", "fake_multi_dots", "fake_ring_noise", "fake_letter_A", "fake_letter_X"):
+        assert sub in SYNTH_FAKE_SUBTYPES
+        v = VictimSpec(id=f"u_{sub}", col=0, row=0, wall_side="north", type="smiley", subtype=sub, style=SmileyStyle())
+        pbr = generate_victim_pbr(v, size=96)
+        assert int(pbr.albedo[..., :3].min()) < int(pbr.albedo[..., :3].max())
+
+    maze = load_maze(Path("assets/practice-2027.rcjmaze.json"))
+    renderer = PBRRenderer(gl_ctx, maze_extent_m=2.4)
+    robot = RobotController(maze, [])
+    rig = DualFisheyeRig(gl_ctx, cube_size=128, out_width=320, out_height=240)
+    graph = build_default_smiley_graph()
+
+    res = export_32x32_dataset(
+        maze=maze,
+        victims=maze.victims[:2],
+        renderer=renderer,
+        rig=rig,
+        fisheye=FisheyeParams(),
+        robot_model=robot.model_matrix(),
+        wall_aabbs=robot.wall_aabbs,
+        base_lighting=LightingSettings(),
+        graph=graph,
+        out_dir=tmp_path / "ds_4cls",
+        num_samples=8,
+        pose_range=RobotPoseRangeConfig(),
+        light_var=LightingVarianceConfig(),
+        noise_var=NoiseVarianceConfig(),
+        roi_mode=1,
+        synth_class_preset_idx=0,  # 4-Class CNN (happy/sad/neutral + unknown)
+        use_studio_1wall=True,
+        difficulty="off",
+        group_unknown=True,
+    )
+    assert set(res["classes"]).issubset({"happy", "sad", "neutral", "unknown"})
+    assert "unknown" in res["classes"]

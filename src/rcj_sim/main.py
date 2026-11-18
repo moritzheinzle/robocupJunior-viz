@@ -808,6 +808,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     difficulty=("off", "easy", "medium", "hard")[min(max(ui_state.dataset_curriculum_idx, 0), 3)],
                     curriculum_seed=ui_state.dataset_curriculum_seed,
                     smiley_var=ui_state.smiley_var,
+                    group_unknown=ui_state.dataset_group_unknown,
                 )
                 ui_state.dataset_exporting = True
                 ui_state.dataset_progress = 0.0

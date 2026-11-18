@@ -373,9 +373,9 @@ def generate_victim_pbr(victim: VictimSpec, size: int = 256) -> PBRTextureSet:
                 (cx, cy - r // 2), (cx + r // 2, cy + r // 3), (cx + r, cy - r // 4),
             ]
             draw.line(pts, fill=fg + (255,), width=sw)
-        elif victim.subtype in ("fake_letter_H", "fake_letter_S", "fake_letter_U"):
+        elif victim.subtype in ("fake_letter_H", "fake_letter_S", "fake_letter_U", "fake_letter_A", "fake_letter_X"):
             letter = victim.subtype[-1]
-            # Crisp vector-drawn H / S / U (independent of system fonts)
+            # Crisp vector-drawn H / S / U / A / X (independent of system fonts)
             lw = max(sw * 2, int(ss * 0.08))
             lx0, lx1 = cx - int(r * 0.55), cx + int(r * 0.55)
             ly0, ly1 = cy - int(r * 0.70), cy + int(r * 0.70)
@@ -387,6 +387,13 @@ def generate_victim_pbr(victim: VictimSpec, size: int = 256) -> PBRTextureSet:
                 draw.line([(lx0, ly0), (lx0, cy + int(r * 0.2))], fill=fg + (255,), width=lw)
                 draw.line([(lx1, ly0), (lx1, cy + int(r * 0.2))], fill=fg + (255,), width=lw)
                 draw.arc([lx0, cy - int(r * 0.35), lx1, ly1], start=0, end=180, fill=fg + (255,), width=lw)
+            elif letter == "A":
+                draw.line([(cx, ly0), (lx0, ly1)], fill=fg + (255,), width=lw)
+                draw.line([(cx, ly0), (lx1, ly1)], fill=fg + (255,), width=lw)
+                draw.line([(cx - int(r * 0.32), cy + int(r * 0.15)), (cx + int(r * 0.32), cy + int(r * 0.15))], fill=fg + (255,), width=lw)
+            elif letter == "X":
+                draw.line([(lx0, ly0), (lx1, ly1)], fill=fg + (255,), width=lw)
+                draw.line([(lx0, ly1), (lx1, ly0)], fill=fg + (255,), width=lw)
             else:  # S
                 mid_y = cy
                 draw.arc([lx0, ly0, lx1, mid_y + lw // 2], start=110, end=340, fill=fg + (255,), width=lw)
@@ -399,6 +406,35 @@ def generate_victim_pbr(victim: VictimSpec, size: int = 256) -> PBRTextureSet:
         elif victim.subtype == "fake_diamond":
             pts = [(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)]
             draw.polygon(pts, fill=fg + (255,))
+        elif victim.subtype == "fake_rect_grid":
+            draw.rectangle([cx - r, cy - r, cx + r, cy + r], outline=fg + (255,), width=sw)
+            draw.rectangle([cx - int(r * 0.55), cy - int(r * 0.55), cx + int(r * 0.55), cy + int(r * 0.55)], outline=fg + (255,), width=max(2, sw // 2))
+            draw.line([cx - r, cy, cx + r, cy], fill=fg + (255,), width=max(2, sw // 2))
+        elif victim.subtype == "fake_multi_dots":
+            prng = np.random.default_rng(sum(ord(c) for c in victim.id) + 17)
+            for _ in range(9):
+                dx = int(prng.integers(-int(r * 0.75), int(r * 0.75)))
+                dy = int(prng.integers(-int(r * 0.75), int(r * 0.75)))
+                dr = int(prng.integers(max(4, r // 10), max(8, r // 4)))
+                draw.ellipse([cx + dx - dr, cy + dy - dr, cx + dx + dr, cy + dy + dr], fill=fg + (255,))
+        elif victim.subtype == "fake_noise":
+            prng = np.random.default_rng(sum(ord(c) for c in victim.id) + 99)
+            for _ in range(14):
+                x0 = int(cx + prng.integers(-r, r))
+                y0 = int(cy + prng.integers(-r, r))
+                x1 = int(cx + prng.integers(-r, r))
+                y1 = int(cy + prng.integers(-r, r))
+                draw.line([(x0, y0), (x1, y1)], fill=fg + (255,), width=max(2, int(prng.integers(2, max(4, sw)))))
+            for _ in range(18):
+                bx = int(cx + prng.integers(-r, r))
+                by = int(cy + prng.integers(-r, r))
+                br = int(prng.integers(2, max(4, r // 8)))
+                draw.ellipse([bx - br, by - br, bx + br, by + br], fill=fg + (255,))
+        elif victim.subtype == "fake_ring_noise":
+            draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline=fg + (255,), width=sw)
+            r2 = int(r * 0.56)
+            draw.ellipse([cx - r2, cy - r2, cx + r2, cy + r2], outline=fg + (255,), width=max(2, sw // 2))
+            draw.line([cx - r, cy, cx + r, cy], fill=fg + (255,), width=max(2, sw // 2))
         else:
             # Outer face circle (for valid smileys, fill bg_color only inside the round circle)
             fill_col = (bg + (255,)) if is_valid_smiley else None
