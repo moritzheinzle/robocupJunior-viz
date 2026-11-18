@@ -302,7 +302,12 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
     space_was_down = False
 
     while not glfw.window_should_close(window):
-        if ui_state.active_workspace == 0 or robot.auto_explore:
+        need_3d_sim = (
+            ui_state.active_workspace in (0, 2)
+            or robot.auto_explore
+            or (ui_state.active_workspace == 3 and ui_state.vision.source_mode in (1, 2, 3))
+        )
+        if need_3d_sim:
             glfw.poll_events()
         else:
             glfw.wait_events_timeout(0.016)
@@ -314,11 +319,6 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
         fps_smooth = fps_smooth * 0.9 + (1.0 / dt) * 0.1
 
         io = imgui.get_io()
-        need_3d_sim = (
-            ui_state.active_workspace == 0
-            or robot.auto_explore
-            or (ui_state.active_workspace == 3 and ui_state.vision.source_mode in (1, 2, 3))
-        )
         if ui_state.active_workspace == 0:
             orbit.handle_mouse(window, io.want_capture_mouse and not ui_state.sim_view_hovered)
 
@@ -326,7 +326,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
         fwd_in = 0.0
         turn_in = 0.0
         if not io.want_capture_keyboard:
-            if ui_state.active_workspace == 0:
+            if need_3d_sim:
                 if glfw.get_key(window, glfw.KEY_W) == glfw.PRESS or glfw.get_key(window, glfw.KEY_UP) == glfw.PRESS:
                     fwd_in += 1.0
                 if glfw.get_key(window, glfw.KEY_S) == glfw.PRESS or glfw.get_key(window, glfw.KEY_DOWN) == glfw.PRESS:
