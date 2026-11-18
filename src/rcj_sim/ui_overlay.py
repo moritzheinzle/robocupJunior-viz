@@ -814,6 +814,14 @@ def draw_hud(
             _, ui_state.victim_view_idx = imgui.combo(
                 "Target", ui_state.victim_view_idx, v_labels
             )
+            _, ui_state.dataset_studio_1wall = imgui.checkbox("Studio 1-Wall + Floor (All Wall/Angle Configs)", ui_state.dataset_studio_1wall)
+            _, ui_state.dataset_synth_all = imgui.checkbox("Synthesize All Smiley & Fake Variations", ui_state.dataset_synth_all)
+            if ui_state.dataset_synth_all:
+                _, ui_state.dataset_synth_preset_idx = imgui.combo(
+                    "Classes##ds",
+                    ui_state.dataset_synth_preset_idx,
+                    [p[0] for p in SYNTH_CLASS_PRESETS],
+                )
             imgui.spacing()
             imgui.push_style_color(imgui.Col_.button, (0.20, 0.52, 0.82, 1.0))
             if imgui.button("Capture Random Victim View (N)", (-1, 36.0)):
@@ -861,14 +869,6 @@ def draw_hud(
                     _, ui_state.dataset_gt_bw = imgui.combo("GT Format##ds", ui_state.dataset_gt_bw, ["Grayscale", "Otsu BW"])
                 elif ui_state.dataset_roi_mode == 0:
                     _, ui_state.dataset_save_fp = imgui.checkbox("Save Stray ROIs as background_fp", ui_state.dataset_save_fp)
-                _, ui_state.dataset_studio_1wall = imgui.checkbox("Studio 1-Wall + Floor (All Angle/Wall Configs)", ui_state.dataset_studio_1wall)
-                _, ui_state.dataset_synth_all = imgui.checkbox("Synthesize All Smiley & Fake Variations", ui_state.dataset_synth_all)
-                if ui_state.dataset_synth_all:
-                    _, ui_state.dataset_synth_preset_idx = imgui.combo(
-                        "Classes##ds",
-                        ui_state.dataset_synth_preset_idx,
-                        [p[0] for p in SYNTH_CLASS_PRESETS],
-                    )
                 _, ui_state.dataset_samples = imgui.slider_int("Samples##ds", ui_state.dataset_samples, 20, 5000)
                 _, ui_state.dataset_seed = imgui.input_int("Seed##ds", ui_state.dataset_seed)
                 if imgui.button("Export 32x32 Dataset", (-1, 30.0)):

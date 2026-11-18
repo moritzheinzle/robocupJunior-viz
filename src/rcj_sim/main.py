@@ -15,7 +15,14 @@ import moderngl
 import numpy as np
 
 from .dataset_explorer import load_dataset, sync_dataset_textures
-from .dataset_exporter import export_32x32_dataset, sample_victim_render_pose
+from .dataset_exporter import (
+    STUDIO_CONFIGS,
+    SYNTH_CLASS_PRESETS,
+    _build_synthetic_victim,
+    export_32x32_dataset,
+    render_studio_victim_pose,
+    sample_victim_render_pose,
+)
 from .fisheye_rig import DualFisheyeRig, FisheyeParams
 from .math3d import mat4_look_at, mat4_perspective
 from .maze_generator import generate_rcjmaze_2027, maze_data_to_rcjmaze_2027, save_rcjmaze_json
@@ -599,31 +606,49 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 ui_state.maze_status = f"Export error: {exc}"
         if actions.capture_victim_view:
             pool = filter_victims_by_category(maze.victims, ui_state.victim_category_idx)
-            if not pool:
+            if not pool and not (ui_state.dataset_studio_1wall and ui_state.dataset_synth_all):
                 ui_state.victim_view_info = "No victims in selected category."
             else:
-                v = (
-                    random.choice(pool)
-                    if ui_state.victim_view_idx == 0
-                    else pool[min(ui_state.victim_view_idx - 1, len(pool) - 1)]
-                )
-                sp = sample_victim_render_pose(
-                    maze,
-                    v,
-                    robot.wall_aabbs,
-                    ui_state.pose_range,
-                    ui_state.light_var,
-                    ui_state.noise_var,
-                    lighting,
-                )
+                if ui_state.dataset_studio_1wall and ui_state.dataset_synth_all and ui_state.victim_view_idx == 0:
+                    c_pool = SYNTH_CLASS_PRESETS[ui_state.dataset_synth_preset_idx][1]
+                    v = _build_synthetic_victim(
+                        0, 0, 0, "north", random.choice(c_pool),
+                        maze.settings.tile_size_m, maze.settings.wall_height_m, random.Random(),
+                    )
+                else:
+                    v = (
+                        random.choice(pool)
+                        if ui_state.victim_view_idx == 0
+                        else pool[min(ui_state.victim_view_idx - 1, len(pool) - 1)]
+                    )
+
+                if ui_state.dataset_studio_1wall:
+                    cfg_idx = random.randrange(len(STUDIO_CONFIGS))
+                    sp, _, cfg_name = render_studio_victim_pose(
+                        ctx, cfg_idx, v, maze.settings, rig, fisheye,
+                        robot_model, ui_state.pose_range, ui_state.light_var, ui_state.noise_var, lighting,
+                    )
+                    loc_str = f"Studio: {cfg_name}"
+                else:
+                    sp = sample_victim_render_pose(
+                        maze,
+                        v,
+                        robot.wall_aabbs,
+                        ui_state.pose_range,
+                        ui_state.light_var,
+                        ui_state.noise_var,
+                        lighting,
+                    )
+                    renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
+                    rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
+                    loc_str = f"Floor {v.elevation_level} | Cell ({v.col},{v.row}) {v.wall_side}"
+
                 globals()["_last_victim_grain"] = sp.grain_sigma
                 globals()["_last_victim_jpeg"] = sp.jpeg_quality
-                renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
-                rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
                 globals()["_victim_frame_gen"] = globals().get("_victim_frame_gen", 0) + 1
                 ui_state.victim_view_info = (
                     f"Victim: {v.id} ({v.type}: {v.subtype})\n"
-                    f"Floor {v.elevation_level} | Cell ({v.col},{v.row}) {v.wall_side}\n"
+                    f"{loc_str}\n"
                     f"Dist: {sp.dist_m*100:.1f} cm | H: {sp.cam_height_m*100:.1f} cm | Yaw: {sp.yaw_deg:+.1f} deg\n"
                     f"LED: {sp.lighting.led_left_brightness:.2f} | Exp: {sp.lighting.exposure:.2f} | "
                     f"Temp: {sp.lighting.overhead_lights[0].kelvin:.0f}K | Noise: {sp.lighting.surface_noise:.2f}"
