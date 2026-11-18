@@ -79,3 +79,84 @@ def test_pi_libcamera_calib_cli_offline_roundtrip(tmp_path: Path) -> None:
     loaded = FisheyeParams()
     loaded.load_calibration_json(out_json)
     assert 70.0 <= loaded.fov_deg <= 200.0
+
+
+def test_pi_calib_server_and_hub_client_roundtrip(tmp_path: Path) -> None:
+    import socket
+    import subprocess
+    import sys
+    import time
+
+    from rcj_sim.pi_calib_hub import (
+        PiCalibState,
+        calibrate_and_apply_pi,
+        capture_pi_frame,
+        push_pi_config,
+        start_pi_stream_polling,
+        stop_pi_stream_polling,
+    )
+
+    in_dir = tmp_path / "demo_boards"
+    in_dir.mkdir()
+    for i, (tx, ty) in enumerate([(0.0, 0.0), (22.0, 10.0), (-18.0, 14.0), (14.0, -16.0)]):
+        cv2.imwrite(str(in_dir / f"b_{i}.png"), _render_synthetic_checkerboard(7, 5, 34, tx, ty))
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        port = int(s.getsockname()[1])
+
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "scripts/pi_libcamera_calib.py",
+            "--serve",
+            "--bind",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--input-dir",
+            str(in_dir),
+            "--board-dir",
+            str(tmp_path / "srv_boards"),
+            "--out",
+            str(tmp_path / "srv_calib.json"),
+            "--cols",
+            "6",
+            "--rows",
+            "4",
+            "--square-mm",
+            "25",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    state = PiCalibState(host="127.0.0.1", port=port, cols=6, rows=4, square_mm=25.0)
+    try:
+        start_pi_stream_polling(state)
+        deadline = time.monotonic() + 8.0
+        while time.monotonic() < deadline and (not state.connected or state.pop_latest_rgb() is None):
+            time.sleep(0.05)
+        assert state.connected
+        assert state.last_detected
+
+        push_pi_config(state)
+        for _ in range(4):
+            capture_pi_frame(state, force=False)
+            time.sleep(0.15)
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and state.captured_count < 4:
+            time.sleep(0.05)
+        assert state.captured_count >= 4
+
+        fisheye = FisheyeParams()
+        local_json = tmp_path / "applied_calib.json"
+        calibrate_and_apply_pi(state, fisheye, local_json)
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline and not local_json.exists():
+            time.sleep(0.05)
+        assert local_json.exists(), state.status_msg
+        assert state.last_rms is not None and state.last_rms < 5.0
+    finally:
+        stop_pi_stream_polling(state)
+        proc.terminate()
+        proc.wait(timeout=5)

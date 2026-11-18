@@ -37,6 +37,7 @@ from .mesh_builder import (
     build_walls_mesh,
 )
 from .pbr_renderer import DebugLinesRenderer, LightingSettings, PBRRenderer
+from .pi_calib_hub import stop_pi_stream_polling
 from .robot_controller import RobotController
 from .textures import (
     generate_alu_extrusion_pbr,
@@ -203,6 +204,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
     wall_item = None
     posts_item = None
     victim_items: dict[str, object] = {}
+    pi_stream_tex: moderngl.Texture | None = None
     robot: RobotController
 
     def refresh_available_mazes() -> None:
@@ -587,6 +589,17 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             if ui_state.active_workspace == 4:
                 sync_dataset_textures(ctx, ui_state.dataset_explorer)
 
+            if ui_state.active_workspace == 5:
+                pi_rgb = ui_state.pi_calib.pop_latest_rgb()
+                if pi_rgb is not None:
+                    ph, pw = pi_rgb.shape[:2]
+                    if pi_stream_tex is None or pi_stream_tex.size != (pw, ph):
+                        if pi_stream_tex is not None:
+                            pi_stream_tex.release()
+                        pi_stream_tex = ctx.texture((pw, ph), 3)
+                        pi_stream_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
+                    pi_stream_tex.write(pi_rgb.tobytes())
+                    ui_state.pi_calib.stream_glo = pi_stream_tex.glo
             ctx.screen.use()
             ctx.viewport = (0, 0, fb_w, fb_h)
             ctx.clear(0.08, 0.09, 0.11, 1.0)
@@ -736,6 +749,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
 
         glfw.swap_buffers(window)
 
+    stop_pi_stream_polling(ui_state.pi_calib)
     ui_state.live_server.stop()
     impl.shutdown()
     glfw.terminate()

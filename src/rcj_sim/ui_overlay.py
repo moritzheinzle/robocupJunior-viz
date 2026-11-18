@@ -14,6 +14,7 @@ from .maze_2d_view import Editor2DState, draw_2d_maze_canvas
 from .maze_generator import GeneratorConfig
 from .maze_schema import MazeData
 from .pbr_renderer import LightingSettings, MAX_OVERHEAD_LIGHTS, OverheadLight
+from .pi_calib_hub import PiCalibState, draw_pi_calib_tab
 from .robot_controller import RobotController
 from .vision_ui import VisionState, draw_vision_tab
 
@@ -124,6 +125,7 @@ class UIState:
     live_server: LiveRunServer = field(default_factory=LiveRunServer)
     dataset_explorer: DatasetExplorerState = field(default_factory=DatasetExplorerState)
     vision: VisionState = field(default_factory=VisionState)
+    pi_calib: PiCalibState = field(default_factory=PiCalibState)
     dark_theme: bool = False
     sim_view_tex_glo: int = 0
     sim_view_size: tuple[int, int] = (800, 600)
@@ -317,7 +319,7 @@ def _draw_top_bar(
     imgui.set_next_window_size((float(win_w), 46.0), imgui.Cond_.always)
     if imgui.begin("##TopNavBar", None, flags):
         # Left: Workspace Navigation Tabs
-        for idx, title in enumerate(("  3D Simulator  ", "  2D Maze & Generator  ", "  View Victims  ", "  Vision  ", "  Dataset  ")):
+        for idx, title in enumerate(("  3D Simulator  ", "  2D Maze & Generator  ", "  View Victims  ", "  Vision  ", "  Dataset  ", "  Pi Calib  ")):
             if idx > 0:
                 imgui.same_line()
             is_active = ui_state.active_workspace == idx
@@ -910,5 +912,8 @@ def draw_hud(
 
     elif ui_state.active_workspace == 4:
         draw_dataset_explorer_tab(ui_state.dataset_explorer, Path(__file__).resolve().parents[2])
+
+    elif ui_state.active_workspace == 5:
+        draw_pi_calib_tab(ui_state.pi_calib, fisheye, ui_state.calib_json_path, Path(__file__).resolve().parents[2])
 
     return actions
