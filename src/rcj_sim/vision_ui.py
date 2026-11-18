@@ -568,12 +568,13 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
             imgui.text_colored(hcol, node.title)
             if node.inputs and node.outputs:
                 imgui.same_line()
-                if node.bypass:
+                was_bypass = node.bypass
+                if was_bypass:
                     imgui.push_style_color(imgui.Col_.button, (0.85, 0.50, 0.12, 1.0))
                 if imgui.small_button(f"B##b{node.id}"):
                     node.bypass = not node.bypass
                     state.graph.mark_dirty()
-                if node.bypass:
+                if was_bypass:
                     imgui.pop_style_color()
             if node.op not in ("source", "output"):
                 imgui.same_line()
