@@ -8,6 +8,7 @@ import subprocess
 import threading
 import time
 import urllib.request
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -51,6 +52,7 @@ class PiCalibState:
     camera: int = 0
     res_idx: int = 0  # 0=640x480, 1=1296x972, 2=2592x1944
     target_fps: int = 15
+    stream_fmt_idx: int = 0  # 0=YUV420 (Lossless), 1=MJPEG (Q=95)
     cols: int = 9
     rows: int = 6
     square_mm: float = 25.0
@@ -148,6 +150,7 @@ def push_pi_config(state: PiCalibState) -> None:
         "width": w,
         "height": h,
         "fps": max(1, min(60, int(state.target_fps))),
+        "format": "yuv420" if state.stream_fmt_idx == 0 else "mjpeg",
         "cols": int(state.cols),
         "rows": int(state.rows),
         "square_mm": float(state.square_mm),
@@ -300,11 +303,24 @@ def start_pi_stream_polling(state: PiCalibState, root_dir: Path | None = None) -
                     continue
 
             try:
-                req = urllib.request.Request(f"{state.base_url}/frame.jpg", method="GET")
-                with urllib.request.urlopen(req, timeout=1.5) as resp:
-                    jpg = resp.read()
-                arr = np.frombuffer(jpg, dtype=np.uint8)
-                bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+                bgr = None
+                if state.stream_fmt_idx == 0:
+                    try:
+                        req_y = urllib.request.Request(f"{state.base_url}/frame.yuv", method="GET")
+                        with urllib.request.urlopen(req_y, timeout=1.5) as resp_y:
+                            yw = int(resp_y.headers.get("X-Width", "640"))
+                            yh = int(resp_y.headers.get("X-Height", "480"))
+                            raw_yuv = zlib.decompress(resp_y.read())
+                            yuv_mat = np.frombuffer(raw_yuv, dtype=np.uint8).reshape((yh * 3 // 2, yw))
+                            bgr = cv2.cvtColor(yuv_mat, cv2.COLOR_YUV2BGR_I420)
+                    except Exception:
+                        bgr = None
+                if bgr is None:
+                    req = urllib.request.Request(f"{state.base_url}/frame.jpg", method="GET")
+                    with urllib.request.urlopen(req, timeout=1.5) as resp:
+                        jpg = resp.read()
+                    arr = np.frombuffer(jpg, dtype=np.uint8)
+                    bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
                 if bgr is not None:
                     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
                     found, corners = cv2.findChessboardCorners(gray, (state.cols, state.rows), cb_flags)
@@ -393,6 +409,7 @@ def deploy_and_start_on_pi(state: PiCalibState, root_dir: Path) -> None:
                 f"sleep 0.2; "
                 f"setsid python3 {rdir}/pi_libcamera_calib.py --serve --port {port} "
                 f"--camera {state.camera} --width {w} --height {h} --fps {max(1, min(60, int(state.target_fps)))} "
+                f"--format {'yuv420' if state.stream_fmt_idx == 0 else 'mjpeg'} "
                 f"--cols {state.cols} --rows {state.rows} --square-mm {state.square_mm} "
                 f"--model {state.model_name} --board-dir {rdir}/calib_boards "
                 f"--out {rdir}/fisheye_calib.json > {rdir}/calib_server.log 2>&1 < /dev/null & "
@@ -497,6 +514,12 @@ def draw_cm5_tab(state: PiCalibState, root_dir: Path) -> None:
     changed |= c_res
     c_fps, state.target_fps = imgui.slider_int("Target FPS##cm5", int(state.target_fps), 1, 60, "%d fps")
     changed |= c_fps
+    c_fmt, state.stream_fmt_idx = imgui.combo(
+        "Stream Format##cm5",
+        state.stream_fmt_idx,
+        ["YUV420 (Lossless)", "MJPEG (Q=95)"],
+    )
+    changed |= c_fmt
     c_ov, state.detect_overlay = imgui.checkbox("Corner Overlay##cm5", state.detect_overlay)
     changed |= c_ov
 

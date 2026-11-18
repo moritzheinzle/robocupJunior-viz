@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import threading
 import time
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -153,6 +154,7 @@ class _PiCalibServerState:
         self.width: int = int(args.width)
         self.height: int = int(args.height)
         self.fps: int = max(1, min(60, int(getattr(args, "fps", 15))))
+        self.stream_fmt: str = str(getattr(args, "format", "yuv420"))
         self.cols: int = int(args.cols)
         self.rows: int = int(args.rows)
         self.square_mm: float = float(args.square_mm)
@@ -169,6 +171,7 @@ class _PiCalibServerState:
 
         self.running = True
         self.last_jpeg: bytes = b""
+        self.last_yuv: tuple[int, int, bytes] | None = None
         self.last_detected = False
         self.last_rms: float | None = None
         self.last_error: str = ""
@@ -297,7 +300,10 @@ class _PiCalibServerState:
         while self.running:
             with self.lock:
                 cam, w, h, fps = self.camera, self.width, self.height, max(1, min(60, self.fps))
+                fmt = self.stream_fmt
                 self._cfg_dirty = False
+            if fmt != "mjpeg":
+                return
             cmd = [
                 self._vid_cli,
                 "--camera",
@@ -310,6 +316,8 @@ class _PiCalibServerState:
                 str(fps),
                 "--codec",
                 "mjpeg",
+                "--quality",
+                "95",
                 "-t",
                 "0",
                 "-n",
@@ -339,6 +347,75 @@ class _PiCalibServerState:
                         jpg = bytes(buf[: eoi + 2])
                         del buf[: eoi + 2]
                         self._publish_jpeg(jpg)
+                rc = proc.poll()
+                if rc is not None and rc != 0 and not self._cfg_dirty:
+                    err_txt = proc.stderr.read().decode("utf-8", errors="ignore").strip() if proc.stderr else ""
+                    with self.lock:
+                        self.last_error = err_txt or f"{self._vid_cli} exited with code {rc}"
+                    time.sleep(1.0)
+            except Exception as exc:
+                with self.lock:
+                    self.last_error = str(exc)
+                time.sleep(0.8)
+            finally:
+                self._stop_vid()
+
+    def _run_yuv420_vid_loop(self) -> None:
+        assert self._vid_cli is not None
+        while self.running:
+            with self.lock:
+                cam, w, h, fps = self.camera, self.width, self.height, max(1, min(60, self.fps))
+                fmt = self.stream_fmt
+                self._cfg_dirty = False
+            if fmt != "yuv420":
+                return
+            frame_sz = (w * h * 3) // 2
+            cmd = [
+                self._vid_cli,
+                "--camera",
+                str(cam),
+                "--width",
+                str(w),
+                "--height",
+                str(h),
+                "--framerate",
+                str(fps),
+                "--codec",
+                "yuv420",
+                "-t",
+                "0",
+                "-n",
+                "-o",
+                "-",
+            ]
+            try:
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                self._vid_proc = proc
+                buf = bytearray()
+                assert proc.stdout is not None
+                while self.running and not self._cfg_dirty:
+                    chunk = proc.stdout.read(max(65536, frame_sz - len(buf)))
+                    if not chunk:
+                        break
+                    buf.extend(chunk)
+                    while len(buf) >= frame_sz:
+                        raw = bytes(buf[:frame_sz])
+                        del buf[:frame_sz]
+                        with self.lock:
+                            self.last_yuv = (w, h, raw)
+                            self.last_error = ""
+                            self._fps_count += 1
+                            dt = time.monotonic() - self._fps_t0
+                            if dt >= 1.0:
+                                self.stream_fps = round(self._fps_count / dt, 1)
+                                self._fps_count = 0
+                                self._fps_t0 = time.monotonic()
+                        if _HAS_CV2:
+                            yuv_mat = np.frombuffer(raw, dtype=np.uint8).reshape((h * 3 // 2, w))
+                            bgr = cv2.cvtColor(yuv_mat, cv2.COLOR_YUV2BGR_I420)
+                            ok, jbuf = cv2.imencode(".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+                            if ok:
+                                self._publish_jpeg(jbuf.tobytes())
                 rc = proc.poll()
                 if rc is not None and rc != 0 and not self._cfg_dirty:
                     err_txt = proc.stderr.read().decode("utf-8", errors="ignore").strip() if proc.stderr else ""
@@ -384,7 +461,13 @@ class _PiCalibServerState:
         if self._demo_paths:
             self._run_demo_loop()
         elif self._vid_cli is not None:
-            self._run_mjpeg_vid_loop()
+            while self.running:
+                with self.lock:
+                    fmt = self.stream_fmt
+                if fmt == "yuv420":
+                    self._run_yuv420_vid_loop()
+                else:
+                    self._run_mjpeg_vid_loop()
         elif self._still_cli is not None:
             self._run_still_loop()
         else:
@@ -418,6 +501,7 @@ def _make_calib_handler(state: _PiCalibServerState):
                         "width": state.width,
                         "height": state.height,
                         "fps": state.fps,
+                        "format": state.stream_fmt,
                         "cols": state.cols,
                         "rows": state.rows,
                         "square_mm": state.square_mm,
@@ -431,6 +515,24 @@ def _make_calib_handler(state: _PiCalibServerState):
                     }
                     payload.update(state.read_telemetry())
                 self._send_json(payload)
+                return
+
+            if self.path.startswith("/frame.yuv"):
+                with state.lock:
+                    yuv = state.last_yuv
+                if yuv is None:
+                    self.send_error(503, "No YUV frame yet")
+                    return
+                yw, yh, raw = yuv
+                comp = zlib.compress(raw, level=1)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("X-Width", str(yw))
+                self.send_header("X-Height", str(yh))
+                self.send_header("X-Encoding", "zlib-i420")
+                self.send_header("Content-Length", str(len(comp)))
+                self.end_headers()
+                self.wfile.write(comp)
                 return
 
             if self.path.startswith("/frame.jpg"):
@@ -488,6 +590,9 @@ def _make_calib_handler(state: _PiCalibServerState):
                         cam_changed = True
                     if "fps" in data and max(1, min(60, int(data["fps"]))) != state.fps:
                         state.fps = max(1, min(60, int(data["fps"])))
+                        cam_changed = True
+                    if "format" in data and data["format"] in ("yuv420", "mjpeg") and data["format"] != state.stream_fmt:
+                        state.stream_fmt = str(data["format"])
                         cam_changed = True
                     if "cols" in data:
                         state.cols = max(3, int(data["cols"]))
@@ -668,6 +773,7 @@ def main() -> None:
     ap.add_argument("--bind", default="0.0.0.0", help="Server bind address")
     ap.add_argument("--port", type=int, default=8766, help="Server HTTP port")
     ap.add_argument("--fps", type=int, default=15, help="Target stream framerate (1..60)")
+    ap.add_argument("--format", choices=("yuv420", "mjpeg"), default="yuv420", help="Stream codec")
     args = ap.parse_args()
     if args.serve:
         run_calib_server(args)
