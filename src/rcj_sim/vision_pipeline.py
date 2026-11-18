@@ -395,6 +395,7 @@ class VisionGraph:
         self.graph_version: int = 1
         self._last_eval_key: tuple[int, int] | None = None
         self._last_output_bgr: np.ndarray | None = None
+        self.last_detection: tuple[str, float] | None = None
 
     def mark_dirty(self) -> None:
         self.graph_version += 1
@@ -531,6 +532,7 @@ class VisionGraph:
         self.node_previews.clear()
         self.last_roi_count = 0
         self.last_rois.clear()
+        self.last_detection = None
 
         # Map dst_pin -> src_pin
         in_map: dict[int, int] = {lk.dst_pin: lk.src_pin for lk in self.links.values()}
@@ -1420,6 +1422,8 @@ class VisionGraph:
             col = (60, 240, 100) if label in ("happy", "sad", "neutral") else (60, 80, 240)
             cv2.putText(vis, label.upper(), (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.55, col, 2)
             node.last_info = label.upper()
+            if label in ("happy", "sad", "neutral") and self.last_detection is None:
+                self.last_detection = (label, 0.85)
             pin_values[node.outputs[0].id] = vis
             return vis
 
@@ -1549,6 +1553,12 @@ class VisionGraph:
 
             _, net, classes, in_sz = cached
             gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+            if int(gray.max()) - int(gray.min()) < 8:
+                vis = np.zeros((128, 128, 3), dtype=np.uint8)
+                cv2.putText(vis, "NO ROI", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (140, 140, 140), 2, cv2.LINE_AA)
+                node.last_info = "no ROI"
+                pin_values[node.outputs[0].id] = vis
+                return vis
             resized = cv2.resize(gray, (in_sz, in_sz), interpolation=cv2.INTER_AREA)
             blob = resized.astype(np.float32).reshape(1, 1, in_sz, in_sz) / 255.0
             net.setInput(blob)
@@ -1570,6 +1580,8 @@ class VisionGraph:
             lbl = f"{cls_name} {best_conf * 100:.0f}%"
             cv2.putText(vis, lbl, (6, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.52, col, 2, cv2.LINE_AA)
             node.last_info = lbl if accepted else f"? ({lbl})"
+            if accepted and cls_name.lower() != "unknown":
+                self.last_detection = (cls_name.lower(), best_conf)
             pin_values[node.outputs[0].id] = vis
             return vis
 

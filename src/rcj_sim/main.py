@@ -309,6 +309,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
         need_3d_sim = (
             ui_state.active_workspace in (0, 2)
             or robot.auto_explore
+            or robot.victim_signal.signaling
             or (ui_state.active_workspace == 3 and ui_state.vision.source_mode in (1, 2, 3))
         )
         if need_3d_sim or ui_state.dataset_exporting:
@@ -462,6 +463,16 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     wing_b = arr_tip - d_unit * 0.045 - side * 0.025
                     segs.append((arr_tip, wing_a, arrow_col))
                     segs.append((arr_tip, wing_b, arrow_col))
+                if robot.victim_signal.signaling and robot.victim_signal.blink_on:
+                    bc = np.array([robot.x, robot.y + 0.14, robot.z], dtype=np.float32)
+                    b_col = (1.0, 0.85, 0.10)
+                    for a_i in range(12):
+                        th0 = a_i * (math.tau / 12.0)
+                        th1 = (a_i + 1) * (math.tau / 12.0)
+                        p_a = bc + np.array([math.cos(th0) * 0.05, 0.0, math.sin(th0) * 0.05], dtype=np.float32)
+                        p_b = bc + np.array([math.cos(th1) * 0.05, 0.0, math.sin(th1) * 0.05], dtype=np.float32)
+                        segs.append((p_a, p_b, b_col))
+                    segs.append((bc - np.array([0.0, 0.03, 0.0], dtype=np.float32), bc + np.array([0.0, 0.03, 0.0], dtype=np.float32), b_col))
                 debug_lines.render(vp_main, segs)
         else:
             if ui_state.active_workspace == 3 and ui_state.vision.source_mode in (1, 2, 3):
@@ -672,6 +683,50 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             ctx.screen.use()
             ctx.viewport = (0, 0, fb_w, fb_h)
             ctx.clear(0.08, 0.09, 0.11, 1.0)
+
+        # RCJ Victim Detection + Stand & Blink state update + 3D Sim Detection Previews
+        det_sig = (globals().get("_last_sim_sig"), ui_state.vision.graph.graph_version, ui_state.active_workspace)
+        run_vis_on_cams = (
+            ui_state.active_workspace == 0
+            and globals().get("_last_det_sig") != det_sig
+        ) or (
+            robot.victim_signal.cfg.enabled
+            and not robot.victim_signal.signaling
+            and robot.victim_signal.armed
+            and ui_state.active_workspace in (0, 3)
+            and any(n.op in ("onnx_classifier", "smiley_32x32") for n in ui_state.vision.graph.nodes.values())
+        )
+        if run_vis_on_cams or robot.victim_signal.signaling:
+            from .vision_pipeline import read_gl_texture_bgr, upload_bgr_to_gl_texture
+
+            s_tile = maze.settings.tile_size_m
+            cur_tile = (
+                max(0, min(maze.cols - 1, int(robot.x // s_tile))),
+                max(0, min(maze.rows - 1, int(robot.z // s_tile))),
+                int(round(robot.y / max(maze.settings.wall_height_m, 0.05))),
+            )
+            best_det: tuple[str, float] | None = None
+            if run_vis_on_cams:
+                globals()["_last_det_sig"] = det_sig
+                vg = ui_state.vision.graph
+                vg.active_calib = fisheye
+
+                out_l = vg.evaluate(read_gl_texture_bgr(rig.left.out_tex))
+                if vg.last_detection is not None:
+                    best_det = vg.last_detection
+                if ui_state.active_workspace == 0 and out_l is not None:
+                    globals()["_sim_det_l_tex"] = upload_bgr_to_gl_texture(ctx, globals().get("_sim_det_l_tex"), out_l)
+                    ui_state.sim_det_left_glo = globals()["_sim_det_l_tex"].glo
+
+                out_r = vg.evaluate(read_gl_texture_bgr(rig.right.out_tex))
+                if vg.last_detection is not None and (best_det is None or vg.last_detection[1] > best_det[1]):
+                    best_det = vg.last_detection
+                if ui_state.active_workspace == 0 and out_r is not None:
+                    globals()["_sim_det_r_tex"] = upload_bgr_to_gl_texture(ctx, globals().get("_sim_det_r_tex"), out_r)
+                    ui_state.sim_det_right_glo = globals()["_sim_det_r_tex"].glo
+
+            if robot.victim_signal.cfg.enabled:
+                robot.victim_signal.update(dt, cur_tile, best_det)
 
         # 4. ImGui HUD
         imgui.new_frame()

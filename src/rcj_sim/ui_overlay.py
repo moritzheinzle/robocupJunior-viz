@@ -170,6 +170,8 @@ class UIState:
     pi_calib: PiCalibState = field(default_factory=PiCalibState)
     dark_theme: bool = False
     sim_view_tex_glo: int = 0
+    sim_det_left_glo: int = 0
+    sim_det_right_glo: int = 0
     sim_view_size: tuple[int, int] = (800, 600)
     sim_view_hovered: bool = False
     dock_inited: set[int] = field(default_factory=set)
@@ -456,6 +458,13 @@ def _draw_top_bar(
             ui_state.dock_inited.discard(ui_state.active_workspace)
 
         imgui.same_line(spacing=10.0)
+        if robot.victim_signal.signaling:
+            sig_col = (0.88, 0.56, 0.12, 1.0) if robot.victim_signal.blink_on else (0.35, 0.25, 0.10, 1.0)
+            imgui.text_colored(
+                sig_col,
+                f"BLINK: {robot.victim_signal.signal_label.upper()} ({robot.victim_signal.signal_timer_s:.1f}s)",
+            )
+            imgui.same_line(spacing=10.0)
         imgui.text_disabled(fps_text)
     imgui.end()
     return center_cam
@@ -589,6 +598,21 @@ def draw_hud(
                         f"F:{robot.tof_front*100:.1f} FR:{robot.tof_fr*100:.1f} R:{robot.tof_right*100:.1f}"
                     )
                     imgui.separator()
+                    if imgui.collapsing_header("Victim Detection & Blink (RCJ Rules)", imgui.TreeNodeFlags_.default_open):
+                        vsc = robot.victim_signal.cfg
+                        _, vsc.enabled = imgui.checkbox("Stand & Blink on Victim##vs", vsc.enabled)
+                        _, vsc.min_same_frames = imgui.slider_int("Min Same Frames##vs", vsc.min_same_frames, 1, 30)
+                        _, vsc.window_frames = imgui.slider_int("Frame Window##vs", vsc.window_frames, 1, 40)
+                        vsc.window_frames = max(vsc.min_same_frames, vsc.window_frames)
+                        _, vsc.blink_duration_s = imgui.slider_float("Blink Time##vs", vsc.blink_duration_s, 1.0, 10.0, "%.1f s")
+                        vs_obj = robot.victim_signal
+                        if vs_obj.signaling:
+                            sc = (0.90, 0.62, 0.12, 1.0) if vs_obj.blink_on else (0.55, 0.42, 0.18, 1.0)
+                            imgui.text_colored(sc, f"SIGNALING: {vs_obj.signal_label.upper()} ({vs_obj.signal_timer_s:.1f}s) | Found: {vs_obj.total_victims_found}")
+                        elif not vs_obj.armed:
+                            imgui.text_disabled(f"Waiting for New Field | Found: {vs_obj.total_victims_found}")
+                        else:
+                            imgui.text_disabled(f"Armed (Ready) | Found: {vs_obj.total_victims_found}")
                     if imgui.collapsing_header("PID Gains & Sensor Imperfections"):
                         _, robot.pid.target_speed = imgui.slider_float(
                             "Auto Speed", robot.pid.target_speed, 0.06, 0.36, "%.2f m/s"
@@ -758,12 +782,22 @@ def draw_hud(
         sensor_aspect = rig.out_width / max(float(rig.out_height), 1.0)
         if imgui.begin("Left Fisheye (160°)"):
             avail_l = imgui.get_content_region_avail()
-            _draw_fitted_cam(rig.left.out_tex.glo, "Left Cam (4:3, 160°)", sensor_aspect, max(120.0, avail_l.y - 24.0))
+            if ui_state.sim_det_left_glo != 0:
+                _draw_fitted_cam(rig.left.out_tex.glo, "Left Cam (4:3, 160°)", sensor_aspect, max(90.0, avail_l.y * 0.50 - 22.0))
+                imgui.separator()
+                _draw_fitted_cam(ui_state.sim_det_left_glo, "Left Detection Output", 1.0, max(90.0, avail_l.y * 0.45 - 22.0))
+            else:
+                _draw_fitted_cam(rig.left.out_tex.glo, "Left Cam (4:3, 160°)", sensor_aspect, max(120.0, avail_l.y - 24.0))
         imgui.end()
 
         if imgui.begin("Right Fisheye (160°)"):
             avail_r = imgui.get_content_region_avail()
-            _draw_fitted_cam(rig.right.out_tex.glo, "Right Cam (4:3, 160°)", sensor_aspect, max(120.0, avail_r.y - 24.0))
+            if ui_state.sim_det_right_glo != 0:
+                _draw_fitted_cam(rig.right.out_tex.glo, "Right Cam (4:3, 160°)", sensor_aspect, max(90.0, avail_r.y * 0.50 - 22.0))
+                imgui.separator()
+                _draw_fitted_cam(ui_state.sim_det_right_glo, "Right Detection Output", 1.0, max(90.0, avail_r.y * 0.45 - 22.0))
+            else:
+                _draw_fitted_cam(rig.right.out_tex.glo, "Right Cam (4:3, 160°)", sensor_aspect, max(120.0, avail_r.y - 24.0))
         imgui.end()
 
     elif ui_state.active_workspace == 1:

@@ -1024,6 +1024,8 @@ _GRAY_FAKE_KINDS = (
     "edge_corner",
     "gaussian_blobs",
     "salt_pepper",
+    "cognitive_rings",
+    "cognitive_rings_4",
 )
 
 
@@ -1147,6 +1149,15 @@ def generate_grayscale_fake_patch(
                 bx, by = rng.randint(20, hi_sz - 20), rng.randint(20, hi_sz - 20)
                 cv2.circle(canvas, (bx, by), rng.randint(10, 26), int(fg_val), -1)
             canvas = cv2.GaussianBlur(canvas, (15, 15), 4.0)
+        elif kind in ("cognitive_rings", "cognitive_rings_4"):
+            n_rings = 4 if kind == "cognitive_rings_4" else 5
+            # Realistic grayscale luminance values for RCJ cognitive ring colors (R, Y, G, B, Black)
+            ring_grays = [32, 76, 128, 175, 222]
+            for ri in range(n_rings):
+                r_i = max(4, int(rad * (1.0 - ri * (0.22 if n_rings == 4 else 0.18))))
+                col_i = rng.choice(ring_grays)
+                cv2.circle(canvas, (cx, cy), r_i, int(col_i), -1, cv2.LINE_AA)
+                cv2.circle(canvas, (cx, cy), r_i, 25, 2, cv2.LINE_AA)
         else:  # salt_pepper
             mask_sp = np_rng.random((hi_sz, hi_sz))
             canvas[mask_sp < 0.08] = int(fg_val)

@@ -66,3 +66,45 @@ def test_step_robot_bounds_and_outward_winding() -> None:
         agree += int(np.sum(dots > 0))
         total += len(dots)
     assert agree == total
+
+
+def test_victim_signal_stand_blink_consensus_and_new_tile_rearm() -> None:
+    from rcj_sim.robot_controller import VictimSignalConfig, VictimSignalController
+
+    cfg = VictimSignalConfig(enabled=True, window_frames=5, min_same_frames=3, blink_duration_s=5.0, blink_hz=2.0)
+    vs = VictimSignalController(cfg)
+
+    tile_a = (1, 1, 0)
+    # 2 frames of happy + 1 unknown -> not enough yet
+    assert vs.update(0.05, tile_a, ("happy", 0.9)) is False
+    assert vs.update(0.05, tile_a, ("unknown", 0.9)) is False
+    assert vs.update(0.05, tile_a, ("happy", 0.9)) is False
+    assert vs.signaling is False
+
+    # 3rd happy within 5-frame window -> triggers stand & blink
+    assert vs.update(0.05, tile_a, ("happy", 0.92)) is True
+    assert vs.signaling is True
+    assert vs.signal_label == "happy"
+    assert vs.armed is False
+    assert vs.total_victims_found == 1
+
+    # Complete 5.0s blink duration -> stops signaling, stays disarmed in same tile
+    for _ in range(55):
+        vs.update(0.1, tile_a, ("happy", 0.95))
+    assert vs.signaling is False
+    assert vs.armed is False
+    assert vs.total_victims_found == 1
+
+    # Even 10 more detections on tile_a will NOT re-trigger
+    for _ in range(10):
+        assert vs.update(0.05, tile_a, ("happy", 0.95)) is False
+    assert vs.total_victims_found == 1
+
+    # Enter new field tile_b -> re-arms!
+    tile_b = (2, 1, 0)
+    assert vs.update(0.05, tile_b, ("sad", 0.88)) is False
+    assert vs.armed is True
+    assert vs.update(0.05, tile_b, ("sad", 0.88)) is False
+    assert vs.update(0.05, tile_b, ("sad", 0.88)) is True
+    assert vs.signal_label == "sad"
+    assert vs.total_victims_found == 2

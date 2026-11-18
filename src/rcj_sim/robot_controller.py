@@ -1,6 +1,7 @@
 """Robot kinematics, ToF raycasting, PID wall-following with 90-deg turns, and debug rays."""
 
 from __future__ import annotations
+from collections import Counter, deque
 from dataclasses import dataclass, field
 import math
 import numpy as np
@@ -41,6 +42,93 @@ def _ray_aabb_2d(
 
 
 @dataclass
+class VictimSignalConfig:
+    enabled: bool = True
+    window_frames: int = 10
+    min_same_frames: int = 6
+    blink_duration_s: float = 5.0
+    blink_hz: float = 3.0
+
+
+class VictimSignalController:
+    """RCJ rule-compliant victim signaling: stand still + blink once per tile until new field entered."""
+
+    _VALID_LABELS = ("happy", "sad", "neutral")
+
+    def __init__(self, cfg: VictimSignalConfig | None = None) -> None:
+        self.cfg = cfg or VictimSignalConfig()
+        self.armed: bool = True
+        self.reported_tile: tuple[int, int, int] | None = None
+        self.vote_history: deque[str | None] = deque()
+        self.signaling: bool = False
+        self.signal_timer_s: float = 0.0
+        self.signal_label: str = ""
+        self.signal_conf: float = 0.0
+        self.total_victims_found: int = 0
+
+    @property
+    def blink_on(self) -> bool:
+        if not self.signaling:
+            return False
+        return int(self.signal_timer_s * self.cfg.blink_hz * 2.0) % 2 == 0
+
+    def reset(self) -> None:
+        self.armed = True
+        self.reported_tile = None
+        self.vote_history.clear()
+        self.signaling = False
+        self.signal_timer_s = 0.0
+        self.signal_label = ""
+        self.signal_conf = 0.0
+        self.total_victims_found = 0
+
+    def update(
+        self,
+        dt: float,
+        tile: tuple[int, int, int],
+        detection: tuple[str, float] | None,
+    ) -> bool:
+        """Advance signal timer, re-arm on new field entry, and check N-of-M frame consensus."""
+        if self.reported_tile is not None and tile != self.reported_tile:
+            self.armed = True
+            self.reported_tile = None
+            self.vote_history.clear()
+
+        if self.signaling:
+            self.signal_timer_s = max(0.0, self.signal_timer_s - dt)
+            if self.signal_timer_s <= 0.0:
+                self.signaling = False
+            return self.signaling
+
+        if not self.cfg.enabled or not self.armed:
+            return False
+
+        win = max(1, int(self.cfg.window_frames))
+        need = max(1, min(win, int(self.cfg.min_same_frames)))
+        while len(self.vote_history) >= win:
+            self.vote_history.popleft()
+
+        lbl = detection[0].lower() if (detection is not None and detection[0].lower() in self._VALID_LABELS) else None
+        self.vote_history.append(lbl)
+
+        counts = Counter(v for v in self.vote_history if v is not None)
+        if not counts:
+            return False
+        best_lbl, best_cnt = counts.most_common(1)[0]
+        if best_cnt >= need:
+            self.signaling = True
+            self.signal_timer_s = max(0.5, float(self.cfg.blink_duration_s))
+            self.signal_label = best_lbl
+            self.signal_conf = float(detection[1]) if detection is not None else 1.0
+            self.armed = False
+            self.reported_tile = tile
+            self.total_victims_found += 1
+            self.vote_history.clear()
+            return True
+        return False
+
+
+@dataclass
 class PIDSettings:
     kp: float = 4.2
     ki: float = 0.15
@@ -65,6 +153,7 @@ class RobotController:
     radius: float = 0.085
     auto_explore: bool = False
     pid: PIDSettings = field(default_factory=PIDSettings)
+    victim_signal: VictimSignalController = field(default_factory=VictimSignalController)
 
     tof_left: float = 0.15
     tof_fl: float = 0.25
@@ -97,6 +186,7 @@ class RobotController:
         self._pid_prev_err = 0.0
         self._turning = False
         self.nav_state = "MANUAL"
+        self.victim_signal.reset()
 
     def _cast_tof(self, angle_offset_rad: float, max_range: float = 0.80) -> float:
         ang = self.yaw_rad + angle_offset_rad
@@ -198,6 +288,10 @@ class RobotController:
         dt = min(dt, 0.05)
         self._sim_time += dt
         self._sample_all_tofs()
+
+        if self.victim_signal.signaling:
+            self.nav_state = f"VICTIM:{self.victim_signal.signal_label.upper()}"
+            return
 
         if self.auto_explore:
             lin_vel, ang_vel = self._compute_pid_drive(dt)
