@@ -214,21 +214,82 @@ def victim_label(v: VictimSpec) -> str:
     return v.subtype
 
 
-def _build_synthetic_victim(base_v: VictimSpec, subtype: str, rng: random.Random) -> VictimSpec:
-    """Create a fresh randomized VictimSpec (colors, stroke, eyes, size, rotation) on base_v's wall."""
+SYNTH_CLASS_PRESETS: list[tuple[str, list[str]]] = [
+    ("All (Balanced 13 Classes)", SYNTH_SMILEY_SUBTYPES + SYNTH_FAKE_SUBTYPES),
+    ("Valid Smileys (happy/sad/neutral)", SYNTH_SMILEY_SUBTYPES),
+    ("happy only", ["happy"]),
+    ("sad only", ["sad"]),
+    ("neutral only", ["neutral"]),
+    ("Fake / Decoys (All)", SYNTH_FAKE_SUBTYPES),
+]
+
+
+def collect_solid_walls(maze: MazeData) -> list[tuple[int, int, int, str]]:
+    """Collect all solid wall faces (col, row, level, side) across the maze."""
+    walls: list[tuple[int, int, int, str]] = []
+    for t in maze.tiles.values():
+        if t.ramp_direction is not None or t.floor == "hole":
+            continue
+        for side in ("north", "south", "east", "west"):
+            if t.walls.get(side):
+                walls.append((t.col, t.row, t.elevation_level, side))
+    return walls
+
+
+def _is_segment_clear_of_walls(
+    p0: np.ndarray,
+    p1: np.ndarray,
+    wall_aabbs: list[Any],
+    base_y: float,
+    wall_h: float,
+) -> bool:
+    """Return True if segment p0->p1 (stopping just before p1's wall) hits no neighbor wall."""
+    dx = float(p1[0] - p0[0])
+    dz = float(p1[2] - p0[2])
+    seg_len = math.hypot(dx, dz)
+    if seg_len < 1e-4:
+        return True
+    # Test 8 interior samples along 10%..88% of segment (avoids victim's own wall at 100%)
+    for k in range(1, 8):
+        t = 0.10 + 0.78 * (k / 7.0)
+        sx = float(p0[0]) + dx * t
+        sz = float(p0[2]) + dz * t
+        for w in wall_aabbs:
+            if abs(w.elevation_y - base_y) > wall_h:
+                continue
+            if w.min_x <= sx <= w.max_x and w.min_z <= sz <= w.max_z:
+                return False
+    return True
+
+
+def _build_synthetic_victim(
+    col: int,
+    row: int,
+    level: int,
+    wall_side: str,
+    subtype: str,
+    tile_size_m: float,
+    wall_height_m: float,
+    rng: random.Random,
+) -> VictimSpec:
+    """Create a rule-compliant randomized VictimSpec on any solid maze wall."""
     fg_hex, bg_hex = _random_high_contrast_pair(rng)
+    diam = rng.uniform(0.035, 0.050)
+    # Rule-compliant wall placement: keep inside tile margins & above floor/below wall top
+    max_lat = max(0.02, tile_size_m * 0.34 - diam * 0.5)
+    mount_y = rng.uniform(0.038 + diam * 0.5, max(0.045 + diam * 0.5, wall_height_m - 0.028 - diam * 0.5))
     return VictimSpec(
         id=f"synth_{subtype}_{rng.randint(0, 999999)}",
-        col=base_v.col,
-        row=base_v.row,
-        wall_side=base_v.wall_side,
+        col=col,
+        row=row,
+        wall_side=wall_side,
         type="smiley",
         subtype=subtype,
-        elevation_level=base_v.elevation_level,
-        offset_xy=(rng.uniform(-0.04, 0.04), rng.uniform(-0.015, 0.015)),
-        mount_y_m=base_v.mount_y_m,
-        diameter_m=rng.uniform(0.034, 0.050),
-        protrusion_m=max(base_v.protrusion_m + 0.0012, 0.0028),
+        elevation_level=level,
+        offset_xy=(rng.uniform(-max_lat, max_lat), 0.0),
+        mount_y_m=mount_y,
+        diameter_m=diam,
+        protrusion_m=0.0028,
         rotation_deg=rng.uniform(-45.0, 45.0),
         style=SmileyStyle(
             stroke_color=fg_hex,
@@ -260,10 +321,12 @@ def export_32x32_dataset(
     save_fp_negatives: bool = True,
     synthesize_variations: bool = True,
     include_fakes: bool = True,
+    synth_class_preset_idx: int = 0,
 ) -> dict[str, Any]:
-    """Render and export N labeled 32x32 samples with optional 3D GT ROI & IoU verification."""
-    if not victims:
-        raise ValueError("No victims available to export.")
+    """Render and export N labeled 32x32 samples with visibility verification."""
+    solid_walls = collect_solid_walls(maze)
+    if not victims and not (synthesize_variations and solid_walls):
+        raise ValueError("No victims or solid walls available to export.")
 
     out_dir.mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
@@ -274,27 +337,58 @@ def export_32x32_dataset(
     fp_saved = 0
     missed = 0
 
-    synth_pool = list(SYNTH_SMILEY_SUBTYPES) + (list(SYNTH_FAKE_SUBTYPES) if include_fakes else [])
+    if 0 <= synth_class_preset_idx < len(SYNTH_CLASS_PRESETS):
+        synth_pool = list(SYNTH_CLASS_PRESETS[synth_class_preset_idx][1])
+    else:
+        synth_pool = list(SYNTH_SMILEY_SUBTYPES) + (list(SYNTH_FAKE_SUBTYPES) if include_fakes else [])
 
     for idx in range(num_samples):
-        base_v = victims[idx % len(victims)] if idx < len(victims) else rng.choice(victims)
         temp_item = None
         temp_mat = None
+        sp = None
+        v = None
+        gt_box = None
+
+        # Sample until we find a physically reachable, unoccluded & FOV-visible victim pose
+        for _attempt in range(12):
+            if synthesize_variations and solid_walls:
+                col, row, lvl, wside = rng.choice(solid_walls)
+                subtype = synth_pool[idx % len(synth_pool)]
+                cand_v = _build_synthetic_victim(
+                    col, row, lvl, wside, subtype,
+                    maze.settings.tile_size_m, maze.settings.wall_height_m, rng,
+                )
+            else:
+                cand_v = victims[idx % len(victims)] if idx < len(victims) else rng.choice(victims)
+
+            cand_sp = sample_victim_render_pose(
+                maze, cand_v, wall_aabbs, pose_range, light_var, noise_var, base_lighting, rng=rng
+            )
+            cand_gt = project_victim_bbox_fisheye(
+                cand_sp.v_pos, cand_sp.r_wall, max(0.015, cand_v.diameter_m * 0.5),
+                cand_sp.c_pos, cand_sp.c_rot, fisheye, rig.out_width, rig.out_height,
+            )
+            if cand_gt is None or (cand_gt[2] - cand_gt[0]) < 10 or (cand_gt[3] - cand_gt[1]) < 10:
+                continue
+            tile = maze.tiles.get((cand_v.col, cand_v.row, cand_v.elevation_level))
+            base_y = tile.elevation_m if tile else 0.0
+            if not _is_segment_clear_of_walls(cand_sp.c_pos, cand_sp.v_pos, wall_aabbs, base_y, maze.settings.wall_height_m):
+                continue
+            v, sp, gt_box = cand_v, cand_sp, cand_gt
+            break
+
+        if v is None or sp is None:
+            missed += 1
+            continue
+
         if synthesize_variations:
-            subtype = synth_pool[idx % len(synth_pool)]
-            v = _build_synthetic_victim(base_v, subtype, rng)
             v_mesh = build_victim_mesh(maze, v)
             temp_mat = renderer.upload_material(generate_victim_pbr(v, size=128), metallic=0.0, repeat=False)
             temp_item = renderer.create_draw_item(v_mesh, temp_mat)
             if temp_item is not None:
                 renderer.static_items.append(temp_item)
-        else:
-            v = base_v
 
         try:
-            sp = sample_victim_render_pose(
-                maze, v, wall_aabbs, pose_range, light_var, noise_var, base_lighting, rng=rng
-            )
             renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
             rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
             src_bgr = read_gl_texture_bgr(rig.victim_cam.out_tex)
@@ -309,10 +403,6 @@ def export_32x32_dataset(
                 temp_mat.roughness.release()
                 temp_mat.normal.release()
 
-        gt_box = project_victim_bbox_fisheye(
-            sp.v_pos, sp.r_wall, max(0.015, v.diameter_m * 0.5),
-            sp.c_pos, sp.c_rot, fisheye, rig.out_width, rig.out_height,
-        )
         iou = 0.0
         lbl = victim_label(v)
 

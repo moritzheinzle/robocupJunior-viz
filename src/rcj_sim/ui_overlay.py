@@ -7,6 +7,7 @@ from pathlib import Path
 import random
 from imgui_bundle import imgui
 from .dataset_explorer import DatasetExplorerState, draw_dataset_explorer_tab
+from .dataset_exporter import SYNTH_CLASS_PRESETS
 from .fisheye_rig import DualFisheyeRig, FisheyeParams
 from .maze_2d_view import Editor2DState, draw_2d_maze_canvas
 from .maze_generator import GeneratorConfig
@@ -105,6 +106,7 @@ class UIState:
     dataset_gt_bw: int = 1     # 0=Grayscale, 1=Otsu BW
     dataset_save_fp: bool = True
     dataset_synth_all: bool = True
+    dataset_synth_preset_idx: int = 0
     dataset_status: str = ""
     dataset_explorer: DatasetExplorerState = field(default_factory=DatasetExplorerState)
     vision: VisionState = field(default_factory=VisionState)
@@ -797,6 +799,12 @@ def draw_hud(
                 elif ui_state.dataset_roi_mode == 0:
                     _, ui_state.dataset_save_fp = imgui.checkbox("Save Stray ROIs as background_fp", ui_state.dataset_save_fp)
                 _, ui_state.dataset_synth_all = imgui.checkbox("Synthesize All Smiley & Fake Variations", ui_state.dataset_synth_all)
+                if ui_state.dataset_synth_all:
+                    _, ui_state.dataset_synth_preset_idx = imgui.combo(
+                        "Classes##ds",
+                        ui_state.dataset_synth_preset_idx,
+                        [p[0] for p in SYNTH_CLASS_PRESETS],
+                    )
                 _, ui_state.dataset_samples = imgui.slider_int("Samples##ds", ui_state.dataset_samples, 20, 5000)
                 _, ui_state.dataset_seed = imgui.input_int("Seed##ds", ui_state.dataset_seed)
                 if imgui.button("Export 32x32 Dataset", (-1, 30.0)):
