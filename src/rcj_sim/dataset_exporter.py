@@ -13,10 +13,10 @@ import cv2
 import numpy as np
 
 from .fisheye_rig import DualFisheyeRig, FisheyeParams, project_victim_bbox_fisheye
-from .maze_generator import _random_high_contrast_pair
+from .maze_generator import _COGNITIVE_RING_PRESETS, _random_high_contrast_pair
 from .maze_schema import MazeData, MazeSettings, SmileyStyle, SpawnSpec, TileSpec, VictimSpec
 from .mesh_builder import build_alu_posts_mesh, build_floor_meshes, build_victim_mesh, build_walls_mesh
-from .pbr_renderer import LightingSettings, PBRRenderer
+from .pbr_renderer import GPUDrawItem, LightingSettings, PBRRenderer
 from .textures import generate_alu_extrusion_pbr, generate_floor_tile_pbr, generate_victim_pbr, generate_white_wall_pbr
 from .vision_pipeline import VisionGraph, apply_sensor_noise, read_gl_texture_bgr
 
@@ -425,6 +425,44 @@ def render_studio_victim_pose(
     return sp, src_bgr, cfg_name
 
 
+def randomize_victim_in_place(
+    v: VictimSpec,
+    rng: random.Random | None = None,
+    vary_subtype: bool = True,
+) -> None:
+    """Mutate a maze victim's visual style (and optionally subtype) so every visit has a fresh look."""
+    r = rng if rng is not None else random
+    if v.type == "smiley":
+        fg_hex, bg_hex = _random_high_contrast_pair(r)
+        v.rotation_deg = r.uniform(-45.0, 45.0)
+        v.style = SmileyStyle(
+            stroke_color=fg_hex,
+            stroke_width=r.uniform(2.2, 5.8),
+            bg_color=bg_hex,
+            eye_shape=r.choice(["circle", "oval", "arc"]),
+        )
+        if vary_subtype:
+            if v.subtype.startswith("fake"):
+                v.subtype = r.choice(SYNTH_FAKE_SUBTYPES)
+            else:
+                v.subtype = r.choice(SYNTH_SMILEY_SUBTYPES)
+    elif v.type == "cognitive":
+        if vary_subtype:
+            v.subtype = r.choice(["harmed", "stable", "unharmed"])
+        presets = _COGNITIVE_RING_PRESETS.get(v.subtype)
+        if presets:
+            v.rings = list(r.choice(presets))
+
+
+def refresh_victim_gpu_material(renderer: PBRRenderer, v_item: GPUDrawItem, v: VictimSpec) -> None:
+    """Re-upload a victim's PBR texture set and release its previous GPU textures."""
+    old_mat = v_item.material
+    v_item.material = renderer.upload_material(generate_victim_pbr(v, size=128), metallic=0.0, repeat=False)
+    old_mat.albedo.release()
+    old_mat.roughness.release()
+    old_mat.normal.release()
+
+
 def export_32x32_dataset(
     maze: MazeData,
     victims: list[VictimSpec],
@@ -447,7 +485,8 @@ def export_32x32_dataset(
     synthesize_variations: bool = True,
     include_fakes: bool = True,
     synth_class_preset_idx: int = 0,
-    use_studio_1wall: bool = True,
+    use_studio_1wall: bool = False,
+    victim_items: dict[str, GPUDrawItem] | None = None,
 ) -> dict[str, Any]:
     """Render and export N labeled 32x32 samples with visibility verification."""
     solid_walls = collect_solid_walls(maze)
@@ -492,18 +531,11 @@ def export_32x32_dataset(
                 sp.c_pos, sp.c_rot, fisheye, rig.out_width, rig.out_height,
             )
         else:
-            # Sample until we find a physically reachable, unoccluded & FOV-visible victim pose
+            # Sample in-maze victim with visibility check, then vary its appearance after visit
             for _attempt in range(12):
-                if synthesize_variations and solid_walls:
-                    col, row, lvl, wside = rng.choice(solid_walls)
-                    subtype = synth_pool[idx % len(synth_pool)]
-                    cand_v = _build_synthetic_victim(
-                        col, row, lvl, wside, subtype,
-                        maze.settings.tile_size_m, maze.settings.wall_height_m, rng,
-                    )
-                else:
-                    cand_v = victims[idx % len(victims)] if idx < len(victims) else rng.choice(victims)
-
+                cand_v = victims[idx % len(victims)] if victims else None
+                if cand_v is None:
+                    break
                 cand_sp = sample_victim_render_pose(
                     maze, cand_v, wall_aabbs, pose_range, light_var, noise_var, base_lighting, rng=rng
                 )
@@ -524,27 +556,16 @@ def export_32x32_dataset(
                 missed += 1
                 continue
 
-            if synthesize_variations:
-                v_mesh = build_victim_mesh(maze, v)
-                temp_mat = renderer.upload_material(generate_victim_pbr(v, size=128), metallic=0.0, repeat=False)
-                temp_item = renderer.create_draw_item(v_mesh, temp_mat)
-                if temp_item is not None:
-                    renderer.static_items.append(temp_item)
+            renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
+            rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
+            src_bgr = read_gl_texture_bgr(rig.victim_cam.out_tex)
+            src_bgr = apply_sensor_noise(src_bgr, grain_sigma=sp.grain_sigma, jpeg_quality=sp.jpeg_quality)
 
-            try:
-                renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
-                rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
-                src_bgr = read_gl_texture_bgr(rig.victim_cam.out_tex)
-                src_bgr = apply_sensor_noise(src_bgr, grain_sigma=sp.grain_sigma, jpeg_quality=sp.jpeg_quality)
-            finally:
-                if temp_item is not None:
-                    renderer.static_items.pop()
-                    temp_item.vao.release()
-                    temp_item.shadow_vao.release()
-                if temp_mat is not None:
-                    temp_mat.albedo.release()
-                    temp_mat.roughness.release()
-                    temp_mat.normal.release()
+            # Vary this victim's appearance after it was visited so the next visit sees a fresh image
+            if synthesize_variations:
+                randomize_victim_in_place(v, rng=rng, vary_subtype=True)
+                if victim_items is not None and v.id in victim_items:
+                    refresh_victim_gpu_material(renderer, victim_items[v.id], v)
 
         iou = 0.0
         lbl = victim_label(v)

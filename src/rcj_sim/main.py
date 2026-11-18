@@ -20,6 +20,8 @@ from .dataset_exporter import (
     SYNTH_CLASS_PRESETS,
     _build_synthetic_victim,
     export_32x32_dataset,
+    randomize_victim_in_place,
+    refresh_victim_gpu_material,
     render_studio_victim_pose,
     sample_victim_render_pose,
 )
@@ -200,6 +202,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
     white_floor_item = None
     wall_item = None
     posts_item = None
+    victim_items: dict[str, object] = {}
     robot: RobotController
 
     def refresh_available_mazes() -> None:
@@ -212,6 +215,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
     def rebuild_scene_from_maze_data(new_maze: MazeData, reset_robot: bool = True) -> None:
         nonlocal maze, white_floor_item, wall_item, posts_item, robot
         renderer.static_items.clear()
+        victim_items.clear()
 
         extent = max(new_maze.cols, new_maze.rows) * new_maze.settings.tile_size_m
         renderer.maze_extent_m = extent
@@ -252,6 +256,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             v_item = renderer.create_draw_item(v_mesh, v_mat)
             if v_item:
                 renderer.static_items.append(v_item)
+                victim_items[v.id] = v_item
 
         maze = new_maze
         white_floor_item = new_white_item
@@ -642,6 +647,10 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
                     rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
                     loc_str = f"Floor {v.elevation_level} | Cell ({v.col},{v.row}) {v.wall_side}"
+                    if ui_state.dataset_synth_all:
+                        randomize_victim_in_place(v, vary_subtype=(ui_state.victim_view_idx == 0))
+                        if v.id in victim_items:
+                            refresh_victim_gpu_material(renderer, victim_items[v.id], v)  # type: ignore[arg-type]
 
                 globals()["_last_victim_grain"] = sp.grain_sigma
                 globals()["_last_victim_jpeg"] = sp.jpeg_quality
@@ -679,6 +688,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     include_fakes=(ui_state.victim_category_idx != 1),
                     synth_class_preset_idx=ui_state.dataset_synth_preset_idx,
                     use_studio_1wall=ui_state.dataset_studio_1wall,
+                    victim_items=victim_items,  # type: ignore[arg-type]
                 )
                 ui_state.dataset_status = (
                     f"Exported {res['count']} samples (GT:{res['gt_valid']} FP:{res['fp_saved']} Miss:{res['missed']})"

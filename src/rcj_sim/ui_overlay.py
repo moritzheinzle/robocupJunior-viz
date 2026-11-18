@@ -108,7 +108,7 @@ class UIState:
     dataset_save_fp: bool = True
     dataset_synth_all: bool = True
     dataset_synth_preset_idx: int = 0
-    dataset_studio_1wall: bool = True
+    dataset_studio_1wall: bool = False
     dataset_status: str = ""
     calib_json_path: str = "assets/fisheye_calib.json"
     calib_board_dir: str = "assets/checkerboards"
@@ -814,9 +814,9 @@ def draw_hud(
             _, ui_state.victim_view_idx = imgui.combo(
                 "Target", ui_state.victim_view_idx, v_labels
             )
-            _, ui_state.dataset_studio_1wall = imgui.checkbox("Studio 1-Wall + Floor (All Wall/Angle Configs)", ui_state.dataset_studio_1wall)
-            _, ui_state.dataset_synth_all = imgui.checkbox("Synthesize All Smiley & Fake Variations", ui_state.dataset_synth_all)
-            if ui_state.dataset_synth_all:
+            _, ui_state.dataset_synth_all = imgui.checkbox("Vary Victim Image After Every Visit", ui_state.dataset_synth_all)
+            _, ui_state.dataset_studio_1wall = imgui.checkbox("Use 3-Tile Studio (Instead of Maze)", ui_state.dataset_studio_1wall)
+            if ui_state.dataset_studio_1wall and ui_state.dataset_synth_all:
                 _, ui_state.dataset_synth_preset_idx = imgui.combo(
                     "Classes##ds",
                     ui_state.dataset_synth_preset_idx,
