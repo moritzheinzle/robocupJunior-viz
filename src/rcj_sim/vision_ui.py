@@ -156,7 +156,7 @@ def _draw_node_params(node: VisionNode) -> None:
     elif op == "distance_transform":
         _, p["metric"] = imgui.combo("Dist##dt", int(p.get("metric", 0)), ["L2", "L1"])
     elif op == "bitwise":
-        _, p["op"] = imgui.combo("Op##bw", int(p.get("op", 0)), ["Mask Img", "AND", "OR", "XOR", "Subtract"])
+        _, p["op"] = imgui.combo("Op##bw", int(p.get("op", 0)), ["Mask Img", "AND", "OR", "XOR", "Subtract", "Mask (White BG)"])
     elif op == "overlay":
         _, p["alpha"] = imgui.slider_float("Alpha##ov", float(p.get("alpha", 0.45)), 0.05, 1.0, "%.2f")
         _, p["color_idx"] = imgui.combo("Col##ov", int(p.get("color_idx", 0)), ["Green", "Cyan", "Yellow", "Red"])
@@ -181,10 +181,12 @@ def _draw_node_params(node: VisionNode) -> None:
         _, p["min_inner_contrast"] = imgui.slider_float("Contrast##sy", float(p.get("min_inner_contrast", 14.0)), 2.0, 60.0, "%.1f")
     elif op == "roi_crop":
         _, p["index"] = imgui.slider_int("ROI##rc", int(p.get("index", 0)), 0, 5)
-        _, p["pad"] = imgui.slider_int("Pad##rc", int(p.get("pad", 6)), 0, 60)
-        _, p["square_pad"] = imgui.checkbox("Square##rc", bool(p.get("square_pad", True)))
+        _, p["pad"] = imgui.slider_int("Pad##rc", int(p.get("pad", 0)), 0, 60)
+        _, p["square_pad"] = imgui.checkbox("Square##rc", bool(p.get("square_pad", False)))
         imgui.same_line()
         _, p["fit_view"] = imgui.checkbox("Fit##rc", bool(p.get("fit_view", False)))
+    elif op == "pad_square":
+        _, p["color"] = imgui.combo("Fill##ps", int(p.get("color", 0)), ["White (255)", "Black (0)", "Gray (128)"])
     elif op == "resize":
         _, p["preset"] = imgui.combo("Size##rs", int(p.get("preset", 1)), ["32x32", "64x64", "128x128", "Custom"])
         if int(p["preset"]) == 3:
@@ -244,6 +246,8 @@ def _ensure_editor(state: VisionState) -> None:
 def _draw_add_node_menu(state: VisionState, spawn_pos: tuple[float, float]) -> None:
     cats: dict[str, list[tuple[str, str]]] = {}
     for cat, op, title, _, _, _ in NODE_CATALOG:
+        if op in ("smiley_32x32", "symmetry_score"):
+            continue
         cats.setdefault(cat, []).append((op, title))
     for cat, items in cats.items():
         if imgui.begin_menu(cat):

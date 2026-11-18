@@ -39,9 +39,11 @@ def test_default_pipeline_outputs_32x32_binary_and_grayscale() -> None:
     assert set(np.unique(out_bin)).issubset({0, 255})
     assert g.last_roi_count >= 1
 
-    for n in g.nodes.values():
-        if n.op == "smiley_32x32":
-            n.params["mode"] = 0
+    assert not any(n.op == "smiley_32x32" for n in g.nodes.values())
+    for n in reversed(list(g.nodes.values())):
+        if n.op == "adaptive_thresh":
+            n.bypass = True
+            break
     g.mark_dirty()
     out_gray = g.evaluate(syn)
     assert out_gray.shape == (32, 32, 3)
@@ -164,6 +166,7 @@ def test_modular_64x64_roi_and_separate_basic_nodes() -> None:
     out = g.evaluate(syn)
     assert out.shape[:2] == (64, 64)
     assert g.last_roi_count >= 1
+    assert int(out[0, 0, 0]) == 255 and int(out[63, 63, 0]) == 255
 
     # Compose resize + invert separately
     g2 = VisionGraph()

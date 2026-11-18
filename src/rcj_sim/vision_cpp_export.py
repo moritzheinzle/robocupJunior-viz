@@ -198,6 +198,26 @@ def export_graph_to_cpp(graph: VisionGraph, out_path: Path | None = None) -> str
             lines.append(f"        if (mx <= 1.0f || (mn / mx) < {min_asp:.3f} || (mn / mx) > {max_asp:.3f}) continue;")
             lines.append(f"        {outs[1]}.push_back(c); cv::ellipse({outs[2]}, el, cv::Scalar(255), -1); cv::ellipse({outs[0]}, el, cv::Scalar(60, 255, 110), 2);")
             lines.append("    }")
+        elif op == "bitwise":
+            av, bv = in_var(node, 0), in_var(node, 1)
+            op_idx = int(p.get("op", 0))
+            if op_idx == 5:
+                lines.append(f"    cv::Mat {outs[0]}({av}.size(), {av}.type(), cv::Scalar::all(255));")
+                lines.append(f"    {av}.copyTo({outs[0]}, ensure_gray({bv}));")
+            elif op_idx == 0:
+                lines.append(f"    cv::Mat {outs[0]}; {av}.copyTo({outs[0]}, ensure_gray({bv}));")
+            else:
+                fn = ["cv::bitwise_and", "cv::bitwise_and", "cv::bitwise_or", "cv::bitwise_xor", "cv::subtract"][op_idx % 5]
+                lines.append(f"    cv::Mat {outs[0]}; {fn}({av}, {bv}, {outs[0]});")
+        elif op == "pad_square":
+            iv = in_var(node, 0)
+            val = (255, 0, 128)[max(0, min(2, int(p.get("color", 0))))]
+            lines.append(f"    cv::Mat {outs[0]} = {iv};")
+            lines.append(f"    if ({iv}.rows != {iv}.cols) {{")
+            lines.append(f"        int side = std::max({iv}.rows, {iv}.cols);")
+            lines.append(f"        int top = (side - {iv}.rows) / 2, left = (side - {iv}.cols) / 2;")
+            lines.append(f"        cv::copyMakeBorder({iv}, {outs[0]}, top, side - {iv}.rows - top, left, side - {iv}.cols - left, cv::BORDER_CONSTANT, cv::Scalar::all({val}));")
+            lines.append("    }")
         elif op == "roi_crop":
             cv_in = in_var(node, 0)
             iv = in_var(node, 1)

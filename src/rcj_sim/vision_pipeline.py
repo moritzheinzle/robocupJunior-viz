@@ -304,7 +304,15 @@ NODE_CATALOG: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, s
         "ROI Crop",
         [("Contours", "contours"), ("Base", "image")],
         [("Crop", "image")],
-        {"index": 0, "pad": 6, "square_pad": True, "fit_view": False},
+        {"index": 0, "pad": 0, "square_pad": False, "fit_view": False},
+    ),
+    (
+        "ROI / Smiley",
+        "pad_square",
+        "Pad to Square",
+        [("In", "image")],
+        [("Out", "image")],
+        {"color": 0},  # 0=White (255), 1=Black (0), 2=Gray (128)
     ),
     (
         "ROI / Smiley",
@@ -785,6 +793,10 @@ class VisionGraph:
                 abgr = _ensure_bgr(a)
                 m = _ensure_gray(b)
                 out = cv2.bitwise_and(abgr, abgr, mask=m)
+            elif op_idx == 5:
+                m = _ensure_gray(b)
+                out = np.full_like(a, 255)
+                out[m > 0] = a[m > 0]
             else:
                 ag = _ensure_bgr(a)
                 bg = _ensure_bgr(b)
@@ -1145,6 +1157,25 @@ class VisionGraph:
             pin_values[node.outputs[0].id] = out
             return out
 
+        if op == "pad_square":
+            img_in = get_in(node, 0)
+            if img_in is None:
+                return None
+            h, w = img_in.shape[:2]
+            if h == w:
+                out = img_in
+            else:
+                side = max(h, w)
+                val = (255, 0, 128)[max(0, min(2, int(p.get("color", 0))))]
+                shape = (side, side) if img_in.ndim == 2 else (side, side, img_in.shape[2])
+                out = np.full(shape, val, dtype=img_in.dtype)
+                y0 = (side - h) // 2
+                x0 = (side - w) // 2
+                out[y0 : y0 + h, x0 : x0 + w] = img_in
+            node.last_info = f"{out.shape[1]}x{out.shape[0]}"
+            pin_values[node.outputs[0].id] = out
+            return out
+
         if op == "resize":
             img_in = get_in(node, 0)
             if img_in is None:
@@ -1348,8 +1379,48 @@ class VisionGraph:
         return g
 
 
+def _wire_modular_ellipse_roi(
+    g: VisionGraph,
+    ell: VisionNode,
+    img_node: VisionNode,
+    size_preset: int,
+    x0: float,
+    y0: float,
+    binarize: bool = True,
+) -> None:
+    """Wire modular ellipse-mask (white outside) -> tight crop -> pad square -> resize -> CLAHE/thresh -> output."""
+    mask_w = g.add_node("bitwise", (x0, y0))
+    mask_w.params["op"] = 5  # Mask (White BG)
+    crop = g.add_node("roi_crop", (x0 + 190, y0))
+    crop.params.update({"index": 0, "pad": 0, "square_pad": False, "fit_view": False})
+    pad_sq = g.add_node("pad_square", (x0 + 380, y0))
+    pad_sq.params["color"] = 0  # White (255)
+    scale = g.add_node("resize", (x0 + 570, y0))
+    scale.params.update({"preset": size_preset, "interp": 0})
+    clahe_roi = g.add_node("clahe", (x0 + 760, y0))
+    clahe_roi.params.update({"clip_limit": 2.2, "tile_grid": 4})
+
+    g.add_link(img_node.outputs[0].id, mask_w.inputs[0].id)
+    g.add_link(ell.outputs[2].id, mask_w.inputs[1].id)
+    g.add_link(ell.outputs[1].id, crop.inputs[0].id)
+    g.add_link(mask_w.outputs[0].id, crop.inputs[1].id)
+    g.add_link(crop.outputs[0].id, pad_sq.inputs[0].id)
+    g.add_link(pad_sq.outputs[0].id, scale.inputs[0].id)
+    g.add_link(scale.outputs[0].id, clahe_roi.inputs[0].id)
+
+    if binarize:
+        ath_roi = g.add_node("adaptive_thresh", (x0 + 950, y0))
+        ath_roi.params.update({"method": 1, "block_size": 9, "c_val": 2, "invert": False})
+        out = g.add_node("output", (x0 + 1140, y0))
+        g.add_link(clahe_roi.outputs[0].id, ath_roi.inputs[0].id)
+        g.add_link(ath_roi.outputs[0].id, out.inputs[0].id)
+    else:
+        out = g.add_node("output", (x0 + 950, y0))
+        g.add_link(clahe_roi.outputs[0].id, out.inputs[0].id)
+
+
 def build_default_smiley_graph() -> VisionGraph:
-    """Create a ready-to-run smiley ROI detection pipeline ending in a 32x32 output."""
+    """Create a ready-to-run modular smiley ROI detection pipeline ending in a 32x32 output."""
     g = VisionGraph()
     src = g.add_node("source", (20, 60))
     clahe = g.add_node("clahe", (230, 60))
@@ -1358,8 +1429,6 @@ def build_default_smiley_graph() -> VisionGraph:
     morph = g.add_node("morphology", (230, 290))
     cnts = g.add_node("find_contours", (440, 290))
     ell = g.add_node("ellipse_filter", (650, 290))
-    s32 = g.add_node("smiley_32x32", (890, 290))
-    out = g.add_node("output", (1120, 290))
 
     g.add_link(src.outputs[0].id, clahe.inputs[0].id)
     g.add_link(clahe.outputs[0].id, blur.inputs[0].id)
@@ -1368,9 +1437,7 @@ def build_default_smiley_graph() -> VisionGraph:
     g.add_link(morph.outputs[0].id, cnts.inputs[0].id)
     g.add_link(cnts.outputs[0].id, ell.inputs[0].id)
     g.add_link(src.outputs[0].id, ell.inputs[1].id)
-    g.add_link(ell.outputs[1].id, s32.inputs[0].id)
-    g.add_link(clahe.outputs[0].id, s32.inputs[1].id)
-    g.add_link(s32.outputs[0].id, out.inputs[0].id)
+    _wire_modular_ellipse_roi(g, ell, clahe, size_preset=0, x0=880, y0=290, binarize=True)
     return g
 
 
@@ -1496,10 +1563,6 @@ def build_preset_graph(preset_idx: int) -> VisionGraph:
             "min_circularity": 0.35,
             "min_solidity": 0.55,
         })
-        s32 = g.add_node("smiley_32x32", (860, 300))
-        s32.params.update({"mode": 0, "index": 0, "pad": 4, "square_pad": True, "invert": False})
-        out = g.add_node("output", (1090, 300))
-
         g.add_link(src.outputs[0].id, gray.inputs[0].id)
         g.add_link(gray.outputs[0].id, clahe.inputs[0].id)
         g.add_link(clahe.outputs[0].id, blur.inputs[0].id)
@@ -1508,9 +1571,7 @@ def build_preset_graph(preset_idx: int) -> VisionGraph:
         g.add_link(morph.outputs[0].id, cnts.inputs[0].id)
         g.add_link(cnts.outputs[0].id, ell.inputs[0].id)
         g.add_link(src.outputs[0].id, ell.inputs[1].id)
-        g.add_link(ell.outputs[1].id, s32.inputs[0].id)
-        g.add_link(clahe.outputs[0].id, s32.inputs[1].id)
-        g.add_link(s32.outputs[0].id, out.inputs[0].id)
+        _wire_modular_ellipse_roi(g, ell, clahe, size_preset=0, x0=860, y0=300, binarize=False)
         return g
 
     if preset_idx == 6:
@@ -1537,15 +1598,6 @@ def build_preset_graph(preset_idx: int) -> VisionGraph:
             "min_circularity": 0.35,
             "min_solidity": 0.55,
         })
-        crop = g.add_node("roi_crop", (780, 300))
-        crop.params.update({"index": 0, "pad": 4, "square_pad": True, "fit_view": False})
-        scale = g.add_node("resize", (970, 300))
-        scale.params.update({"preset": 1, "width": 64, "height": 64, "interp": 0})
-        clahe2 = g.add_node("clahe", (1160, 300))
-        clahe2.params.update({"clip_limit": 2.2, "tile_grid": 4})
-        ath2 = g.add_node("adaptive_thresh", (1350, 300))
-        ath2.params.update({"method": 1, "block_size": 11, "c_val": 2, "invert": False})
-        out = g.add_node("output", (1540, 300))
 
         g.add_link(src.outputs[0].id, gray.inputs[0].id)
         g.add_link(gray.outputs[0].id, clahe1.inputs[0].id)
@@ -1555,12 +1607,7 @@ def build_preset_graph(preset_idx: int) -> VisionGraph:
         g.add_link(morph.outputs[0].id, cnts.inputs[0].id)
         g.add_link(cnts.outputs[0].id, ell.inputs[0].id)
         g.add_link(src.outputs[0].id, ell.inputs[1].id)
-        g.add_link(ell.outputs[1].id, crop.inputs[0].id)
-        g.add_link(gray.outputs[0].id, crop.inputs[1].id)
-        g.add_link(crop.outputs[0].id, scale.inputs[0].id)
-        g.add_link(scale.outputs[0].id, clahe2.inputs[0].id)
-        g.add_link(clahe2.outputs[0].id, ath2.inputs[0].id)
-        g.add_link(ath2.outputs[0].id, out.inputs[0].id)
+        _wire_modular_ellipse_roi(g, ell, gray, size_preset=1, x0=780, y0=300, binarize=True)
         return g
 
     return build_default_smiley_graph()
