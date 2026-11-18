@@ -1961,43 +1961,58 @@ def build_preset_graph(preset_idx: int) -> VisionGraph:
         return g
 
     if preset_idx == 8:
-        # All-yellow-safe ROI (Gray Adaptive OR HSV Saturation) -> ONNX CNN -> Gated Cognitive Ray-Sampler
+        # Non-white / Contrast Whole-Circle ROI -> 5-Class ONNX CNN -> Gated Cognitive Ray-Sampler
         g = VisionGraph()
-        src = g.add_node("source", (20, 160))
-        gray = g.add_node("grayscale", (210, 40))
+        src = g.add_node("source", (20, 180))
+
+        # Branch A: Non-white dark / low-brightness shapes (LAB L < 185)
+        gray = g.add_node("grayscale", (220, 40))
         gray.params["mode"] = 1  # LAB L
-        ath = g.add_node("adaptive_thresh", (400, 40))
-        ath.params.update({"method": 1, "block_size": 25, "c_val": 5, "invert": True})
+        th_l = g.add_node("threshold", (420, 40))
+        th_l.params.update({"mode": 1, "thresh": 185})  # THRESH_BINARY_INV
 
-        hsv_s = g.add_node("channel_split", (210, 260))
-        hsv_s.params.update({"space": 1, "channel": 1})  # HSV Saturation catches all-yellow targets
-        th_s = g.add_node("threshold", (400, 260))
-        th_s.params.update({"thresh": 48, "max_val": 255, "type": 0})
+        # Branch B: Any non-white color (BGR -> HSV -> Channel Split(S) -> Threshold > 42)
+        to_hsv = g.add_node("color_convert", (220, 240))
+        to_hsv.params["space"] = 0  # BGR2HSV
+        hsv_s = g.add_node("channel_split", (420, 240))
+        hsv_s.params["channel"] = 1  # HSV Saturation
+        th_s = g.add_node("threshold", (620, 240))
+        th_s.params.update({"mode": 0, "thresh": 42})  # THRESH_BINARY
 
-        lor = g.add_node("bitwise", (590, 140))
+        # Combine -> Fill Holes -> Close -> Whole-Circle Contours
+        lor = g.add_node("bitwise", (840, 130))
         lor.params["op"] = 2  # OR
-        fill = g.add_node("fill_holes", (750, 140))
-        morph = g.add_node("morphology", (920, 140))
+        fill = g.add_node("fill_holes", (1020, 130))
+        morph = g.add_node("morphology", (1200, 130))
         morph.params.update({"op": 1, "shape": 1, "ksize": 3, "iterations": 1})
-        cnts = g.add_node("find_contours", (1090, 140))
+        cnts = g.add_node("find_contours", (1380, 130))
         cnts.params.update({"mode": 0, "min_area": 140, "max_area": 70000})
-        ell = g.add_node("ellipse_filter", (1270, 140))
-        ell.params.update({"min_area": 160, "max_area": 65000, "min_aspect": 0.45, "max_aspect": 2.10, "min_circularity": 0.35, "min_solidity": 0.55})
+        ell = g.add_node("ellipse_filter", (1580, 130))
+        ell.params.update({
+            "min_area": 160,
+            "max_area": 65000,
+            "min_aspect": 0.45,
+            "min_circ": 0.42,
+            "min_inner_contrast": 0.0,
+        })
 
-        roi = g.add_node("roi_crop", (1090, 340))
+        # 32x32 Grayscale ROI -> 5-Class ONNX CNN (happy/sad/neutral/cognitive/unknown)
+        roi = g.add_node("roi_crop", (1380, 340))
         roi.params.update({"size": 32, "pad": 4, "index": 0})
-        clf = g.add_node("onnx_classifier", (1270, 340))
+        clf = g.add_node("onnx_classifier", (1580, 340))
         clf.params.update({"onnx_path": "models/smiley_32x32.onnx", "conf_thresh": 0.55})
 
-        cog = g.add_node("cognitive_rings", (1470, 140))
-        cog.params.update({"num_rays": 16, "sat_thresh": 50, "val_black": 65, "index": 0, "only_when_cognitive": True})
-        out = g.add_node("output", (1680, 140))
+        # Combined Output (draws Smiley CNN result OR runs 25-step Ray-Sampler when CNN == 'cognitive')
+        cog = g.add_node("cognitive_rings", (1800, 180))
+        cog.params.update({"num_rays": 16, "sat_thresh": 45, "val_black": 65, "index": 0, "only_when_cognitive": True})
+        out = g.add_node("output", (2020, 180))
 
         g.add_link(src.outputs[0].id, gray.inputs[0].id)
-        g.add_link(gray.outputs[0].id, ath.inputs[0].id)
-        g.add_link(src.outputs[0].id, hsv_s.inputs[0].id)
+        g.add_link(gray.outputs[0].id, th_l.inputs[0].id)
+        g.add_link(src.outputs[0].id, to_hsv.inputs[0].id)
+        g.add_link(to_hsv.outputs[0].id, hsv_s.inputs[0].id)
         g.add_link(hsv_s.outputs[0].id, th_s.inputs[0].id)
-        g.add_link(ath.outputs[0].id, lor.inputs[0].id)
+        g.add_link(th_l.outputs[0].id, lor.inputs[0].id)
         g.add_link(th_s.outputs[0].id, lor.inputs[1].id)
         g.add_link(lor.outputs[0].id, fill.inputs[0].id)
         g.add_link(fill.outputs[0].id, morph.inputs[0].id)
