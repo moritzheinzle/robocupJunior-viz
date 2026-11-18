@@ -731,7 +731,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     ui_state.sim_det_right_glo = globals()["_sim_det_r_tex"].glo
 
             if robot.victim_signal.cfg.enabled:
-                robot.victim_signal.update(dt, cur_tile, best_det)
+                robot.victim_signal.update(dt, cur_tile, best_det, wall_ok=robot.has_right_wall())
 
         # 4. ImGui HUD
         imgui.new_frame()

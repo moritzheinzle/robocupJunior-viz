@@ -87,6 +87,7 @@ class VictimSignalController:
         dt: float,
         tile: tuple[int, int, int],
         detection: tuple[str, float] | None,
+        wall_ok: bool = True,
     ) -> bool:
         """Advance signal timer, re-arm on new field entry, and check N-of-M frame consensus."""
         if self.reported_tile is not None and tile != self.reported_tile:
@@ -108,7 +109,8 @@ class VictimSignalController:
         while len(self.vote_history) >= win:
             self.vote_history.popleft()
 
-        lbl = detection[0].lower() if (detection is not None and detection[0].lower() in self._VALID_LABELS) else None
+        eff_det = detection if wall_ok else None
+        lbl = eff_det[0].lower() if (eff_det is not None and eff_det[0].lower() in self._VALID_LABELS) else None
         self.vote_history.append(lbl)
 
         counts = Counter(v for v in self.vote_history if v is not None)
@@ -240,13 +242,22 @@ class RobotController:
         self.tof_fl = self.tof_left_front
         self.tof_fr = self.tof_right_front
 
+    def has_right_wall(self) -> bool:
+        """True only when BOTH right-side ToF sensors detect a wall."""
+        thresh = self.maze.settings.tile_size_m * 0.72 - 0.072
+        return self.tof_right_front < thresh and self.tof_right_rear < thresh
+
+    def has_left_wall(self) -> bool:
+        """True only when BOTH left-side ToF sensors detect a wall."""
+        thresh = self.maze.settings.tile_size_m * 0.72 - 0.072
+        return self.tof_left_front < thresh and self.tof_left_rear < thresh
+
     def _compute_pid_drive(self, dt: float) -> tuple[float, float]:
-        """Corridor-centering / wall-following PID with clean 90/180-deg turn state machine."""
+        """Corridor-centering + dual-side-ToF wall-angle PID with clean 90/180-deg turns."""
         d_front = self.tof_front
         d_left = self.tof_left
         d_right = self.tof_right
-        d_fl = self.tof_fl
-        d_fr = self.tof_fr
+        side_mount = 0.072
 
         if self._turning:
             self.nav_state = "TURN"
@@ -260,13 +271,12 @@ class RobotController:
             ang_vel = max(-2.4, min(2.4, err * 4.5))
             return 0.0, ang_vel
 
-        # Trigger clean in-place turn when approaching front wall
-        if d_front < 0.145:
+        # Front sensors are mounted at +0.072m forward; turn when ~0.085m from sensor (~0.157m from center)
+        if d_front < 0.085:
             self._turning = True
             self.nav_state = "TURN"
-            # Snap current heading to nearest 90-deg cardinal axis, then turn 90 or 180
             base_cardinal = round(self.yaw_rad / (math.pi * 0.5)) * (math.pi * 0.5)
-            open_thresh = self.maze.settings.tile_size_m * 0.72
+            open_thresh = self.maze.settings.tile_size_m * 0.68 - side_mount
             left_open = d_left > open_thresh
             right_open = d_right > open_thresh
             if left_open and not right_open:
@@ -282,20 +292,30 @@ class RobotController:
             return 0.0, 0.0
 
         self.nav_state = "FOLLOW"
-        half_corridor = self.maze.settings.tile_size_m * 0.5
-        wall_thresh = self.maze.settings.tile_size_m * 0.85
+        target_side = self.maze.settings.tile_size_m * 0.5 - side_mount
+        wall_thresh = self.maze.settings.tile_size_m * 0.78 - side_mount
         offset_m = self.pid.wall_offset_cm * 0.01
 
         has_left = d_left < wall_thresh
         has_right = d_right < wall_thresh
+        ang_align = 0.0
+        if self.has_left_wall():
+            ang_align += (self.tof_left_front - self.tof_left_rear) * 1.6
+        if self.has_right_wall():
+            ang_align += (self.tof_right_rear - self.tof_right_front) * 1.6
+        if self.has_left_wall() and self.has_right_wall():
+            ang_align *= 0.5
+
         if has_left and has_right:
-            error = (d_left - d_right) * 0.5 + offset_m
+            error = (d_left - d_right) * 0.5 + ang_align + offset_m
         elif has_right:
-            error = (half_corridor - d_right) + offset_m
+            error = (target_side - d_right) + ang_align + offset_m
         elif has_left:
-            error = (d_left - half_corridor) + offset_m
+            error = (d_left - target_side) + ang_align + offset_m
         else:
-            error = (d_fl - d_fr) * 0.35 + offset_m
+            # Open intersection: gently hold nearest 90-degree cardinal heading
+            base_cardinal = round(self.yaw_rad / (math.pi * 0.5)) * (math.pi * 0.5)
+            error = _wrap_angle(base_cardinal - self.yaw_rad) * 0.25 + offset_m
 
         self.last_pid_error = error
         self._pid_integral = max(-0.20, min(0.20, self._pid_integral + error * dt))

@@ -119,6 +119,15 @@ def test_victim_signal_stand_blink_consensus_and_new_tile_rearm() -> None:
     assert vs.signal_label == "cognitive"
     assert vs.total_victims_found == 3
 
+    # wall_ok=False (right ToFs don't both see a wall) -> must NOT trigger stand & blink
+    tile_d = (0, 2, 0)
+    for _ in range(55):
+        vs.update(0.1, tile_d, None, wall_ok=False)
+    for _ in range(6):
+        assert vs.update(0.05, tile_d, ("happy", 0.95), wall_ok=False) is False
+    assert vs.signaling is False
+    assert vs.total_victims_found == 3
+
 
 def test_7_tof_sensor_layout(tmp_path: Path) -> None:
     from rcj_sim.mesh_builder import build_walls_mesh
