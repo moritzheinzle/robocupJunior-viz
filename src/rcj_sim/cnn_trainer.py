@@ -421,3 +421,100 @@ def evaluate_onnx_on_samples(
         else:
             errors.append((int(s.idx), str(s.label), pred_lbl, pred_conf))
     return correct / len(samples), total_ms / len(samples), errors
+
+
+def evaluate_onnx_detailed(
+    net: Any,
+    samples: list[Any],
+    classes: list[str],
+    input_size: int,
+    conf_thresh: float = 0.55,
+) -> dict[str, Any]:
+    """Compute accuracy, ms/ROI, confusion matrix, per-class P/R/F1, and per-sample results."""
+    cm_labels = list(classes)
+    for s in samples:
+        if s.label not in cm_labels:
+            cm_labels.append(str(s.label))
+    lbl_to_i = {c: i for i, c in enumerate(cm_labels)}
+    n_cls = len(cm_labels)
+    cm = [[0] * n_cls for _ in range(n_cls)]
+
+    sample_results: dict[int, tuple[str, float, bool]] = {}
+    errors: list[tuple[int, str, str, float]] = []
+    correct = 0
+    low_conf = 0
+    total_ms = 0.0
+
+    for s in samples:
+        pred_lbl, pred_conf, _probs, dt_ms = predict_onnx_sample(net, s.image_u8, classes, input_size)
+        total_ms += dt_ms
+        is_ok = pred_lbl == s.label
+        if is_ok:
+            correct += 1
+        else:
+            errors.append((int(s.idx), str(s.label), pred_lbl, pred_conf))
+        if pred_conf < conf_thresh:
+            low_conf += 1
+        sample_results[int(s.idx)] = (pred_lbl, pred_conf, is_ok)
+        ti = lbl_to_i.get(str(s.label))
+        pi = lbl_to_i.get(pred_lbl)
+        if ti is not None and pi is not None:
+            cm[ti][pi] += 1
+
+    per_class: list[dict[str, Any]] = []
+    for i, cname in enumerate(cm_labels):
+        tp = cm[i][i]
+        fp = sum(cm[r][i] for r in range(n_cls) if r != i)
+        fn = sum(cm[i][c] for c in range(n_cls) if c != i)
+        sup = sum(cm[i])
+        prec = tp / max(tp + fp, 1)
+        rec = tp / max(tp + fn, 1)
+        f1 = (2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
+        per_class.append({
+            "class": cname,
+            "precision": prec,
+            "recall": rec,
+            "f1": f1,
+            "support": sup,
+        })
+
+    n = len(samples)
+    return {
+        "accuracy": (correct / n) if n else 0.0,
+        "avg_ms": (total_ms / n) if n else 0.0,
+        "total": n,
+        "low_conf_count": low_conf,
+        "cm_labels": cm_labels,
+        "cm_matrix": cm,
+        "per_class": per_class,
+        "sample_results": sample_results,
+        "errors": errors,
+    }
+
+
+def perturb_image_for_test(
+    image_u8: np.ndarray,
+    noise_sigma: float = 0.0,
+    brightness_delta: float = 0.0,
+    blur_k: int = 0,
+    h_flip: bool = False,
+    rot_deg: float = 0.0,
+) -> np.ndarray:
+    """Apply interactive perturbations to a grayscale uint8 ROI for ONNX robustness testing."""
+    out = cv2.cvtColor(image_u8, cv2.COLOR_BGR2GRAY) if image_u8.ndim == 3 else image_u8.copy()
+    h, w = out.shape[:2]
+    if h_flip:
+        out = cv2.flip(out, 1)
+    if abs(rot_deg) > 0.5:
+        M = cv2.getRotationMatrix2D((w * 0.5, h * 0.5), float(rot_deg), 1.0)
+        out = cv2.warpAffine(out, M, (w, h), borderMode=cv2.BORDER_REPLICATE)
+    if blur_k >= 3:
+        k = blur_k if blur_k % 2 == 1 else blur_k + 1
+        out = cv2.GaussianBlur(out, (k, k), 0.0)
+    if abs(brightness_delta) > 0.5 or noise_sigma > 0.1:
+        f = out.astype(np.float32) + float(brightness_delta)
+        if noise_sigma > 0.1:
+            rng = np.random.default_rng(42)
+            f = f + rng.normal(0.0, float(noise_sigma), f.shape).astype(np.float32)
+        out = np.clip(f, 0.0, 255.0).astype(np.uint8)
+    return out

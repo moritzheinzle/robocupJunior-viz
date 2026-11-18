@@ -86,3 +86,46 @@ def test_dataset_explorer_cnn_tester(tmp_path: Path) -> None:
     assert 0.0 <= acc <= 1.0
     assert avg_ms >= 0.0
     assert len(errs) in (0, 1, 2)
+
+    from rcj_sim.cnn_trainer import evaluate_onnx_detailed, perturb_image_for_test
+    ev = evaluate_onnx_detailed(net, samples, classes, in_sz, conf_thresh=0.55)
+    assert ev["total"] == 2
+    assert len(ev["cm_matrix"]) == 2 and len(ev["cm_matrix"][0]) == 2
+    assert len(ev["per_class"]) == 2
+    assert len(ev["sample_results"]) == 2
+    pert = perturb_image_for_test(img, noise_sigma=5.0, brightness_delta=10.0, blur_k=3, h_flip=True, rot_deg=15.0)
+    assert pert.shape == (32, 32) and pert.dtype == np.uint8
+
+
+def test_victim_view_presets_roundtrip(tmp_path: Path) -> None:
+    from rcj_sim.ui_overlay import UIState
+    from rcj_sim.victim_presets import (
+        delete_victim_preset,
+        list_victim_presets,
+        load_last_victim_preset,
+        load_victim_preset,
+        save_victim_preset,
+    )
+
+    st = UIState()
+    st.pose_range.dist_min_cm = 4.5
+    st.smiley_var.rot_max_deg = 180.0
+    st.dataset_samples = 777
+    st.dataset_group_unknown = False
+
+    save_victim_preset(tmp_path, "Hard 360", st)
+    assert "Hard_360" in list_victim_presets(tmp_path)
+
+    st2 = UIState()
+    assert load_victim_preset(tmp_path, "Hard_360", st2)
+    assert st2.pose_range.dist_min_cm == 4.5
+    assert st2.smiley_var.rot_max_deg == 180.0
+    assert st2.dataset_samples == 777
+    assert st2.dataset_group_unknown is False
+
+    st3 = UIState()
+    assert load_last_victim_preset(tmp_path, st3)
+    assert st3.dataset_samples == 777
+
+    assert delete_victim_preset(tmp_path, "Hard_360")
+    assert "Hard_360" not in list_victim_presets(tmp_path)

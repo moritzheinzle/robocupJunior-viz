@@ -7,6 +7,12 @@ from pathlib import Path
 import random
 from imgui_bundle import imgui
 from .dataset_explorer import DatasetExplorerState, draw_dataset_explorer_tab
+from .victim_presets import (
+    delete_victim_preset,
+    list_victim_presets,
+    load_victim_preset,
+    save_victim_preset,
+)
 from .dataset_exporter import SYNTH_CLASS_PRESETS
 from .fisheye_rig import DualFisheyeRig, FisheyeParams, calibrate_fisheye_from_checkerboards
 from .live_api import LiveRunServer
@@ -112,6 +118,9 @@ class UIState:
     victim_category_idx: int = 0  # 0=All, 1=Valid Smileys, 2=Valid Cognitive, 3=Fake/Decoys
     victim_view_idx: int = 0
     victim_view_info: str = "Press the button to capture a randomized 3D fisheye view of a victim."
+    victim_preset_name: str = "default"
+    victim_preset_idx: int = 0
+    victim_preset_status: str = ""
     light_var: LightingVarianceConfig = field(default_factory=LightingVarianceConfig)
     pose_range: RobotPoseRangeConfig = field(default_factory=RobotPoseRangeConfig)
     noise_var: NoiseVarianceConfig = field(default_factory=NoiseVarianceConfig)
@@ -480,9 +489,12 @@ def _setup_workspace_dockspace(
             db.dock_builder_dock_window("Vision Cameras", left_id)
             db.dock_builder_dock_window("Vision Node Graph", right_id)
         elif ws_id == 4:
-            _, left_id, right_id = db.dock_builder_split_node_py(dockspace_id, imgui.Dir.left, 0.72)
+            _, left_id, right_id = db.dock_builder_split_node_py(dockspace_id, imgui.Dir.left, 0.58)
+            _, r_top_id, r_bot_id = db.dock_builder_split_node_py(right_id, imgui.Dir.up, 0.38)
             db.dock_builder_dock_window("Dataset Grid", left_id)
-            db.dock_builder_dock_window("Sample Inspector", right_id)
+            db.dock_builder_dock_window("Sample Inspector", r_top_id)
+            db.dock_builder_dock_window("Train CNN & Export ONNX", r_bot_id)
+            db.dock_builder_dock_window("CNN Tester (ONNX)", r_bot_id)
 
         db.dock_builder_finish(dockspace_id)
 
@@ -850,6 +862,36 @@ def draw_hud(
             imgui.text("Victim 3D Fisheye Inspector")
             imgui.text_disabled("Captures a real 3D PBR fisheye view from a")
             imgui.text_disabled("physically valid, randomized camera pose.")
+            if imgui.collapsing_header("Victim View Presets (Save / Load)##vp", imgui.TreeNodeFlags_.default_open):
+                root_p = Path(__file__).resolve().parents[2]
+                vp_list = list_victim_presets(root_p)
+                if vp_list:
+                    ui_state.victim_preset_idx = min(ui_state.victim_preset_idx, len(vp_list) - 1)
+                    imgui.push_item_width(150.0)
+                    _, ui_state.victim_preset_idx = imgui.combo("##vp_sel", ui_state.victim_preset_idx, vp_list)
+                    imgui.pop_item_width()
+                    imgui.same_line()
+                    if imgui.button("Load##vp"):
+                        sel_name = vp_list[ui_state.victim_preset_idx]
+                        if load_victim_preset(root_p, sel_name, ui_state):
+                            ui_state.victim_preset_name = sel_name
+                            ui_state.victim_preset_status = f"Loaded '{sel_name}'"
+                    imgui.same_line()
+                    if imgui.button("Del##vp"):
+                        sel_name = vp_list[ui_state.victim_preset_idx]
+                        if delete_victim_preset(root_p, sel_name):
+                            ui_state.victim_preset_status = f"Deleted '{sel_name}'"
+                else:
+                    imgui.text_disabled("No saved presets yet.")
+                imgui.push_item_width(150.0)
+                _, ui_state.victim_preset_name = imgui.input_text("##vp_name", ui_state.victim_preset_name)
+                imgui.pop_item_width()
+                imgui.same_line()
+                if imgui.button("Save Preset##vp"):
+                    p_out = save_victim_preset(root_p, ui_state.victim_preset_name, ui_state)
+                    ui_state.victim_preset_status = f"Saved '{p_out.stem}'"
+                if ui_state.victim_preset_status:
+                    imgui.text_disabled(ui_state.victim_preset_status)
             imgui.separator()
             cat_labels = [
                 f"All Victims ({len(maze.victims)})",

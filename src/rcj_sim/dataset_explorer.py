@@ -14,8 +14,9 @@ import numpy as np
 from .cnn_trainer import (
     TrainState,
     deploy_onnx_to_cm5,
-    evaluate_onnx_on_samples,
+    evaluate_onnx_detailed,
     load_onnx_classifier,
+    perturb_image_for_test,
     predict_onnx_sample,
     start_cnn_training,
 )
@@ -49,7 +50,23 @@ class CnnTesterState:
     batch_acc: float | None = None
     batch_ms: float = 0.0
     batch_total: int = 0
+    low_conf_count: int = 0
     batch_errors: list[tuple[int, str, str, float]] = field(default_factory=list)
+    cm_labels: list[str] = field(default_factory=list)
+    cm_matrix: list[list[int]] = field(default_factory=list)
+    per_class_rows: list[dict[str, Any]] = field(default_factory=list)
+    sample_results: dict[int, tuple[str, float, bool]] = field(default_factory=dict)
+    conf_thresh: float = 0.55
+    test_filter_idx: int = 0  # 0=All, 1=Misclassified, 2=Low Conf, 3=Correct
+    noise_sigma: float = 0.0
+    brightness_delta: float = 0.0
+    blur_k: int = 0
+    rot_deg: float = 0.0
+    h_flip: bool = False
+    last_perturb_key: tuple[float, float, int, float, bool] = (0.0, 0.0, 0, 0.0, False)
+    test_preview_glo: int = 0
+    _test_preview_tex: moderngl.Texture | None = None
+    _last_perturbed_u8: np.ndarray | None = None
 
 
 @dataclass
@@ -132,13 +149,23 @@ def load_dataset(state: DatasetExplorerState, root_dir: Path) -> None:
 
 
 def filtered_samples(state: DatasetExplorerState) -> list[DatasetSample]:
-    if state.filter_class_idx <= 0:
-        return state.samples
-    classes = list(state.class_counts.keys())
-    if state.filter_class_idx - 1 >= len(classes):
-        return state.samples
-    target = classes[state.filter_class_idx - 1]
-    return [s for s in state.samples if s.label == target]
+    items = state.samples
+    if state.filter_class_idx > 0:
+        classes = list(state.class_counts.keys())
+        if state.filter_class_idx - 1 < len(classes):
+            target = classes[state.filter_class_idx - 1]
+            items = [s for s in items if s.label == target]
+    tf = state.tester.test_filter_idx
+    sr = state.tester.sample_results
+    if tf > 0 and sr:
+        cth = state.tester.conf_thresh
+        if tf == 1:
+            items = [s for s in items if s.idx in sr and not sr[s.idx][2]]
+        elif tf == 2:
+            items = [s for s in items if s.idx in sr and sr[s.idx][1] < cth]
+        elif tf == 3:
+            items = [s for s in items if s.idx in sr and sr[s.idx][2]]
+    return items
 
 
 def _persist_dataset(state: DatasetExplorerState, ds_path: Path) -> None:
@@ -210,7 +237,7 @@ def sync_dataset_textures(ctx: moderngl.Context, state: DatasetExplorerState) ->
     vis = filtered_samples(state)
     start = state.page * state.page_size
     page_items = vis[start : start + state.page_size]
-    page_key = (state.filter_class_idx, state.page, len(vis))
+    page_key = (state.filter_class_idx, state.tester.test_filter_idx, state.page, len(vis))
 
     if state._tex_dirty or state._last_page_key != page_key:
         state._last_page_key = page_key
@@ -229,8 +256,16 @@ def sync_dataset_textures(ctx: moderngl.Context, state: DatasetExplorerState) ->
         sel = state.samples[state.selected_sample_idx]
         state._preview_tex = upload_bgr_to_gl_texture(ctx, state._preview_tex, sel.image_u8)
         state.preview_glo = state._preview_tex.glo
+        if state.tester._last_perturbed_u8 is not None:
+            state.tester._test_preview_tex = upload_bgr_to_gl_texture(
+                ctx, state.tester._test_preview_tex, state.tester._last_perturbed_u8
+            )
+            state.tester.test_preview_glo = state.tester._test_preview_tex.glo
+        else:
+            state.tester.test_preview_glo = state.preview_glo
     else:
         state.preview_glo = 0
+        state.tester.test_preview_glo = 0
 
 
 def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> None:
@@ -257,6 +292,19 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
         if fc:
             state.filter_class_idx = new_f
             state.page = 0
+
+        if state.tester.sample_results:
+            imgui.same_line(spacing=8.0)
+            imgui.push_item_width(145.0)
+            tf_c, new_tf = imgui.combo(
+                "Eval##tstf",
+                state.tester.test_filter_idx,
+                ["All", "Misclassified", "Low Conf", "Correct"],
+            )
+            imgui.pop_item_width()
+            if tf_c:
+                state.tester.test_filter_idx = new_tf
+                state.page = 0
 
         vis = filtered_samples(state)
         total_pages = max(1, (len(vis) + state.page_size - 1) // state.page_size)
@@ -304,13 +352,21 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
                     imgui.table_next_row()
                 imgui.table_set_column_index(i % cols)
                 is_sel = state.selected_sample_idx == s.idx
+                sr_entry = state.tester.sample_results.get(s.idx)
                 if is_sel:
                     imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
+                elif sr_entry is not None:
+                    if not sr_entry[2]:
+                        imgui.push_style_color(imgui.Col_.button, (0.76, 0.18, 0.18, 0.85))
+                    elif sr_entry[1] < state.tester.conf_thresh:
+                        imgui.push_style_color(imgui.Col_.button, (0.82, 0.56, 0.12, 0.85))
+                    else:
+                        imgui.push_style_color(imgui.Col_.button, (0.14, 0.55, 0.28, 0.65))
                 if i < len(state.thumb_glos):
                     if imgui.image_button(f"##ds_thumb_{i}", imgui.ImTextureRef(state.thumb_glos[i]), (56.0, 56.0), uv0=(0, 1), uv1=(1, 0)):
                         state.selected_sample_idx = s.idx
                         state.relabel_text = s.label
-                if is_sel:
+                if is_sel or sr_entry is not None:
                     imgui.pop_style_color()
                 imgui.text_disabled(s.label[:11])
             imgui.end_table()
@@ -399,9 +455,9 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
     # ---- WINDOW 4: CNN Tester (ONNX) ----
     if imgui.begin("CNN Tester (ONNX)"):
         tst = state.tester
-        _, tst.onnx_path = imgui.input_text("ONNX Model##tst", tst.onnx_path)
-        if imgui.button("Load Model##tst"):
-            p_onnx = Path(tst.onnx_path.strip())
+
+        def _load_tester_model(raw_path: str) -> None:
+            p_onnx = Path(raw_path.strip())
             if not p_onnx.is_absolute():
                 p_onnx = root_dir / p_onnx
             try:
@@ -413,81 +469,177 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
                 tst.last_sample_idx = None
                 tst.batch_acc = None
                 tst.batch_errors.clear()
+                tst.cm_labels.clear()
+                tst.cm_matrix.clear()
+                tst.per_class_rows.clear()
+                tst.sample_results.clear()
                 tst.status_msg = f"Loaded {p_onnx.name} ({in_sz}x{in_sz}, {len(classes)} classes)"
             except Exception as exc:
                 tst._net = None
                 tst._loaded_key = None
                 tst.status_msg = f"Load err: {exc}"
+
+        imgui.push_item_width(220.0)
+        _, tst.onnx_path = imgui.input_text("ONNX##tst", tst.onnx_path)
+        imgui.pop_item_width()
+        imgui.same_line()
+        if imgui.button("Load##tst"):
+            _load_tester_model(tst.onnx_path)
         imgui.same_line()
         if imgui.button("Use Trained##tst"):
             tst.onnx_path = ts.out_onnx
-            p_onnx = Path(tst.onnx_path.strip())
-            if not p_onnx.is_absolute():
-                p_onnx = root_dir / p_onnx
-            if p_onnx.is_file():
-                try:
-                    net, classes, in_sz = load_onnx_classifier(p_onnx)
-                    tst._net = net
-                    tst.classes = classes
-                    tst.input_size = in_sz
-                    tst._loaded_key = (str(p_onnx), p_onnx.stat().st_mtime)
-                    tst.last_sample_idx = None
-                    tst.batch_acc = None
-                    tst.batch_errors.clear()
-                    tst.status_msg = f"Loaded {p_onnx.name} ({in_sz}x{in_sz}, {len(classes)} classes)"
-                except Exception as exc:
-                    tst.status_msg = f"Load err: {exc}"
+            _load_tester_model(tst.onnx_path)
+        _, tst.conf_thresh = imgui.slider_float("Conf Thresh (Unknown Fallback)##tst", tst.conf_thresh, 0.10, 0.99, "%.2f")
         imgui.text_wrapped(tst.status_msg)
         imgui.separator()
 
-        if tst._net is not None:
-            if state.selected_sample_idx is not None and 0 <= state.selected_sample_idx < len(state.samples):
-                sel = state.samples[state.selected_sample_idx]
-                if tst.last_sample_idx != sel.idx or tst.last_model_key != tst._loaded_key:
-                    pred, conf, probs, dt_ms = predict_onnx_sample(
-                        tst._net, sel.image_u8, tst.classes, tst.input_size
-                    )
-                    tst.last_sample_idx = sel.idx
-                    tst.last_model_key = tst._loaded_key
-                    tst.last_pred = pred
-                    tst.last_conf = conf
-                    tst.last_probs = probs
-                    tst.last_ms = dt_ms
+        if tst._net is not None and imgui.begin_tab_bar("##TesterTabs"):
+            if imgui.begin_tab_item("Live Test Pad")[0]:
+                if state.samples and imgui.button("Pick Random Sample##tst"):
+                    import random as _rnd
+                    r_idx = _rnd.randrange(len(state.samples))
+                    state.selected_sample_idx = state.samples[r_idx].idx
+                    state.relabel_text = state.samples[r_idx].label
 
-                match = tst.last_pred == sel.label
-                col = (0.18, 0.82, 0.42, 1.0) if match else (0.95, 0.28, 0.25, 1.0)
-                imgui.text(f"Selected #{sel.idx} | True: {sel.label}")
-                imgui.text_colored(col, f"Pred: {tst.last_pred} ({tst.last_conf * 100:.1f}%)  [{tst.last_ms:.2f} ms]")
-                for cname, prob in tst.last_probs:
-                    imgui.progress_bar(float(prob), (-1, 16.0), f"{cname}: {prob * 100:.1f}%")
-            else:
-                imgui.text_disabled("Select a sample in Dataset Grid to test live.")
+                if state.selected_sample_idx is not None and 0 <= state.selected_sample_idx < len(state.samples):
+                    sel = state.samples[state.selected_sample_idx]
+                    pkey = (tst.noise_sigma, tst.brightness_delta, tst.blur_k, tst.rot_deg, tst.h_flip)
+                    if (
+                        tst.last_sample_idx != sel.idx
+                        or tst.last_model_key != tst._loaded_key
+                        or tst.last_perturb_key != pkey
+                    ):
+                        pert = perturb_image_for_test(
+                            sel.image_u8,
+                            noise_sigma=tst.noise_sigma,
+                            brightness_delta=tst.brightness_delta,
+                            blur_k=tst.blur_k,
+                            h_flip=tst.h_flip,
+                            rot_deg=tst.rot_deg,
+                        )
+                        tst._last_perturbed_u8 = pert
+                        pred, conf, probs, dt_ms = predict_onnx_sample(
+                            tst._net, pert, tst.classes, tst.input_size
+                        )
+                        tst.last_sample_idx = sel.idx
+                        tst.last_model_key = tst._loaded_key
+                        tst.last_perturb_key = pkey
+                        tst.last_pred = pred
+                        tst.last_conf = conf
+                        tst.last_probs = probs
+                        tst.last_ms = dt_ms
 
-            imgui.separator()
-            if imgui.button(f"Test All Loaded Samples ({len(state.samples)})##tst", (-1, 28.0)) and state.samples:
-                acc, avg_ms, errs = evaluate_onnx_on_samples(
-                    tst._net, state.samples, tst.classes, tst.input_size
-                )
-                tst.batch_acc = acc
-                tst.batch_ms = avg_ms
-                tst.batch_total = len(state.samples)
-                tst.batch_errors = errs
+                    if tst.test_preview_glo != 0:
+                        imgui.image(imgui.ImTextureRef(tst.test_preview_glo), (84.0, 84.0), uv0=(0, 1), uv1=(1, 0))
+                        imgui.same_line(spacing=12.0)
+                    imgui.begin_group()
+                    eff_pred = tst.last_pred if tst.last_conf >= tst.conf_thresh else "unknown (low conf)"
+                    match = tst.last_pred == sel.label and tst.last_conf >= tst.conf_thresh
+                    col = (0.18, 0.82, 0.42, 1.0) if match else ((0.95, 0.72, 0.20, 1.0) if tst.last_conf < tst.conf_thresh else (0.95, 0.28, 0.25, 1.0))
+                    imgui.text(f"Sample #{sel.idx} | True: {sel.label}")
+                    imgui.text_colored(col, f"Pred: {eff_pred} ({tst.last_conf * 100:.1f}%)")
+                    imgui.text_disabled(f"Latency: {tst.last_ms:.2f} ms")
+                    imgui.end_group()
 
-            if tst.batch_acc is not None:
-                n_ok = tst.batch_total - len(tst.batch_errors)
-                acc_col = (0.18, 0.82, 0.42, 1.0) if tst.batch_acc >= 0.9 else (0.95, 0.72, 0.20, 1.0)
-                imgui.text_colored(
-                    acc_col,
-                    f"Dataset Acc: {n_ok}/{tst.batch_total} ({tst.batch_acc * 100:.1f}%) | {tst.batch_ms:.2f} ms/ROI",
-                )
-                if tst.batch_errors:
-                    imgui.text(f"Misclassified ({len(tst.batch_errors)}):")
-                    if imgui.begin_child("##TstErrList", (0.0, 140.0), imgui.ChildFlags_.borders):
-                        for err_idx, true_l, pred_l, conf in tst.batch_errors[:200]:
-                            if imgui.selectable(f"#{err_idx}: {true_l} -> {pred_l} ({conf * 100:.0f}%)", state.selected_sample_idx == err_idx)[0]:
-                                state.selected_sample_idx = err_idx
-                                state.relabel_text = true_l
-                    imgui.end_child()
+                    for cname, prob in tst.last_probs:
+                        imgui.progress_bar(float(prob), (-1, 15.0), f"{cname}: {prob * 100:.1f}%")
+
+                    imgui.separator()
+                    imgui.text("Perturbation Stress-Test:")
+                    imgui.push_item_width(140.0)
+                    _, tst.noise_sigma = imgui.slider_float("Noise##tstp", tst.noise_sigma, 0.0, 35.0, "%.1f")
+                    imgui.same_line()
+                    _, tst.brightness_delta = imgui.slider_float("Bright##tstp", tst.brightness_delta, -80.0, 80.0, "%.0f")
+                    _, tst.rot_deg = imgui.slider_float("Rot##tstp", tst.rot_deg, -180.0, 180.0, "%.0f deg")
+                    imgui.same_line()
+                    _, tst.blur_k = imgui.slider_int("Blur##tstp", tst.blur_k, 0, 7)
+                    imgui.pop_item_width()
+                    _, tst.h_flip = imgui.checkbox("H-Flip##tstp", tst.h_flip)
+                    imgui.same_line()
+                    if imgui.button("Reset Perturb##tstp"):
+                        tst.noise_sigma = 0.0
+                        tst.brightness_delta = 0.0
+                        tst.blur_k = 0
+                        tst.rot_deg = 0.0
+                        tst.h_flip = False
                 else:
-                    imgui.text_colored((0.18, 0.82, 0.42, 1.0), "Zero misclassifications!")
+                    imgui.text_disabled("Select a sample in Dataset Grid or click 'Pick Random Sample'.")
+                imgui.end_tab_item()
+
+            if imgui.begin_tab_item("Dataset Eval & Errors")[0]:
+                if imgui.button(f"Run Full Dataset Test ({len(state.samples)})##tst", (-1, 28.0)) and state.samples:
+                    ev = evaluate_onnx_detailed(
+                        tst._net, state.samples, tst.classes, tst.input_size, conf_thresh=tst.conf_thresh
+                    )
+                    tst.batch_acc = ev["accuracy"]
+                    tst.batch_ms = ev["avg_ms"]
+                    tst.batch_total = ev["total"]
+                    tst.low_conf_count = ev["low_conf_count"]
+                    tst.batch_errors = ev["errors"]
+                    tst.cm_labels = ev["cm_labels"]
+                    tst.cm_matrix = ev["cm_matrix"]
+                    tst.per_class_rows = ev["per_class"]
+                    tst.sample_results = ev["sample_results"]
+                    state._tex_dirty = True
+
+                if tst.batch_acc is not None:
+                    n_ok = tst.batch_total - len(tst.batch_errors)
+                    acc_col = (0.18, 0.82, 0.42, 1.0) if tst.batch_acc >= 0.9 else (0.95, 0.72, 0.20, 1.0)
+                    imgui.text_colored(
+                        acc_col,
+                        f"Acc: {n_ok}/{tst.batch_total} ({tst.batch_acc * 100:.1f}%) | {tst.batch_ms:.2f} ms/ROI | LowConf: {tst.low_conf_count}",
+                    )
+                    if tst.batch_errors:
+                        imgui.text(f"Misclassified ({len(tst.batch_errors)}) - click to inspect:")
+                        if imgui.begin_child("##TstErrList", (0.0, 180.0), imgui.ChildFlags_.borders):
+                            for err_idx, true_l, pred_l, conf in tst.batch_errors[:300]:
+                                if imgui.selectable(f"#{err_idx}: {true_l} -> {pred_l} ({conf * 100:.0f}%)", state.selected_sample_idx == err_idx)[0]:
+                                    state.selected_sample_idx = err_idx
+                                    state.relabel_text = true_l
+                        imgui.end_child()
+                    else:
+                        imgui.text_colored((0.18, 0.82, 0.42, 1.0), "Zero misclassifications!")
+                imgui.end_tab_item()
+
+            if imgui.begin_tab_item("Confusion Matrix & F1")[0]:
+                if tst.cm_labels and tst.cm_matrix:
+                    n_cm = len(tst.cm_labels)
+                    if imgui.begin_table("##CMTable", n_cm + 1, imgui.TableFlags_.borders | imgui.TableFlags_.sizing_stretch_same):
+                        imgui.table_setup_column("True \\ Pred")
+                        for cl in tst.cm_labels:
+                            imgui.table_setup_column(cl[:9])
+                        imgui.table_headers_row()
+                        for r_i, r_lbl in enumerate(tst.cm_labels):
+                            imgui.table_next_row()
+                            imgui.table_set_column_index(0)
+                            imgui.text_disabled(r_lbl[:9])
+                            for c_i in range(n_cm):
+                                imgui.table_set_column_index(c_i + 1)
+                                val = tst.cm_matrix[r_i][c_i]
+                                if r_i == c_i and val > 0:
+                                    imgui.text_colored((0.18, 0.85, 0.42, 1.0), str(val))
+                                elif r_i != c_i and val > 0:
+                                    imgui.text_colored((0.95, 0.30, 0.25, 1.0), str(val))
+                                else:
+                                    imgui.text_disabled("0")
+                        imgui.end_table()
+
+                    imgui.separator()
+                    if tst.per_class_rows and imgui.begin_table("##TstF1Table", 5, imgui.TableFlags_.borders | imgui.TableFlags_.row_bg):
+                        for col_name in ("Class", "Prec", "Rec", "F1", "N"):
+                            imgui.table_setup_column(col_name)
+                        imgui.table_headers_row()
+                        for r in tst.per_class_rows:
+                            imgui.table_next_row()
+                            imgui.table_set_column_index(0); imgui.text(r["class"])
+                            imgui.table_set_column_index(1); imgui.text(f"{r['precision']*100:.1f}%")
+                            imgui.table_set_column_index(2); imgui.text(f"{r['recall']*100:.1f}%")
+                            imgui.table_set_column_index(3); imgui.text(f"{r['f1']*100:.1f}%")
+                            imgui.table_set_column_index(4); imgui.text(str(r["support"]))
+                        imgui.end_table()
+                else:
+                    imgui.text_disabled("Run 'Dataset Eval & Errors -> Run Full Dataset Test' first.")
+                imgui.end_tab_item()
+
+            imgui.end_tab_bar()
     imgui.end()

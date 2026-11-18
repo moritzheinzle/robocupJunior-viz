@@ -197,6 +197,8 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
         if p.is_file() and (p.name.endswith(".json") or p.name.endswith(".rcjmaze"))
     )
     ui_state = UIState(available_mazes=avail)
+    from .victim_presets import load_last_victim_preset, save_last_victim_preset
+    load_last_victim_preset(root_dir, ui_state)
     orbit = OrbitCamera(
         target=np.array([maze_extent * 0.5, 0.05, maze_extent * 0.5], dtype=np.float32),
         distance=max(1.4, maze_extent * 0.95),
@@ -707,6 +709,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             except Exception as exc:
                 ui_state.maze_status = f"Export error: {exc}"
         if actions.capture_victim_view:
+            save_last_victim_preset(root_dir, ui_state)
             pool = filter_victims_by_category(maze.victims, ui_state.victim_category_idx)
             if not pool and not (ui_state.dataset_studio_1wall and ui_state.dataset_synth_all):
                 ui_state.victim_view_info = "No victims in selected category."
@@ -777,6 +780,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     f"Temp: {sp.lighting.overhead_lights[0].kelvin:.0f}K | Noise: {sp.lighting.surface_noise:.2f}"
                 )
         if actions.export_dataset and not ui_state.dataset_exporting:
+            save_last_victim_preset(root_dir, ui_state)
             pool = filter_victims_by_category(maze.victims, ui_state.victim_category_idx)
             if pool or ui_state.dataset_studio_1wall:
                 roi_graph = resolve_dataset_roi_graph(ui_state, root_dir)
