@@ -256,3 +256,26 @@ def test_unknown_invalid_geometry_and_group_unknown_export(tmp_path: Path, gl_ct
     )
     assert set(res["classes"]).issubset({"happy", "sad", "neutral", "unknown"})
     assert "unknown" in res["classes"]
+
+
+def test_generate_grayscale_fakes_into_dataset(tmp_path: Path) -> None:
+    import cv2
+    from rcj_sim.dataset_exporter import generate_grayscale_fakes_into_dataset
+
+    ds32 = tmp_path / "fakes32"
+    r32 = generate_grayscale_fakes_into_dataset(ds32, count=12, size=32, seed=7, label="unknown")
+    assert r32["added"] == 12
+    assert r32["total"] == 12
+    lines = [json.loads(ln) for ln in (ds32 / "metadata.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(lines) == 12
+    img = cv2.imread(str(ds32 / lines[0]["file"]), cv2.IMREAD_GRAYSCALE)
+    assert img is not None and img.shape == (32, 32)
+    assert int(img.max()) - int(img.min()) >= 10
+
+    # Append 64x64 batch into a fresh dir
+    ds64 = tmp_path / "fakes64"
+    r64 = generate_grayscale_fakes_into_dataset(ds64, count=6, size=64, seed=9, label="unknown")
+    assert r64["added"] == 6
+    lines64 = [json.loads(ln) for ln in (ds64 / "metadata.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    img64 = cv2.imread(str(ds64 / lines64[0]["file"]), cv2.IMREAD_GRAYSCALE)
+    assert img64 is not None and img64.shape == (64, 64)

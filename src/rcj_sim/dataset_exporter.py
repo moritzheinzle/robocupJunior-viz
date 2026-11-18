@@ -819,19 +819,40 @@ def iter_export_32x32_dataset(
 
                 if roi_mode == 0:
                     if graph.last_roi_count == 0 or not graph.last_rois:
-                        missed += 1
-                        break
-                    roi_box = graph.last_rois[0].get("bbox")
-                    if gt_box is not None and roi_box is not None:
-                        iou = bbox_iou(roi_box, gt_box)
-                    if iou >= 0.30:
-                        gt_valid += 1
-                    elif save_fp_negatives:
-                        lbl = "unknown" if group_unknown else "background_fp"
-                        fp_saved += 1
+                        if rendered_subtype.startswith("fake"):
+                            if gt_box is not None:
+                                x0, y0, x1, y1 = gt_box
+                                cx_b, cy_b = (x0 + x1) * 0.5, (y0 + y1) * 0.5
+                                side = int(max(x1 - x0, y1 - y0) * rng.uniform(1.06, 1.24))
+                                rx0 = max(0, int(cx_b - side * 0.5))
+                                ry0 = max(0, int(cy_b - side * 0.5))
+                                rx1 = min(src_bgr.shape[1], int(cx_b + side * 0.5))
+                                ry1 = min(src_bgr.shape[0], int(cy_b + side * 0.5))
+                                crop = cv2.cvtColor(src_bgr[ry0:ry1, rx0:rx1], cv2.COLOR_BGR2GRAY) if (rx1 > rx0 and ry1 > ry0) else None
+                                if crop is not None and crop.size > 0 and (int(crop.max()) - int(crop.min()) >= 8):
+                                    gray = cv2.resize(crop, (32, 32), interpolation=cv2.INTER_AREA)
+                                else:
+                                    gray, _ = generate_grayscale_fake_patch(32, rng)
+                            else:
+                                gray, _ = generate_grayscale_fake_patch(32, rng)
+                            gt_valid += 1
+                        else:
+                            missed += 1
+                            break
                     else:
-                        missed += 1
-                        break
+                        roi_box = graph.last_rois[0].get("bbox")
+                        if gt_box is not None and roi_box is not None:
+                            iou = bbox_iou(roi_box, gt_box)
+                        if iou >= 0.30:
+                            gt_valid += 1
+                        elif rendered_subtype.startswith("fake"):
+                            gt_valid += 1
+                        elif save_fp_negatives:
+                            lbl = "unknown" if group_unknown else "background_fp"
+                            fp_saved += 1
+                        else:
+                            missed += 1
+                            break
                 else:
                     gt_valid += 1
 
@@ -946,3 +967,214 @@ def export_32x32_dataset(
         if res is not None:
             final_res = res
     return final_res
+
+
+_GRAY_FAKE_KINDS = (
+    "letter_H",
+    "letter_S",
+    "letter_U",
+    "letter_A",
+    "letter_X",
+    "letter_T",
+    "letter_E",
+    "letter_8",
+    "triangle",
+    "square",
+    "diamond",
+    "pentagon",
+    "star",
+    "cross",
+    "rect_grid",
+    "stripes",
+    "double_ring",
+    "empty_circle",
+    "x_eyes",
+    "one_eye",
+    "tape_strip",
+    "scribble",
+    "multi_dots",
+    "partial_arc",
+    "edge_corner",
+    "gaussian_blobs",
+    "salt_pepper",
+)
+
+
+def generate_grayscale_fake_patch(size: int, rng: random.Random) -> tuple[np.ndarray, str]:
+    """Synthesize a realistic 32x32 or 64x64 grayscale invalid-geometry/confuser patch."""
+    sz = max(16, int(size))
+    hi_sz = 128
+    np_rng = np.random.default_rng(rng.randrange(0, 2**31 - 1))
+
+    for _attempt in range(8):
+        kind = rng.choice(_GRAY_FAKE_KINDS)
+        bg_val = rng.randint(120, 240) if rng.random() < 0.72 else rng.randint(25, 105)
+        fg_val = rng.randint(15, 90) if bg_val > 115 else rng.randint(155, 245)
+        if abs(bg_val - fg_val) < 45:
+            fg_val = 25 if bg_val > 128 else 230
+
+        # Subtle wall lighting gradient across the patch
+        yy, xx = np.mgrid[0:hi_sz, 0:hi_sz].astype(np.float32) / float(hi_sz)
+        gx = rng.uniform(-28.0, 28.0)
+        gy = rng.uniform(-28.0, 28.0)
+        canvas = np.clip(bg_val + gx * (xx - 0.5) + gy * (yy - 0.5), 0.0, 255.0).astype(np.uint8)
+
+        cx = int(hi_sz * rng.uniform(0.38, 0.62))
+        cy = int(hi_sz * rng.uniform(0.38, 0.62))
+        rad = int(hi_sz * rng.uniform(0.22, 0.42))
+        thk = max(2, int(hi_sz * rng.uniform(0.035, 0.09)))
+
+        if kind.startswith("letter_"):
+            ch = kind.split("_", 1)[1]
+            scale = rng.uniform(1.8, 3.3)
+            l_thk = max(3, int(rng.uniform(4, 10)))
+            (tw, th_t), _ = cv2.getTextSize(ch, cv2.FONT_HERSHEY_SIMPLEX, scale, l_thk)
+            tx = cx - tw // 2
+            ty = cy + th_t // 2
+            cv2.putText(canvas, ch, (tx, ty), cv2.FONT_HERSHEY_SIMPLEX, scale, int(fg_val), l_thk, cv2.LINE_AA)
+        elif kind == "triangle":
+            ang0 = rng.uniform(0.0, math.tau)
+            pts = np.array(
+                [[int(cx + rad * math.cos(ang0 + i * math.tau / 3.0)), int(cy + rad * math.sin(ang0 + i * math.tau / 3.0))] for i in range(3)],
+                dtype=np.int32,
+            )
+            cv2.polylines(canvas, [pts], True, int(fg_val), thk, cv2.LINE_AA)
+        elif kind in ("square", "diamond", "pentagon"):
+            sides = 4 if kind in ("square", "diamond") else 5
+            ang0 = (math.pi / 4.0 if kind == "square" else 0.0) + rng.uniform(-0.35, 0.35)
+            pts = np.array(
+                [[int(cx + rad * math.cos(ang0 + i * math.tau / sides)), int(cy + rad * math.sin(ang0 + i * math.tau / sides))] for i in range(sides)],
+                dtype=np.int32,
+            )
+            if rng.random() < 0.35:
+                cv2.fillPoly(canvas, [pts], int(fg_val), cv2.LINE_AA)
+            else:
+                cv2.polylines(canvas, [pts], True, int(fg_val), thk, cv2.LINE_AA)
+        elif kind == "star":
+            ang0 = rng.uniform(0.0, math.tau)
+            pts_l = []
+            for i in range(10):
+                r_i = rad if i % 2 == 0 else int(rad * 0.45)
+                a_i = ang0 + i * math.pi / 5.0
+                pts_l.append([int(cx + r_i * math.cos(a_i)), int(cy + r_i * math.sin(a_i))])
+            cv2.polylines(canvas, [np.array(pts_l, dtype=np.int32)], True, int(fg_val), thk, cv2.LINE_AA)
+        elif kind == "cross":
+            cv2.line(canvas, (cx - rad, cy), (cx + rad, cy), int(fg_val), thk * 2, cv2.LINE_AA)
+            cv2.line(canvas, (cx, cy - rad), (cx, cy + rad), int(fg_val), thk * 2, cv2.LINE_AA)
+        elif kind == "rect_grid":
+            step = rng.randint(18, 28)
+            for g in range(12, hi_sz - 12, step):
+                cv2.line(canvas, (g, 12), (g, hi_sz - 12), int(fg_val), max(2, thk // 2))
+                cv2.line(canvas, (12, g), (hi_sz - 12, g), int(fg_val), max(2, thk // 2))
+        elif kind == "stripes":
+            step = rng.randint(16, 28)
+            for s_y in range(-hi_sz, hi_sz * 2, step):
+                cv2.line(canvas, (0, s_y), (hi_sz, s_y + rng.randint(-40, 40)), int(fg_val), max(3, thk))
+        elif kind == "double_ring":
+            cv2.circle(canvas, (cx, cy), rad, int(fg_val), thk, cv2.LINE_AA)
+            cv2.circle(canvas, (cx, cy), max(8, int(rad * 0.55)), int(fg_val), thk, cv2.LINE_AA)
+        elif kind == "empty_circle":
+            cv2.circle(canvas, (cx, cy), rad, int(fg_val), thk, cv2.LINE_AA)
+        elif kind == "x_eyes":
+            cv2.circle(canvas, (cx, cy), rad, int(fg_val), thk, cv2.LINE_AA)
+            ex_off = int(rad * 0.36)
+            ey = cy - int(rad * 0.2)
+            es = max(5, int(rad * 0.16))
+            for ex in (cx - ex_off, cx + ex_off):
+                cv2.line(canvas, (ex - es, ey - es), (ex + es, ey + es), int(fg_val), max(2, thk - 1), cv2.LINE_AA)
+                cv2.line(canvas, (ex - es, ey + es), (ex + es, ey - es), int(fg_val), max(2, thk - 1), cv2.LINE_AA)
+        elif kind == "one_eye":
+            cv2.circle(canvas, (cx, cy), rad, int(fg_val), thk, cv2.LINE_AA)
+            cv2.circle(canvas, (cx + rng.randint(-10, 10), cy - int(rad * 0.2)), max(4, int(rad * 0.16)), int(fg_val), -1, cv2.LINE_AA)
+        elif kind == "tape_strip":
+            ang = rng.uniform(0.0, math.pi)
+            dx = int(math.cos(ang) * rad * 1.4)
+            dy = int(math.sin(ang) * rad * 1.4)
+            cv2.line(canvas, (cx - dx, cy - dy), (cx + dx, cy + dy), int(fg_val), max(8, thk * 3), cv2.LINE_AA)
+        elif kind == "scribble":
+            pts_s = np.array([[rng.randint(14, hi_sz - 14), rng.randint(14, hi_sz - 14)] for _ in range(rng.randint(5, 9))], dtype=np.int32)
+            cv2.polylines(canvas, [pts_s], False, int(fg_val), max(2, thk), cv2.LINE_AA)
+        elif kind == "multi_dots":
+            for _ in range(rng.randint(4, 11)):
+                cv2.circle(canvas, (rng.randint(16, hi_sz - 16), rng.randint(16, hi_sz - 16)), rng.randint(4, 11), int(fg_val), -1, cv2.LINE_AA)
+        elif kind == "partial_arc":
+            cv2.ellipse(canvas, (cx, cy), (rad, rad), rng.uniform(0, 360), 0, rng.randint(95, 240), int(fg_val), thk, cv2.LINE_AA)
+        elif kind == "edge_corner":
+            split_x = rng.randint(32, hi_sz - 32)
+            split_y = rng.randint(32, hi_sz - 32)
+            canvas[:split_y, :split_x] = int(fg_val)
+        elif kind == "gaussian_blobs":
+            for _ in range(rng.randint(3, 6)):
+                bx, by = rng.randint(20, hi_sz - 20), rng.randint(20, hi_sz - 20)
+                cv2.circle(canvas, (bx, by), rng.randint(10, 26), int(fg_val), -1)
+            canvas = cv2.GaussianBlur(canvas, (15, 15), 4.0)
+        else:  # salt_pepper
+            mask_sp = np_rng.random((hi_sz, hi_sz))
+            canvas[mask_sp < 0.08] = int(fg_val)
+            canvas[mask_sp > 0.92] = int(bg_val)
+
+        # Random rotation around patch center
+        rot_deg = rng.uniform(-180.0, 180.0)
+        M = cv2.getRotationMatrix2D((hi_sz * 0.5, hi_sz * 0.5), rot_deg, rng.uniform(0.85, 1.15))
+        canvas = cv2.warpAffine(canvas, M, (hi_sz, hi_sz), borderMode=cv2.BORDER_REPLICATE)
+
+        # Realistic camera blur + resize + sensor noise
+        if rng.random() < 0.65:
+            k = rng.choice((3, 5))
+            canvas = cv2.GaussianBlur(canvas, (k, k), rng.uniform(0.5, 1.4))
+        patch = cv2.resize(canvas, (sz, sz), interpolation=cv2.INTER_AREA)
+        sigma = rng.uniform(2.0, 11.0)
+        noise = np_rng.normal(0.0, sigma, patch.shape).astype(np.float32)
+        patch = np.clip(patch.astype(np.float32) + noise, 0.0, 255.0).astype(np.uint8)
+
+        if int(patch.max()) - int(patch.min()) >= 10:
+            return patch, kind
+    return patch, kind
+
+
+def generate_grayscale_fakes_into_dataset(
+    out_dir: Path,
+    count: int,
+    size: int = 32,
+    seed: int = 12345,
+    label: str = "unknown",
+) -> dict[str, Any]:
+    """Directly generate N grayscale (32x32 or 64x64) invalid-geometry fake PNGs into a dataset."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cls_dir = out_dir / label
+    cls_dir.mkdir(parents=True, exist_ok=True)
+
+    meta_file = out_dir / "metadata.jsonl"
+    existing_lines: list[str] = []
+    if meta_file.exists():
+        existing_lines = [ln for ln in meta_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
+
+    start_idx = len(existing_lines)
+    rng = random.Random(int(seed))
+    new_lines: list[str] = []
+    for i in range(int(count)):
+        patch, kind = generate_grayscale_fake_patch(size, rng)
+        fname = f"gray_fake_{start_idx + i:05d}.png"
+        rel_file = f"{label}/{fname}"
+        cv2.imwrite(str(out_dir / rel_file), patch)
+        new_lines.append(
+            json.dumps({
+                "file": rel_file,
+                "label": label,
+                "victim_id": f"gray_fake_{start_idx + i:05d}",
+                "type": "synthetic_gray_fake",
+                "subtype": kind,
+                "size": int(size),
+            })
+        )
+
+    all_lines = existing_lines + new_lines
+    meta_file.write_text("\n".join(all_lines) + "\n", encoding="utf-8")
+
+    return {
+        "added": int(count),
+        "total": len(all_lines),
+        "size": int(size),
+        "label": label,
+        "out_dir": str(out_dir),
+    }
