@@ -594,8 +594,9 @@ def draw_hud(
                     )
                     imgui.text(f"Pos: ({robot.x:.2f}, {robot.y:.2f}, {robot.z:.2f}) m")
                     imgui.text(
-                        f"ToF (cm) L:{robot.tof_left*100:.1f} FL:{robot.tof_fl*100:.1f} "
-                        f"F:{robot.tof_front*100:.1f} FR:{robot.tof_fr*100:.1f} R:{robot.tof_right*100:.1f}"
+                        f"ToF (cm) F:{robot.tof_front_left*100:.1f}/{robot.tof_front_right*100:.1f} "
+                        f"L:{robot.tof_left_front*100:.1f}/{robot.tof_left_rear*100:.1f} "
+                        f"R:{robot.tof_right_front*100:.1f}/{robot.tof_right_rear*100:.1f} B:{robot.tof_back*100:.1f}"
                     )
                     imgui.separator()
                     if imgui.collapsing_header("Victim Detection & Blink (RCJ Rules)", imgui.TreeNodeFlags_.default_open):

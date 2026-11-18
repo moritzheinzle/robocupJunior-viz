@@ -155,6 +155,13 @@ class RobotController:
     pid: PIDSettings = field(default_factory=PIDSettings)
     victim_signal: VictimSignalController = field(default_factory=VictimSignalController)
 
+    tof_front_left: float = 0.30
+    tof_front_right: float = 0.30
+    tof_left_front: float = 0.15
+    tof_left_rear: float = 0.15
+    tof_right_front: float = 0.15
+    tof_right_rear: float = 0.15
+    tof_back: float = 0.25
     tof_left: float = 0.15
     tof_fl: float = 0.25
     tof_front: float = 0.30
@@ -188,7 +195,22 @@ class RobotController:
         self.nav_state = "MANUAL"
         self.victim_signal.reset()
 
-    def _cast_tof(self, angle_offset_rad: float, max_range: float = 0.80) -> float:
+    def _tof_world_origin(self, local_side: float, local_fwd: float) -> tuple[float, float]:
+        """Transform chassis-local (left=+X, fwd=+Z) sensor mount to world (x, z)."""
+        sin_y = math.sin(self.yaw_rad)
+        cos_y = math.cos(self.yaw_rad)
+        wx = self.x + local_side * cos_y + local_fwd * sin_y
+        wz = self.z - local_side * sin_y + local_fwd * cos_y
+        return wx, wz
+
+    def _cast_tof(
+        self,
+        angle_offset_rad: float,
+        max_range: float = 0.80,
+        local_side: float = 0.0,
+        local_fwd: float = 0.0,
+    ) -> float:
+        ox, oz = self._tof_world_origin(local_side, local_fwd)
         ang = self.yaw_rad + angle_offset_rad
         dx = math.sin(ang)
         dz = math.cos(ang)
@@ -196,18 +218,27 @@ class RobotController:
         for w in self.wall_aabbs:
             if abs(w.elevation_y - self.y) > self.maze.settings.wall_height_m:
                 continue
-            d = _ray_aabb_2d(self.x, self.z, dx, dz, w, best)
+            d = _ray_aabb_2d(ox, oz, dx, dz, w, best)
             if d < best:
                 best = d
         noise_m = float(self._rng.normal(0.0, self.pid.sensor_noise_mm * 0.001))
         return max(0.01, best + noise_m)
 
     def _sample_all_tofs(self) -> None:
-        self.tof_front = self._cast_tof(0.0)
-        self.tof_left = self._cast_tof(math.pi * 0.5)
-        self.tof_right = self._cast_tof(-math.pi * 0.5)
-        self.tof_fl = self._cast_tof(math.pi * 0.25)
-        self.tof_fr = self._cast_tof(-math.pi * 0.25)
+        # 2 front, 2 left, 2 right, 1 back
+        self.tof_front_left = self._cast_tof(0.0, local_side=0.040, local_fwd=0.072)
+        self.tof_front_right = self._cast_tof(0.0, local_side=-0.040, local_fwd=0.072)
+        self.tof_left_front = self._cast_tof(math.pi * 0.5, local_side=0.072, local_fwd=0.048)
+        self.tof_left_rear = self._cast_tof(math.pi * 0.5, local_side=0.072, local_fwd=-0.048)
+        self.tof_right_front = self._cast_tof(-math.pi * 0.5, local_side=-0.072, local_fwd=0.048)
+        self.tof_right_rear = self._cast_tof(-math.pi * 0.5, local_side=-0.072, local_fwd=-0.048)
+        self.tof_back = self._cast_tof(math.pi, local_side=0.0, local_fwd=-0.072)
+
+        self.tof_front = min(self.tof_front_left, self.tof_front_right)
+        self.tof_left = 0.5 * (self.tof_left_front + self.tof_left_rear)
+        self.tof_right = 0.5 * (self.tof_right_front + self.tof_right_rear)
+        self.tof_fl = self.tof_left_front
+        self.tof_fr = self.tof_right_front
 
     def _compute_pid_drive(self, dt: float) -> tuple[float, float]:
         """Corridor-centering / wall-following PID with clean 90/180-deg turn state machine."""
@@ -344,24 +375,27 @@ class RobotController:
     def debug_rays(
         self,
     ) -> tuple[list[tuple[np.ndarray, np.ndarray, float]], tuple[np.ndarray, np.ndarray]]:
-        """Return 5 ToF ray segments (origin, hit, dist) and desired-heading arrow (origin, tip)."""
+        """Return 7 ToF ray segments (2 front, 2 left, 2 right, 1 back) and desired-heading arrow."""
         y_ray = self.y + 0.068
-        origin = np.array([self.x, y_ray, self.z], dtype=np.float32)
         rays_spec = [
-            (math.pi * 0.5, self.tof_left),
-            (math.pi * 0.25, self.tof_fl),
-            (0.0, self.tof_front),
-            (-math.pi * 0.25, self.tof_fr),
-            (-math.pi * 0.5, self.tof_right),
+            (0.0, 0.040, 0.072, self.tof_front_left),
+            (0.0, -0.040, 0.072, self.tof_front_right),
+            (math.pi * 0.5, 0.072, 0.048, self.tof_left_front),
+            (math.pi * 0.5, 0.072, -0.048, self.tof_left_rear),
+            (-math.pi * 0.5, -0.072, 0.048, self.tof_right_front),
+            (-math.pi * 0.5, -0.072, -0.048, self.tof_right_rear),
+            (math.pi, 0.0, -0.072, self.tof_back),
         ]
         tof_segments: list[tuple[np.ndarray, np.ndarray, float]] = []
-        for ang_off, dist in rays_spec:
+        for ang_off, l_side, l_fwd, dist in rays_spec:
+            ox, oz = self._tof_world_origin(l_side, l_fwd)
+            orig = np.array([ox, y_ray, oz], dtype=np.float32)
             ang = self.yaw_rad + ang_off
             end = np.array(
-                [self.x + math.sin(ang) * dist, y_ray, self.z + math.cos(ang) * dist],
+                [ox + math.sin(ang) * dist, y_ray, oz + math.cos(ang) * dist],
                 dtype=np.float32,
             )
-            tof_segments.append((origin, end, dist))
+            tof_segments.append((orig, end, dist))
 
         y_arrow = self.y + 0.115
         arrow_orig = np.array([self.x, y_arrow, self.z], dtype=np.float32)

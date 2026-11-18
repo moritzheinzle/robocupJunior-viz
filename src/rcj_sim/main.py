@@ -312,7 +312,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             or robot.victim_signal.signaling
             or (ui_state.active_workspace == 3 and ui_state.vision.source_mode in (1, 2, 3))
         )
-        if need_3d_sim or ui_state.dataset_exporting:
+        if robot.auto_explore or robot.victim_signal.signaling or ui_state.dataset_exporting or ui_state.pi_calib._polling:
             glfw.poll_events()
         else:
             glfw.wait_events_timeout(0.016)
@@ -686,14 +686,17 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
 
         # RCJ Victim Detection + Stand & Blink state update + 3D Sim Detection Previews
         det_sig = (globals().get("_last_sim_sig"), ui_state.vision.graph.graph_version, ui_state.active_workspace)
+        det_due = (now - globals().get("_last_det_t", 0.0)) >= 0.065 or globals().get("_last_det_ver") != ui_state.vision.graph.graph_version
         run_vis_on_cams = (
             ui_state.active_workspace == 0
             and globals().get("_last_det_sig") != det_sig
+            and det_due
         ) or (
             robot.victim_signal.cfg.enabled
             and not robot.victim_signal.signaling
             and robot.victim_signal.armed
             and ui_state.active_workspace in (0, 3)
+            and det_due
             and any(n.op in ("onnx_classifier", "smiley_32x32") for n in ui_state.vision.graph.nodes.values())
         )
         if run_vis_on_cams or robot.victim_signal.signaling:
@@ -708,6 +711,8 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             best_det: tuple[str, float] | None = None
             if run_vis_on_cams:
                 globals()["_last_det_sig"] = det_sig
+                globals()["_last_det_t"] = now
+                globals()["_last_det_ver"] = ui_state.vision.graph.graph_version
                 vg = ui_state.vision.graph
                 vg.active_calib = fisheye
 

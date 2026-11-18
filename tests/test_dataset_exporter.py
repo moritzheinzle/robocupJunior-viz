@@ -318,3 +318,26 @@ def test_generate_fast_2d_dataset_and_append(tmp_path: Path) -> None:
     assert len(lines) == 24
     img0 = cv2.imread(str(out_dir / lines[0]["file"]), cv2.IMREAD_GRAYSCALE)
     assert img0 is not None and img0.shape == (32, 32)
+
+
+def test_5class_cognitive_targets_own_label_and_white_exterior(tmp_path: Path) -> None:
+    import cv2
+    from rcj_sim.dataset_exporter import generate_fast_2d_dataset
+
+    out_dir = tmp_path / "fast5cls"
+    res = generate_fast_2d_dataset(
+        out_dir=out_dir,
+        num_samples=20,
+        size=32,
+        seed=42,
+        class_preset_idx=1,  # 5-Class CNN (happy/sad/neutral + cognitive + unknown)
+        group_unknown=True,
+        white_outside=True,
+    )
+    assert set(res["classes"]) == {"happy", "sad", "neutral", "cognitive", "unknown"}
+    lines = [json.loads(ln) for ln in (out_dir / "metadata.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    cog_lines = [m for m in lines if m["label"] == "cognitive"]
+    assert len(cog_lines) == 4
+    img_c = cv2.imread(str(out_dir / cog_lines[0]["file"]), cv2.IMREAD_GRAYSCALE)
+    assert img_c is not None and img_c.shape == (32, 32)
+    assert int(img_c[0, 0]) == 255  # pure white exterior like smileys

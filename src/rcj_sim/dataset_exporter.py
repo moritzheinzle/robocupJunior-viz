@@ -345,11 +345,13 @@ def victim_label(v: VictimSpec, group_unknown: bool = False) -> str:
 
 SYNTH_CLASS_PRESETS: list[tuple[str, list[str]]] = [
     ("4-Class CNN (happy/sad/neutral + unknown)", ["happy", "sad", "neutral", "__random_unknown__"]),
+    ("5-Class CNN (happy/sad/neutral + cognitive + unknown)", ["happy", "sad", "neutral", "__cognitive__", "__random_unknown__"]),
     ("All (Individual Fake Classes)", SYNTH_SMILEY_SUBTYPES + SYNTH_FAKE_SUBTYPES),
     ("Valid Smileys (happy/sad/neutral)", SYNTH_SMILEY_SUBTYPES),
     ("happy only", ["happy"]),
     ("sad only", ["sad"]),
     ("neutral only", ["neutral"]),
+    ("Cognitive Targets Only (1-5 rings)", ["__cognitive__"]),
     ("Unknown / Invalid Geometry Only", SYNTH_FAKE_SUBTYPES),
 ]
 
@@ -1360,6 +1362,116 @@ def generate_synthetic_2d_smiley_patch(
     return patch
 
 
+def generate_synthetic_2d_cognitive_patch(
+    size: int,
+    rng: random.Random,
+    perspective_max_deg: float = 28.0,
+    noise_max: float = 10.0,
+    blur_prob: float = 0.60,
+    jpeg_min: int = 55,
+    bw_mode: bool = False,
+    white_outside: bool = True,
+    rim_pad_min: float = 1.01,
+    rim_pad_max: float = 1.05,
+    gain_min: float = 0.78,
+    gain_max: float = 1.18,
+) -> tuple[np.ndarray, int]:
+    """Render a 5cm cognitive target (1-5 random B/G/Bu/Y/R rings) with white exterior & rim scaling."""
+    sz = max(16, int(size))
+    hi = 128
+    np_rng = np.random.default_rng(rng.randrange(0, 2**31 - 1))
+    # RCJ 2027 5 colors: black, green, blue, yellow, red
+    cog_colors_bgr = [
+        (33, 33, 33),      # black #212121
+        (60, 142, 56),     # green #388e3c
+        (210, 118, 25),    # blue  #1976d2
+        (45, 192, 251),    # yellow #fbc02d
+        (47, 47, 211),     # red   #d32f2f
+    ]
+
+    for _attempt in range(8):
+        n_rings = rng.randint(1, 5)
+        bgr = np.full((hi, hi, 3), 245, dtype=np.uint8)
+        cx, cy = hi // 2, hi // 2
+        max_r = int(hi * 0.43)
+        step = max_r / max(n_rings, 1)
+        for ri in range(n_rings):
+            r_i = max(4, int(round(max_r - ri * step)))
+            col_bgr = rng.choice(cog_colors_bgr)
+            cv2.circle(bgr, (cx, cy), r_i, col_bgr, -1, cv2.LINE_AA)
+            cv2.circle(bgr, (cx, cy), r_i, (20, 20, 20), 1, cv2.LINE_AA)
+
+        gray_fg = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        yy_m, xx_m = np.mgrid[0:hi, 0:hi].astype(np.float32)
+        dist_c = np.sqrt((xx_m - (hi * 0.5)) ** 2 + (yy_m - (hi * 0.5)) ** 2)
+        alpha = np.clip((max_r + 1.0 - dist_c) / 1.6, 0.0, 1.0)
+
+        src_pts = np.float32([[0, 0], [hi - 1, 0], [hi - 1, hi - 1], [0, hi - 1]])
+        tilt = max(0.0, min(0.22, perspective_max_deg / 130.0))
+        j = hi * tilt
+        pad0 = hi * 0.06
+        dst_pts = np.float32([
+            [pad0 + rng.uniform(-j, j), pad0 + rng.uniform(-j, j)],
+            [hi - 1 - pad0 + rng.uniform(-j, j), pad0 + rng.uniform(-j, j)],
+            [hi - 1 - pad0 + rng.uniform(-j, j), hi - 1 - pad0 + rng.uniform(-j, j)],
+            [pad0 + rng.uniform(-j, j), hi - 1 - pad0 + rng.uniform(-j, j)],
+        ])
+        M = cv2.getPerspectiveTransform(src_pts, dst_pts)
+        warped_fg = cv2.warpPerspective(gray_fg, M, (hi, hi), borderMode=cv2.BORDER_CONSTANT, borderValue=245.0)
+        warped_alpha = cv2.warpPerspective(alpha, M, (hi, hi), borderMode=cv2.BORDER_CONSTANT, borderValue=0.0)
+
+        gain = rng.uniform(min(gain_min, gain_max), max(gain_min, gain_max))
+        bias = rng.uniform(-14.0, 14.0)
+        warped_fg_j = np.clip(warped_fg * gain + bias, 0.0, 255.0)
+        outer_val = 255.0 if white_outside else rng.uniform(205.0, 245.0)
+        comp = warped_fg_j * warped_alpha + outer_val * (1.0 - warped_alpha)
+
+        ys_nz, xs_nz = np.where(warped_alpha > 0.25)
+        crop_alpha = warped_alpha
+        if len(xs_nz) > 0 and len(ys_nz) > 0:
+            x0, x1 = int(xs_nz.min()), int(xs_nz.max()) + 1
+            y0, y1 = int(ys_nz.min()), int(ys_nz.max()) + 1
+            bw, bh = x1 - x0, y1 - y0
+            pad_f = rng.uniform(min(rim_pad_min, rim_pad_max), max(rim_pad_min, rim_pad_max))
+            side = max(16, int(round(max(bw, bh) * pad_f)))
+            cx_b, cy_b = (x0 + x1) * 0.5, (y0 + y1) * 0.5
+            rx0, ry0 = int(round(cx_b - side * 0.5)), int(round(cy_b - side * 0.5))
+            rx1, ry1 = rx0 + side, ry0 + side
+            pad_l, pad_t = max(0, -rx0), max(0, -ry0)
+            pad_r, pad_b = max(0, rx1 - hi), max(0, ry1 - hi)
+            if pad_l or pad_t or pad_r or pad_b:
+                comp_p = cv2.copyMakeBorder(comp.astype(np.uint8), pad_t, pad_b, pad_l, pad_r, cv2.BORDER_CONSTANT, value=255)
+                alpha_p = cv2.copyMakeBorder(warped_alpha, pad_t, pad_b, pad_l, pad_r, cv2.BORDER_CONSTANT, value=0.0)
+                comp = comp_p[ry0 + pad_t : ry1 + pad_t, rx0 + pad_l : rx1 + pad_l].astype(np.float32)
+                crop_alpha = alpha_p[ry0 + pad_t : ry1 + pad_t, rx0 + pad_l : rx1 + pad_l]
+            else:
+                comp = comp[ry0:ry1, rx0:rx1]
+                crop_alpha = warped_alpha[ry0:ry1, rx0:rx1]
+
+        warped = np.clip(comp, 0.0, 255.0).astype(np.uint8)
+        if rng.random() < blur_prob:
+            k = rng.choice((3, 5))
+            warped = cv2.GaussianBlur(warped, (k, k), rng.uniform(0.4, 1.3))
+        if jpeg_min < 98 and rng.random() < 0.45:
+            q = rng.randint(max(30, int(jpeg_min)), 96)
+            ok, enc = cv2.imencode(".jpg", warped, [cv2.IMWRITE_JPEG_QUALITY, q])
+            if ok:
+                dec = cv2.imdecode(enc, cv2.IMREAD_GRAYSCALE)
+                if dec is not None:
+                    warped = dec
+        patch = cv2.resize(warped, (sz, sz), interpolation=cv2.INTER_AREA)
+        alpha_sz = cv2.resize(crop_alpha, (sz, sz), interpolation=cv2.INTER_AREA)
+        sigma = rng.uniform(0.5, max(1.0, float(noise_max)))
+        patch = np.clip(patch.astype(np.float32) + np_rng.normal(0.0, sigma, patch.shape), 0.0, 255.0).astype(np.uint8)
+        if white_outside:
+            patch[alpha_sz < 0.15] = 255
+        if bw_mode:
+            _, patch = cv2.threshold(patch, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+        if int(patch.max()) - int(patch.min()) >= 10:
+            return patch, n_rings
+    return patch, n_rings
+
+
 def iter_generate_fast_2d_dataset(
     out_dir: Path,
     num_samples: int,
@@ -1406,7 +1518,25 @@ def iter_generate_fast_2d_dataset(
 
     for i in range(int(num_samples)):
         sub = pool[i % len(pool)]
-        if sub == "__random_unknown__" or sub.startswith("fake"):
+        if sub == "__cognitive__":
+            patch, n_rings = generate_synthetic_2d_cognitive_patch(
+                size=size,
+                rng=rng,
+                perspective_max_deg=perspective_max_deg,
+                noise_max=noise_max,
+                blur_prob=blur_prob,
+                jpeg_min=jpeg_min,
+                bw_mode=bw_mode,
+                white_outside=white_outside,
+                rim_pad_min=rim_pad_min,
+                rim_pad_max=rim_pad_max,
+                gain_min=gain_min,
+                gain_max=gain_max,
+            )
+            lbl = "cognitive"
+            kind = f"cognitive_{n_rings}rings"
+            src_type = "synthetic_2d_cognitive"
+        elif sub == "__random_unknown__" or sub.startswith("fake"):
             patch, kind = generate_grayscale_fake_patch(
                 size, rng, white_bg_prob=fake_white_ratio, noise_max=noise_max, blur_prob=blur_prob
             )

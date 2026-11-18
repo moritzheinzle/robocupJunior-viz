@@ -108,3 +108,21 @@ def test_victim_signal_stand_blink_consensus_and_new_tile_rearm() -> None:
     assert vs.update(0.05, tile_b, ("sad", 0.88)) is True
     assert vs.signal_label == "sad"
     assert vs.total_victims_found == 2
+
+
+def test_7_tof_sensor_layout(tmp_path: Path) -> None:
+    from rcj_sim.mesh_builder import build_walls_mesh
+    from rcj_sim.robot_controller import RobotController
+
+    out_p = tmp_path / "tof_maze.rcjmaze.json"
+    save_rcjmaze_json(generate_rcjmaze_2027(GeneratorConfig(width=4, height=4, seed=42)), out_p)
+    maze = load_maze(out_p)
+    _, wall_aabbs = build_walls_mesh(maze)
+    rc = RobotController(maze=maze, wall_aabbs=wall_aabbs)
+    rc.update(0.016, 0.0, 0.0)
+    segs, _ = rc.debug_rays()
+    assert len(segs) == 7
+    assert rc.tof_front_left > 0.0 and rc.tof_front_right > 0.0
+    assert rc.tof_left_front > 0.0 and rc.tof_left_rear > 0.0
+    assert rc.tof_right_front > 0.0 and rc.tof_right_rear > 0.0
+    assert rc.tof_back > 0.0
