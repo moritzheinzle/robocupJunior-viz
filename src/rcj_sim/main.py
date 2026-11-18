@@ -524,7 +524,17 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                         if sm == 0 and nv.enabled:
                             grain = globals().get("_last_victim_grain", 0.0)
                             jq = globals().get("_last_victim_jpeg", 100)
-                            src_bgr = apply_sensor_noise(src_bgr, grain_sigma=grain, jpeg_quality=jq)
+                            mb = globals().get("_last_victim_mb", 0)
+                            vig = globals().get("_last_victim_vig", 0.0)
+                            ca = globals().get("_last_victim_ca", 0.0)
+                            src_bgr = apply_sensor_noise(
+                                src_bgr,
+                                grain_sigma=grain,
+                                jpeg_quality=jq,
+                                motion_blur_k=mb,
+                                vignette_strength=vig,
+                                chromatic_shift_px=ca,
+                            )
                         out_bgr, _ = vs.graph.evaluate_cached(src_bgr, frame_key)
                         disp_l = src_bgr
                         vs.left_label = (
@@ -672,6 +682,9 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
 
                 globals()["_last_victim_grain"] = sp.grain_sigma
                 globals()["_last_victim_jpeg"] = sp.jpeg_quality
+                globals()["_last_victim_mb"] = sp.motion_blur_k
+                globals()["_last_victim_vig"] = sp.vignette_strength
+                globals()["_last_victim_ca"] = sp.chromatic_shift_px
                 globals()["_victim_frame_gen"] = globals().get("_victim_frame_gen", 0) + 1
                 ui_state.victim_view_info = (
                     f"Victim: {v.id} ({v.type}: {v.subtype})\n"

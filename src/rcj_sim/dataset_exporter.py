@@ -58,6 +58,9 @@ class VictimSamplePose:
     yaw_deg: float
     grain_sigma: float
     jpeg_quality: int
+    motion_blur_k: int = 0
+    vignette_strength: float = 0.0
+    chromatic_shift_px: float = 0.0
 
 
 def bbox_iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
@@ -193,11 +196,18 @@ def sample_victim_render_pose(
 
     grain_sigma = 0.0
     jpeg_q = 100
+    mb_k = 0
+    vig_s = 0.0
+    ca_px = 0.0
     if noise_var.enabled:
         cap_light.surface_noise = r.uniform(noise_var.surface_noise_min, max(noise_var.surface_noise_min, noise_var.surface_noise_max))
         cap_light.noise_seed = r.uniform(0.0, 1000.0)
         grain_sigma = r.uniform(noise_var.cam_grain_min, max(noise_var.cam_grain_min, noise_var.cam_grain_max))
         jpeg_q = r.randint(min(100, noise_var.jpeg_quality_min), 100)
+        if getattr(noise_var, "motion_blur_max", 0) >= 3:
+            mb_k = r.choice([0, r.randint(3, int(noise_var.motion_blur_max))])
+        vig_s = r.uniform(0.0, max(0.0, float(getattr(noise_var, "vignette_max", 0.0))))
+        ca_px = r.uniform(0.0, max(0.0, float(getattr(noise_var, "chromatic_max", 0.0))))
 
     return VictimSamplePose(
         c_pos=c_pos,
@@ -212,6 +222,9 @@ def sample_victim_render_pose(
         yaw_deg=math.degrees(yaw_j),
         grain_sigma=grain_sigma,
         jpeg_quality=jpeg_q,
+        motion_blur_k=mb_k,
+        vignette_strength=vig_s,
+        chromatic_shift_px=ca_px,
     )
 
 
@@ -526,6 +539,7 @@ def export_32x32_dataset(
                 robot_model, pose_range, light_var, noise_var, base_lighting, rng=rng,
             )
             v = cand_v
+            lbl = victim_label(v)
             gt_box = project_victim_bbox_fisheye(
                 sp.v_pos, sp.r_wall, max(0.015, v.diameter_m * 0.5),
                 sp.c_pos, sp.c_rot, fisheye, rig.out_width, rig.out_height,
@@ -559,8 +573,16 @@ def export_32x32_dataset(
             renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
             rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
             src_bgr = read_gl_texture_bgr(rig.victim_cam.out_tex)
-            src_bgr = apply_sensor_noise(src_bgr, grain_sigma=sp.grain_sigma, jpeg_quality=sp.jpeg_quality)
+            src_bgr = apply_sensor_noise(
+                src_bgr,
+                grain_sigma=sp.grain_sigma,
+                jpeg_quality=sp.jpeg_quality,
+                motion_blur_k=sp.motion_blur_k,
+                vignette_strength=sp.vignette_strength,
+                chromatic_shift_px=sp.chromatic_shift_px,
+            )
 
+            lbl = victim_label(v)
             # Vary this victim's appearance after it was visited so the next visit sees a fresh image
             if synthesize_variations:
                 randomize_victim_in_place(v, rng=rng, vary_subtype=True)
@@ -568,7 +590,6 @@ def export_32x32_dataset(
                     refresh_victim_gpu_material(renderer, victim_items[v.id], v)
 
         iou = 0.0
-        lbl = victim_label(v)
 
         if roi_mode == 1:
             # Ground-Truth 3D projected ROI crop (with slight jitter to match real detector framing)

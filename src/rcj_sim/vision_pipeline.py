@@ -312,7 +312,7 @@ NODE_CATALOG: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, s
         "Smiley 32x32 Output",
         [("Contours", "contours"), ("Img/Mask", "image")],
         [("32x32", "image")],
-        {"mode": 1, "index": 0, "pad": 4, "square_pad": True, "invert": False},  # 0=Gray,1=Otsu,2=Adaptive,3=As-Is
+        {"mode": 2, "index": 0, "pad": 4, "square_pad": True, "invert": False},  # 0=Gray,1=Otsu,2=Adaptive,3=As-Is
     ),
     (
         "ROI / Smiley",
@@ -1145,11 +1145,13 @@ class VisionGraph:
 
             interp = cv2.INTER_AREA if min(crop.shape[:2]) >= 32 else cv2.INTER_LINEAR
             scaled = cv2.resize(crop, (32, 32), interpolation=interp)
-            mode = int(p.get("mode", 1))
+            # Local contrast enhancement inside the 32x32 crop prevents dark-circle collapse
+            scaled = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(4, 4)).apply(scaled)
+            mode = int(p.get("mode", 2))
             if mode == 1:
                 _, out = cv2.threshold(scaled, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
             elif mode == 2:
-                out = cv2.adaptiveThreshold(scaled, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 9, 3)
+                out = cv2.adaptiveThreshold(scaled, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 9, 2)
             else:
                 out = scaled
             if bool(p.get("invert", False)):
@@ -1460,9 +1462,48 @@ def _ensure_gray(img: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
 
-def apply_sensor_noise(bgr: np.ndarray, grain_sigma: float = 0.0, jpeg_quality: int = 100) -> np.ndarray:
-    """Apply optional Gaussian camera sensor grain and JPEG compression artifacts."""
+def apply_sensor_noise(
+    bgr: np.ndarray,
+    grain_sigma: float = 0.0,
+    jpeg_quality: int = 100,
+    motion_blur_k: int = 0,
+    vignette_strength: float = 0.0,
+    chromatic_shift_px: float = 0.0,
+) -> np.ndarray:
+    """Apply optional motion blur, chromatic aberration, vignette, Gaussian grain, and JPEG artifacts."""
     out = bgr
+    if motion_blur_k >= 3:
+        k = int(motion_blur_k) | 1
+        ang = float(np.random.uniform(0.0, 180.0))
+        ker = np.zeros((k, k), dtype=np.float32)
+        ker[k // 2, :] = 1.0
+        rot_m = cv2.getRotationMatrix2D((k * 0.5 - 0.5, k * 0.5 - 0.5), ang, 1.0)
+        ker = cv2.warpAffine(ker, rot_m, (k, k))
+        s = float(ker.sum())
+        if s > 1e-6:
+            ker /= s
+            out = cv2.filter2D(out, -1, ker)
+
+    if chromatic_shift_px > 0.1 and out.ndim == 3 and out.shape[2] == 3:
+        h, w = out.shape[:2]
+        dx = int(round(chromatic_shift_px))
+        if dx >= 1:
+            b, g, r = cv2.split(out)
+            r_shift = np.roll(r, dx, axis=1)
+            b_shift = np.roll(b, -dx, axis=1)
+            out = cv2.merge([b_shift, g, r_shift])
+
+    if vignette_strength > 0.01:
+        h, w = out.shape[:2]
+        yy, xx = np.ogrid[:h, :w]
+        nx = (xx - w * 0.5) / max(w * 0.5, 1.0)
+        ny = (yy - h * 0.5) / max(h * 0.5, 1.0)
+        r2 = nx * nx + ny * ny
+        vig = np.clip(1.0 - vignette_strength * r2 * 0.65, 0.25, 1.0).astype(np.float32)
+        if out.ndim == 3:
+            vig = vig[:, :, None]
+        out = np.clip(out.astype(np.float32) * vig, 0, 255).astype(np.uint8)
+
     if grain_sigma > 0.05:
         noise = np.random.normal(0.0, grain_sigma, out.shape).astype(np.float32)
         out = np.clip(out.astype(np.float32) + noise, 0, 255).astype(np.uint8)

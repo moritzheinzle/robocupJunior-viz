@@ -75,6 +75,9 @@ class NoiseVarianceConfig:
     cam_grain_min: float = 0.0
     cam_grain_max: float = 8.0
     jpeg_quality_min: int = 85
+    motion_blur_max: int = 3
+    vignette_max: float = 0.25
+    chromatic_max: float = 1.0
 
 
 @dataclass
@@ -858,6 +861,9 @@ def draw_hud(
                     _, nv.cam_grain_min = imgui.slider_float("Cam Grain Min", nv.cam_grain_min, 0.0, 15.0, "%.1f")
                     _, nv.cam_grain_max = imgui.slider_float("Cam Grain Max", nv.cam_grain_max, 0.0, 25.0, "%.1f")
                     _, nv.jpeg_quality_min = imgui.slider_int("JPEG Min Q", nv.jpeg_quality_min, 40, 100)
+                    _, nv.motion_blur_max = imgui.slider_int("Motion Blur Max", nv.motion_blur_max, 0, 9)
+                    _, nv.vignette_max = imgui.slider_float("Vignette Max", nv.vignette_max, 0.0, 0.65, "%.2f")
+                    _, nv.chromatic_max = imgui.slider_float("Chromatic Shift", nv.chromatic_max, 0.0, 2.5, "%.1f px")
             if imgui.collapsing_header("Batch 32x32 Dataset Export"):
                 _, ui_state.dataset_out_dir = imgui.input_text("Out Dir##ds", ui_state.dataset_out_dir)
                 _, ui_state.dataset_roi_mode = imgui.combo(

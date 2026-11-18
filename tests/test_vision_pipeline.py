@@ -79,6 +79,18 @@ def test_dirty_cache_and_cpp_export_and_sensor_noise() -> None:
     noisy = apply_sensor_noise(syn, grain_sigma=6.0, jpeg_quality=80)
     assert noisy.shape == syn.shape
 
+    dr_noisy = apply_sensor_noise(
+        syn,
+        grain_sigma=4.0,
+        jpeg_quality=85,
+        motion_blur_k=5,
+        vignette_strength=0.35,
+        chromatic_shift_px=1.5,
+    )
+    assert dr_noisy.shape == syn.shape
+    assert dr_noisy.dtype == syn.dtype
+    assert not np.array_equal(dr_noisy, syn)
+
     g = build_default_smiley_graph()
     out1, r1 = g.evaluate_cached(noisy, frame_key=10)
     out2, r2 = g.evaluate_cached(noisy, frame_key=10)
