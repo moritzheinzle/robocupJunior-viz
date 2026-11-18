@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Simulator caches & UI state
+.cache/
+imgui.ini
+
+# IDEs & OS
+.idea/
+.vscode/
+.DS_Store
