@@ -177,6 +177,8 @@ class TrainState:
     lr: float = 1.5e-3
     augment: bool = True
     real_cam_aug: bool = True
+    use_class_weights: bool = True
+    early_stop_patience: int = 0
     cm5_host: str = "robobert"
     cm5_dir: str = "~/rcj-calib/models"
 
@@ -185,11 +187,23 @@ class TrainState:
     progress: float = 0.0
     epoch: int = 0
     train_loss: float = 0.0
+    val_loss: float = 0.0
+    train_acc: float = 0.0
     val_acc: float = 0.0
     best_val_acc: float = 0.0
-    status_msg: str = "Ready to train TinySmileyCNN."
+    elapsed_s: float = 0.0
+    eta_s: float = 0.0
+    param_count: int = 0
+    onnx_size_kb: float = 0.0
+    status_msg: str = "Ready to train CNN."
     bench_summary: str = ""
     per_class_rows: list[dict[str, Any]] = field(default_factory=list)
+    train_loss_hist: list[float] = field(default_factory=list)
+    val_loss_hist: list[float] = field(default_factory=list)
+    train_acc_hist: list[float] = field(default_factory=list)
+    val_acc_hist: list[float] = field(default_factory=list)
+    confusion_matrix: list[list[int]] = field(default_factory=list)
+    confusion_classes: list[str] = field(default_factory=list)
     _thread: threading.Thread | None = field(default=None, repr=False)
 
     @property
@@ -343,7 +357,19 @@ def benchmark_onnx_on_arrays(
             "f1": f1,
             "support": int(np.sum(y_val == cid)),
         })
-    return {"accuracy": acc, "ms_per_roi": dt_ms, "per_class": rows, "n": len(y_val)}
+    n_cls = len(classes)
+    cm = [[0 for _ in range(n_cls)] for _ in range(n_cls)]
+    for yt, yp in zip(y_val.tolist(), y_pred.tolist()):
+        if 0 <= yt < n_cls and 0 <= yp < n_cls:
+            cm[yt][yp] += 1
+    return {
+        "accuracy": acc,
+        "ms_per_roi": dt_ms,
+        "per_class": rows,
+        "n": len(y_val),
+        "confusion": cm,
+        "classes": classes,
+    }
 
 
 def start_cnn_training(state: TrainState, root_dir: Path) -> None:
@@ -353,8 +379,22 @@ def start_cnn_training(state: TrainState, root_dir: Path) -> None:
     state.cancel_requested = False
     state.progress = 0.0
     state.epoch = 0
+    state.train_loss = 0.0
+    state.val_loss = 0.0
+    state.train_acc = 0.0
+    state.val_acc = 0.0
     state.best_val_acc = 0.0
+    state.elapsed_s = 0.0
+    state.eta_s = 0.0
+    state.param_count = 0
+    state.onnx_size_kb = 0.0
     state.per_class_rows.clear()
+    state.train_loss_hist.clear()
+    state.val_loss_hist.clear()
+    state.train_acc_hist.clear()
+    state.val_acc_hist.clear()
+    state.confusion_matrix.clear()
+    state.confusion_classes.clear()
     state.bench_summary = ""
     state.status_msg = "Loading dataset..."
 
@@ -388,13 +428,23 @@ def start_cnn_training(state: TrainState, root_dir: Path) -> None:
                 if arch_name == "resnet_tiny"
                 else TinySmileyCNN(len(classes), input_size=in_sz)
             ).to(device)
+            state.param_count = sum(p.numel() for p in model.parameters())
             opt = torch.optim.AdamW(model.parameters(), lr=float(state.lr), weight_decay=1e-4)
             epochs = max(1, int(state.epochs))
             sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
-            crit = nn.CrossEntropyLoss(label_smoothing=0.05)
+            weight_t: torch.Tensor | None = None
+            if state.use_class_weights and len(classes) > 1:
+                counts = np.bincount(y[tr_idx], minlength=len(classes)).astype(np.float32)
+                counts = np.maximum(counts, 1.0)
+                w = counts.sum() / (len(classes) * counts)
+                w = np.clip(w, 0.3, 4.0)
+                weight_t = torch.from_numpy(w).to(device)
+            crit = nn.CrossEntropyLoss(weight=weight_t, label_smoothing=0.05)
 
             best_state: dict[str, torch.Tensor] | None = None
-            state.status_msg = f"Training on {device.type.upper()} ({len(tr_idx)} train / {len(va_idx)} val)..."
+            no_imp = 0
+            t_start = time.perf_counter()
+            state.status_msg = f"Training {arch_name} on {device.type.upper()} ({len(tr_idx)} train / {len(va_idx)} val)..."
 
             for ep in range(1, epochs + 1):
                 if state.cancel_requested:
@@ -402,6 +452,7 @@ def start_cnn_training(state: TrainState, root_dir: Path) -> None:
                     return
                 model.train()
                 loss_sum = 0.0
+                tr_corr = 0
                 n_tr = 0
                 for xb, yb in tr_loader:
                     xb, yb = xb.to(device), yb.to(device)
@@ -411,36 +462,63 @@ def start_cnn_training(state: TrainState, root_dir: Path) -> None:
                     loss.backward()
                     opt.step()
                     loss_sum += float(loss.item()) * len(yb)
+                    tr_corr += int((logits.argmax(dim=1) == yb).sum().item())
                     n_tr += len(yb)
                 sched.step()
 
                 model.eval()
+                val_loss_sum = 0.0
                 correct = 0
                 total_v = 0
                 with torch.no_grad():
                     for xb, yb in va_loader:
                         xb, yb = xb.to(device), yb.to(device)
-                        preds = model(xb).argmax(dim=1)
-                        correct += int((preds == yb).sum().item())
+                        v_logits = model(xb)
+                        val_loss_sum += float(crit(v_logits, yb).item()) * len(yb)
+                        correct += int((v_logits.argmax(dim=1) == yb).sum().item())
                         total_v += len(yb)
 
+                tr_loss = loss_sum / max(n_tr, 1)
+                va_loss = val_loss_sum / max(total_v, 1)
+                tr_acc = tr_corr / max(n_tr, 1)
                 va_acc = correct / max(total_v, 1)
+                elapsed = time.perf_counter() - t_start
                 state.epoch = ep
-                state.train_loss = loss_sum / max(n_tr, 1)
+                state.train_loss = tr_loss
+                state.val_loss = va_loss
+                state.train_acc = tr_acc
                 state.val_acc = va_acc
+                state.elapsed_s = elapsed
+                state.eta_s = (elapsed / ep) * max(0, epochs - ep)
                 state.progress = ep / float(epochs)
-                if va_acc >= state.best_val_acc:
+                state.train_loss_hist.append(tr_loss)
+                state.val_loss_hist.append(va_loss)
+                state.train_acc_hist.append(tr_acc)
+                state.val_acc_hist.append(va_acc)
+
+                if va_acc > state.best_val_acc + 1e-4:
                     state.best_val_acc = va_acc
                     best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+                    no_imp = 0
+                else:
+                    no_imp += 1
+                    if best_state is None:
+                        best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+                    if state.early_stop_patience > 0 and no_imp >= state.early_stop_patience:
+                        state.status_msg = f"Early-stopped at epoch {ep} (Best Val {state.best_val_acc*100:.1f}%)"
+                        break
 
             if best_state is not None:
                 model.load_state_dict(best_state)
             export_tiny_cnn_onnx(model, out_onnx, classes, in_sz, arch=arch_name, preprocess=prep_name)
+            state.onnx_size_kb = out_onnx.stat().st_size / 1024.0 if out_onnx.exists() else 0.0
             bench = benchmark_onnx_on_arrays(out_onnx, x[va_idx], y[va_idx], classes, in_sz)
             state.per_class_rows = bench["per_class"]
+            state.confusion_matrix = bench["confusion"]
+            state.confusion_classes = bench["classes"]
             state.bench_summary = (
                 f"Val Acc: {bench['accuracy']*100:.1f}% ({bench['n']} ROIs) | "
-                f"OpenCV DNN: {bench['ms_per_roi']:.2f} ms/ROI | {out_onnx.name}"
+                f"DNN: {bench['ms_per_roi']:.2f} ms/ROI | {state.onnx_size_kb:.1f} KB"
             )
             state.status_msg = f"Exported {out_onnx} (Best Val Acc {state.best_val_acc*100:.1f}%)"
         except Exception as exc:

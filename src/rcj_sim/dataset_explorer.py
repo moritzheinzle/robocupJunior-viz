@@ -266,6 +266,95 @@ def sync_dataset_textures(ctx: moderngl.Context, state: DatasetExplorerState) ->
         state.tester.test_preview_glo = 0
 
 
+def _draw_dual_curve_chart(
+    title: str,
+    s1: list[float],
+    s2: list[float],
+    lbl1: str,
+    lbl2: str,
+    col1: tuple[int, int, int, int],
+    col2: tuple[int, int, int, int],
+    y_min: float | None = None,
+    y_max: float | None = None,
+    height: float = 88.0,
+) -> None:
+    """Draw a compact multi-curve training chart with gridlines and live values."""
+    w = max(120.0, imgui.get_content_region_avail().x)
+    v1 = f"{s1[-1]:.3f}" if s1 else "-"
+    v2 = f"{s2[-1]:.3f}" if s2 else "-"
+    imgui.text(f"{title}  ({lbl1}: {v1} | {lbl2}: {v2})")
+
+    p0 = imgui.get_cursor_screen_pos()
+    imgui.dummy((w, height))
+    dl = imgui.get_window_draw_list()
+    p1 = imgui.ImVec2(p0.x + w, p0.y + height)
+    dl.add_rect_filled(p0, p1, imgui.IM_COL32(28, 31, 38, 220), 4.0)
+    dl.add_rect(p0, p1, imgui.IM_COL32(75, 82, 95, 200), 4.0)
+
+    for g in (0.25, 0.5, 0.75):
+        gy = p0.y + height * g
+        dl.add_line(imgui.ImVec2(p0.x + 2, gy), imgui.ImVec2(p1.x - 2, gy), imgui.IM_COL32(60, 66, 78, 130), 1.0)
+
+    vals = [v for v in (s1 + s2) if v == v]
+    if len(vals) < 1:
+        return
+    lo = min(vals) if y_min is None else y_min
+    hi = max(vals) if y_max is None else y_max
+    if hi - lo < 1e-6:
+        hi = lo + 1.0
+
+    def _plot(series: list[float], c_rgba: tuple[int, int, int, int]) -> None:
+        n = len(series)
+        if n == 0:
+            return
+        u32 = imgui.IM_COL32(*c_rgba)
+        if n == 1:
+            t = max(0.0, min(1.0, (series[0] - lo) / (hi - lo)))
+            cy = p1.y - 4.0 - t * (height - 8.0)
+            dl.add_circle_filled(imgui.ImVec2(p0.x + 6.0, cy), 3.0, u32)
+            return
+        pts = []
+        for i, val in enumerate(series):
+            x = p0.x + 4.0 + (w - 8.0) * (i / float(max(1, n - 1)))
+            t = max(0.0, min(1.0, (val - lo) / (hi - lo)))
+            y = p1.y - 4.0 - t * (height - 8.0)
+            pts.append(imgui.ImVec2(x, y))
+        for i in range(len(pts) - 1):
+            dl.add_line(pts[i], pts[i + 1], u32, 2.0)
+
+    _plot(s1, col1)
+    _plot(s2, col2)
+
+
+def _draw_confusion_matrix(cm: list[list[int]], classes: list[str]) -> None:
+    if not cm or not classes:
+        return
+    n = len(classes)
+    if imgui.begin_table("##CMTable", n + 1, imgui.TableFlags_.borders | imgui.TableFlags_.sizing_fixed_fit):
+        imgui.table_setup_column("True \\ Pred")
+        for c in classes:
+            imgui.table_setup_column(c[:6])
+        imgui.table_headers_row()
+        for r_i, cname in enumerate(classes):
+            imgui.table_next_row()
+            imgui.table_set_column_index(0)
+            imgui.text(cname[:10])
+            row_sum = max(1, sum(cm[r_i]))
+            for c_i in range(n):
+                imgui.table_set_column_index(c_i + 1)
+                cnt = cm[r_i][c_i]
+                frac = cnt / float(row_sum)
+                if r_i == c_i:
+                    bg = imgui.IM_COL32(30, int(70 + 130 * frac), 55, 190)
+                elif cnt > 0:
+                    bg = imgui.IM_COL32(int(90 + 130 * frac), 35, 35, 190)
+                else:
+                    bg = imgui.IM_COL32(30, 32, 38, 90)
+                imgui.table_set_bg_color(imgui.TableBgTarget_.cell_bg, bg)
+                imgui.text(str(cnt))
+        imgui.end_table()
+
+
 def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> None:
     """Draw the dockable Dataset Grid and Sample Inspector windows."""
     # ---- WINDOW 1: Dataset Grid ----
@@ -418,29 +507,91 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
     # ---- WINDOW 3: Train CM5 Tiny-CNN & ONNX Benchmark ----
     if imgui.begin("Train CNN & Export ONNX"):
         ts = state.train_state
+        p3_w = (imgui.get_content_region_avail().x - 16.0) / 3.0
+        if imgui.button("64x64 ResNet##trp", (p3_w, 22.0)):
+            ts.input_size_idx, ts.arch_idx, ts.preprocess_idx = 1, 1, 0
+            ts.epochs, ts.lr, ts.out_onnx = 25, 1.5e-3, "models/resnet_64x64_gray.onnx"
+        imgui.same_line()
+        if imgui.button("64x64 Otsu##trp", (p3_w, 22.0)):
+            ts.input_size_idx, ts.arch_idx, ts.preprocess_idx = 1, 1, 1
+            ts.epochs, ts.lr, ts.out_onnx = 25, 1.5e-3, "models/resnet_64x64_otsu.onnx"
+        imgui.same_line()
+        if imgui.button("32x32 Tiny##trp", (p3_w, 22.0)):
+            ts.input_size_idx, ts.arch_idx, ts.preprocess_idx = 0, 0, 0
+            ts.epochs, ts.lr, ts.out_onnx = 25, 1.5e-3, "models/smiley_32x32.onnx"
+
         _, ts.dataset_dir = imgui.input_text("Dataset Dir##tr", ts.dataset_dir)
         _, ts.out_onnx = imgui.input_text("Out ONNX##tr", ts.out_onnx)
+        if imgui.button("Auto-Name ONNX##tr"):
+            arch_s = "resnet" if ts.arch_idx == 1 else "tiny"
+            prep_s = "otsu" if ts.preprocess_idx == 1 else "gray"
+            ts.out_onnx = f"models/{arch_s}_{ts.input_size}x{ts.input_size}_{prep_s}.onnx"
+        imgui.same_line()
+        if imgui.button("Load in Tester##tr"):
+            state.tester.onnx_path = ts.out_onnx
+            state.tester._loaded_key = None
+
         _, ts.input_size_idx = imgui.combo("Input Size##tr", ts.input_size_idx, ["32 x 32 (Fastest CM5)", "64 x 64 (High Detail)"])
         _, ts.arch_idx = imgui.combo("Architecture##tr", ts.arch_idx, ["TinySmileyCNN (Fastest)", "ResNetTinyCNN (Residual, Best)"])
         _, ts.preprocess_idx = imgui.combo("Preprocess##tr", ts.preprocess_idx, ["Normal Grayscale", "Otsu Threshold"])
         _, ts.epochs = imgui.slider_int("Epochs##tr", ts.epochs, 5, 100)
         _, ts.batch_size = imgui.slider_int("Batch Size##tr", ts.batch_size, 16, 256)
         _, ts.lr = imgui.slider_float("Learn Rate##tr", ts.lr, 1e-4, 5e-3, "%.4f")
+        _, ts.use_class_weights = imgui.checkbox("Class-Weighted Loss##tr", ts.use_class_weights)
+        imgui.same_line()
+        _, ts.early_stop_patience = imgui.input_int("Early Stop (0=off)##tr", ts.early_stop_patience)
+        ts.early_stop_patience = max(0, min(50, int(ts.early_stop_patience)))
         _, ts.augment = imgui.checkbox("Safe Augmentations (H-Flip/Shift/Gain)##tr", ts.augment)
         if ts.augment:
             _, ts.real_cam_aug = imgui.checkbox("Real-Cam Aug (Skew/Tilt/Blur/Gamma)##tr", ts.real_cam_aug)
 
         if ts.training:
-            imgui.progress_bar(ts.progress, (-1, 22.0), f"Epoch {ts.epoch}/{ts.epochs} | Loss:{ts.train_loss:.3f} | Val:{ts.val_acc*100:.1f}%")
+            imgui.progress_bar(
+                ts.progress,
+                (-1, 22.0),
+                f"Ep {ts.epoch}/{ts.epochs} | Loss:{ts.train_loss:.3f} | Val:{ts.val_acc*100:.1f}% | ETA:{ts.eta_s:.0f}s",
+            )
             if imgui.button("Cancel Training##tr", (-1, 26.0)):
                 ts.cancel_requested = True
         else:
+            imgui.push_style_color(imgui.Col_.button, (0.14, 0.58, 0.34, 1.0))
+            imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
             if imgui.button("Train & Export ONNX", (-1, 32.0)):
                 start_cnn_training(ts, root_dir)
+            imgui.pop_style_color(2)
 
         imgui.text_wrapped(ts.status_msg)
+        if ts.param_count > 0:
+            imgui.text_disabled(
+                f"Params: {ts.param_count / 1000.0:.1f}K | Best Val: {ts.best_val_acc*100:.1f}% | "
+                f"Time: {ts.elapsed_s:.1f}s" + (f" | ONNX: {ts.onnx_size_kb:.1f} KB" if ts.onnx_size_kb > 0 else "")
+            )
         if ts.bench_summary:
             imgui.text_colored((0.18, 0.78, 0.45, 1.0), ts.bench_summary)
+
+        if ts.train_acc_hist or ts.train_loss_hist:
+            imgui.separator()
+            _draw_dual_curve_chart(
+                "Accuracy",
+                ts.train_acc_hist,
+                ts.val_acc_hist,
+                "Train",
+                "Val",
+                (70, 200, 255, 255),
+                (70, 235, 130, 255),
+                y_min=0.0,
+                y_max=1.0,
+            )
+            _draw_dual_curve_chart(
+                "Loss",
+                ts.train_loss_hist,
+                ts.val_loss_hist,
+                "Train",
+                "Val",
+                (255, 175, 65, 255),
+                (245, 85, 95, 255),
+                y_min=0.0,
+            )
 
         if ts.per_class_rows and imgui.begin_table("##BenchTable", 5, imgui.TableFlags_.borders | imgui.TableFlags_.row_bg):
             for col_name in ("Class", "Prec", "Rec", "F1", "N"):
@@ -454,6 +605,9 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
                 imgui.table_set_column_index(3); imgui.text(f"{r['f1']*100:.1f}%")
                 imgui.table_set_column_index(4); imgui.text(str(r["support"]))
             imgui.end_table()
+
+        if ts.confusion_matrix and imgui.collapsing_header("Confusion Matrix##tr", imgui.TreeNodeFlags_.default_open):
+            _draw_confusion_matrix(ts.confusion_matrix, ts.confusion_classes)
 
         imgui.separator()
         imgui.text("Deploy to CM5 (robobert)")

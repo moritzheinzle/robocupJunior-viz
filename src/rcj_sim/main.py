@@ -314,7 +314,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             or robot.victim_signal.signaling
             or (ui_state.active_workspace == 3 and ui_state.vision.source_mode in (1, 2, 3))
         )
-        if robot.auto_explore or robot.victim_signal.signaling or ui_state.dataset_exporting or ui_state.pi_calib._polling or ui_state.cm5_vision._polling:
+        if robot.auto_explore or robot.victim_signal.signaling or ui_state.dataset_exporting or ui_state.pi_calib._polling or ui_state.cm5_vision._polling or ui_state.dataset_explorer.train_state.training:
             glfw.poll_events()
         else:
             glfw.wait_events_timeout(0.016)
