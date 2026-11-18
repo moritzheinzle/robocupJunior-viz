@@ -296,3 +296,73 @@ class DualFisheyeRig:
         self._render_one(
             self.victim_cam, renderer, cam_pos, cam_rot, robot_model, led_pos, led_dir, lighting, params
         )
+
+
+def _eval_kb(theta: float, p: FisheyeParams) -> float:
+    t2 = theta * theta
+    return theta * (1.0 + t2 * (p.k1 + t2 * (p.k2 + t2 * (p.k3 + t2 * p.k4))))
+
+
+def project_world_point_fisheye(
+    world_pt: np.ndarray,
+    cam_pos: np.ndarray,
+    cam_rot_world: np.ndarray,
+    params: FisheyeParams,
+    width: int,
+    height: int,
+) -> tuple[float, float] | None:
+    """Project a 3D world point into (x, y) top-down pixel coordinates via Kannala-Brandt."""
+    d = world_pt - cam_pos
+    local = cam_rot_world.T @ d
+    norm = float(np.linalg.norm(local))
+    if norm < 1e-6:
+        return None
+    theta = math.acos(max(-1.0, min(1.0, float(local[2]) / norm)))
+    theta_max = math.radians(max(60.0, min(210.0, params.fov_deg)) * 0.5)
+    if theta > theta_max:
+        return None
+    theta_d_max = max(_eval_kb(theta_max, params), 0.001)
+    r = _eval_kb(theta, params) / theta_d_max
+    r_xy = math.hypot(float(local[0]), float(local[1]))
+    if r_xy > 1e-6:
+        px = r * (float(local[0]) / r_xy)
+        py = r * (float(local[1]) / r_xy)
+    else:
+        px, py = 0.0, 0.0
+    sensor_aspect = width / max(float(height), 1.0)
+    ax = sensor_aspect * float(params.aspect_ratio)
+    u_gl = float(params.cx_norm) + (px / max(ax, 1e-4)) * 0.5
+    v_gl = float(params.cy_norm) + py * 0.5
+    return u_gl * width, (1.0 - v_gl) * height
+
+
+def project_victim_bbox_fisheye(
+    v_pos: np.ndarray,
+    r_wall: np.ndarray,
+    radius_m: float,
+    cam_pos: np.ndarray,
+    cam_rot_world: np.ndarray,
+    params: FisheyeParams,
+    width: int,
+    height: int,
+) -> tuple[int, int, int, int] | None:
+    """Project a victim's 3D wall circle into an image-space (x0, y0, x1, y1) bbox."""
+    up_w = np.array([0.0, 1.0, 0.0], dtype=np.float32)
+    pts: list[tuple[float, float]] = []
+    for i in range(8):
+        ang = i * (math.pi * 0.25)
+        wpt = v_pos + r_wall * (math.cos(ang) * radius_m) + up_w * (math.sin(ang) * radius_m)
+        uv = project_world_point_fisheye(wpt, cam_pos, cam_rot_world, params, width, height)
+        if uv is not None:
+            pts.append(uv)
+    if len(pts) < 3:
+        return None
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    x0 = max(0, int(math.floor(min(xs))))
+    y0 = max(0, int(math.floor(min(ys))))
+    x1 = min(width, int(math.ceil(max(xs))))
+    y1 = min(height, int(math.ceil(max(ys))))
+    if x1 - x0 < 6 or y1 - y0 < 6:
+        return None
+    return (x0, y0, x1, y1)

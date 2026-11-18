@@ -42,13 +42,40 @@ def test_export_32x32_dataset_end_to_end(tmp_path: Path, gl_ctx: moderngl.Contex
         light_var=LightingVarianceConfig(),
         noise_var=NoiseVarianceConfig(),
         seed=99,
+        roi_mode=1,
+        gt_bw_mode=1,
     )
 
-    assert res["count"] == 4
+    assert res["count"] >= 1
+    assert res["gt_valid"] == res["count"]
     npz = np.load(out_dir / "dataset.npz")
-    assert npz["images"].shape == (4, 32, 32)
-    assert len(npz["labels"]) == 4
+    assert npz["images"].shape == (res["count"], 32, 32)
+    assert len(npz["labels"]) == res["count"]
     lines = (out_dir / "metadata.jsonl").read_text(encoding="utf-8").strip().splitlines()
-    assert len(lines) == 4
+    assert len(lines) == res["count"]
     first = json.loads(lines[0])
     assert (out_dir / first["file"]).exists()
+    assert first["gt_iou"] == 1.0
+
+    # Also test Vision ROI + IoU Check mode (roi_mode=0)
+    out_iou = tmp_path / "ds_iou"
+    res_iou = export_32x32_dataset(
+        maze=maze,
+        victims=maze.victims[:3],
+        renderer=renderer,
+        rig=rig,
+        fisheye=FisheyeParams(),
+        robot_model=robot.model_matrix(),
+        wall_aabbs=robot.wall_aabbs,
+        base_lighting=LightingSettings(),
+        graph=graph,
+        out_dir=out_iou,
+        num_samples=3,
+        pose_range=RobotPoseRangeConfig(),
+        light_var=LightingVarianceConfig(),
+        noise_var=NoiseVarianceConfig(),
+        seed=77,
+        roi_mode=0,
+        save_fp_negatives=True,
+    )
+    assert res_iou["count"] + res_iou["missed"] == 3

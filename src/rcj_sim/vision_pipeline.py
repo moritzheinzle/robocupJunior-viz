@@ -888,6 +888,7 @@ class VisionGraph:
                     self.last_rois.append({
                         "cx": float(cx), "cy": float(cy), "area": float(area),
                         "aspect": float(asp), "circ": float(circ), "sol": float(solidity),
+                        "bbox": (int(x), int(y), int(x + bw), int(y + bh)),
                         "crop": src_bgr[y0:y1, x0:x1].copy(),
                     })
                 if bool(p.get("draw_ellipse", True)):
@@ -1073,6 +1074,7 @@ class VisionGraph:
                     self.last_rois.append({
                         "cx": float(cx), "cy": float(cy), "area": float(area),
                         "aspect": float(asp), "circ": float(circ), "sol": float(np.std(patch)),
+                        "bbox": (int(x), int(y), int(x + bw), int(y + bh)),
                         "crop": src_bgr[max(0, y - 4):min(src_bgr.shape[0], y + bh + 4), max(0, x - 4):min(src_bgr.shape[1], x + bw + 4)].copy(),
                     })
                 cv2.ellipse(vis, ellipse, (60, 255, 110), 2)

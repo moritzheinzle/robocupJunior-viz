@@ -12,7 +12,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from .fisheye_rig import DualFisheyeRig, FisheyeParams
+from .fisheye_rig import DualFisheyeRig, FisheyeParams, project_victim_bbox_fisheye
 from .maze_schema import MazeData, VictimSpec
 from .pbr_renderer import LightingSettings, PBRRenderer
 from .vision_pipeline import VisionGraph, apply_sensor_noise, read_gl_texture_bgr
@@ -22,6 +22,8 @@ from .vision_pipeline import VisionGraph, apply_sensor_noise, read_gl_texture_bg
 class VictimSamplePose:
     c_pos: np.ndarray
     c_rot: np.ndarray
+    v_pos: np.ndarray
+    r_wall: np.ndarray
     led_pos: tuple[np.ndarray, np.ndarray]
     led_dir: tuple[np.ndarray, np.ndarray]
     lighting: LightingSettings
@@ -30,6 +32,19 @@ class VictimSamplePose:
     yaw_deg: float
     grain_sigma: float
     jpeg_quality: int
+
+
+def bbox_iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
+    ix0 = max(a[0], b[0])
+    iy0 = max(a[1], b[1])
+    ix1 = min(a[2], b[2])
+    iy1 = min(a[3], b[3])
+    if ix1 <= ix0 or iy1 <= iy0:
+        return 0.0
+    inter = float((ix1 - ix0) * (iy1 - iy0))
+    area_a = float(max(1, (a[2] - a[0]) * (a[3] - a[1])))
+    area_b = float(max(1, (b[2] - b[0]) * (b[3] - b[1])))
+    return inter / max(area_a + area_b - inter, 1e-6)
 
 
 def sample_victim_render_pose(
@@ -161,6 +176,8 @@ def sample_victim_render_pose(
     return VictimSamplePose(
         c_pos=c_pos,
         c_rot=c_rot,
+        v_pos=v_pos,
+        r_wall=r_wall,
         led_pos=v_led_pos,
         led_dir=v_led_dir,
         lighting=cap_light,
@@ -196,8 +213,11 @@ def export_32x32_dataset(
     light_var: Any,
     noise_var: Any,
     seed: int = 123,
+    roi_mode: int = 0,  # 0=Vision ROI + IoU Check, 1=Ground-Truth 3D ROI (Jitter), 2=Vision ROI (No IoU)
+    gt_bw_mode: int = 1,  # 0=Grayscale, 1=Otsu BW (for GT 3D ROI mode)
+    save_fp_negatives: bool = True,
 ) -> dict[str, Any]:
-    """Render and export N labeled 32x32 samples through the active VisionGraph."""
+    """Render and export N labeled 32x32 samples with optional 3D GT ROI & IoU verification."""
     if not victims:
         raise ValueError("No victims available to export.")
 
@@ -206,6 +226,9 @@ def export_32x32_dataset(
     images: list[np.ndarray] = []
     labels: list[str] = []
     meta_lines: list[str] = []
+    gt_valid = 0
+    fp_saved = 0
+    missed = 0
 
     for idx in range(num_samples):
         v = victims[idx % len(victims)] if idx < len(victims) else rng.choice(victims)
@@ -217,12 +240,64 @@ def export_32x32_dataset(
         src_bgr = read_gl_texture_bgr(rig.victim_cam.out_tex)
         src_bgr = apply_sensor_noise(src_bgr, grain_sigma=sp.grain_sigma, jpeg_quality=sp.jpeg_quality)
 
-        out_bgr = graph.evaluate(src_bgr)
-        gray = cv2.cvtColor(out_bgr, cv2.COLOR_BGR2GRAY) if out_bgr.ndim == 3 else out_bgr
-        if gray.shape != (32, 32):
-            gray = cv2.resize(gray, (32, 32), interpolation=cv2.INTER_AREA)
-
+        gt_box = project_victim_bbox_fisheye(
+            sp.v_pos, sp.r_wall, max(0.015, v.diameter_m * 0.5),
+            sp.c_pos, sp.c_rot, fisheye, rig.out_width, rig.out_height,
+        )
+        iou = 0.0
         lbl = victim_label(v)
+
+        if roi_mode == 1:
+            # Ground-Truth 3D projected ROI crop (with slight jitter to match real detector framing)
+            if gt_box is None:
+                missed += 1
+                continue
+            x0, y0, x1, y1 = gt_box
+            bw, bh = x1 - x0, y1 - y0
+            side = int(max(bw, bh) * rng.uniform(1.06, 1.24))
+            cx_b = (x0 + x1) * 0.5 + rng.uniform(-0.06, 0.06) * bw
+            cy_b = (y0 + y1) * 0.5 + rng.uniform(-0.06, 0.06) * bh
+            rx0 = max(0, int(cx_b - side * 0.5))
+            ry0 = max(0, int(cy_b - side * 0.5))
+            rx1 = min(src_bgr.shape[1], int(cx_b + side * 0.5))
+            ry1 = min(src_bgr.shape[0], int(cy_b + side * 0.5))
+            crop = cv2.cvtColor(src_bgr[ry0:ry1, rx0:rx1], cv2.COLOR_BGR2GRAY)
+            if crop.size == 0:
+                missed += 1
+                continue
+            clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(4, 4))
+            crop = clahe.apply(crop)
+            scaled = cv2.resize(crop, (32, 32), interpolation=cv2.INTER_AREA if min(crop.shape) >= 32 else cv2.INTER_LINEAR)
+            if gt_bw_mode == 1:
+                _, gray = cv2.threshold(scaled, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+            else:
+                gray = scaled
+            iou = 1.0
+            gt_valid += 1
+        else:
+            out_bgr = graph.evaluate(src_bgr)
+            gray = cv2.cvtColor(out_bgr, cv2.COLOR_BGR2GRAY) if out_bgr.ndim == 3 else out_bgr
+            if gray.shape != (32, 32):
+                gray = cv2.resize(gray, (32, 32), interpolation=cv2.INTER_AREA)
+
+            if roi_mode == 0:
+                if graph.last_roi_count == 0 or not graph.last_rois:
+                    missed += 1
+                    continue
+                roi_box = graph.last_rois[0].get("bbox")
+                if gt_box is not None and roi_box is not None:
+                    iou = bbox_iou(roi_box, gt_box)
+                if iou >= 0.30:
+                    gt_valid += 1
+                elif save_fp_negatives:
+                    lbl = "background_fp"
+                    fp_saved += 1
+                else:
+                    missed += 1
+                    continue
+            else:
+                gt_valid += 1
+
         cls_dir = out_dir / lbl
         cls_dir.mkdir(parents=True, exist_ok=True)
         rel_file = f"{lbl}/{idx:05d}.png"
@@ -242,14 +317,23 @@ def export_32x32_dataset(
                 "surface_noise": round(sp.lighting.surface_noise, 3),
                 "grain_sigma": round(sp.grain_sigma, 2),
                 "jpeg_quality": sp.jpeg_quality,
-                "roi_count": graph.last_roi_count,
+                "roi_count": graph.last_roi_count if roi_mode != 1 else 1,
+                "gt_iou": round(iou, 3),
             })
         )
 
-    (out_dir / "metadata.jsonl").write_text("\n".join(meta_lines) + "\n", encoding="utf-8")
-    np.savez_compressed(
-        out_dir / "dataset.npz",
-        images=np.stack(images, axis=0),
-        labels=np.array(labels),
-    )
-    return {"count": len(images), "out_dir": str(out_dir), "classes": sorted(set(labels))}
+    (out_dir / "metadata.jsonl").write_text("\n".join(meta_lines) + ("\n" if meta_lines else ""), encoding="utf-8")
+    if images:
+        np.savez_compressed(
+            out_dir / "dataset.npz",
+            images=np.stack(images, axis=0),
+            labels=np.array(labels),
+        )
+    return {
+        "count": len(images),
+        "out_dir": str(out_dir),
+        "classes": sorted(set(labels)),
+        "gt_valid": gt_valid,
+        "fp_saved": fp_saved,
+        "missed": missed,
+    }

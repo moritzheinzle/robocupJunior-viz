@@ -612,8 +612,13 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     light_var=ui_state.light_var,
                     noise_var=ui_state.noise_var,
                     seed=ui_state.dataset_seed,
+                    roi_mode=ui_state.dataset_roi_mode,
+                    gt_bw_mode=ui_state.dataset_gt_bw,
+                    save_fp_negatives=ui_state.dataset_save_fp,
                 )
-                ui_state.dataset_status = f"Exported {res['count']} samples ({len(res['classes'])} classes)"
+                ui_state.dataset_status = (
+                    f"Exported {res['count']} samples (GT:{res['gt_valid']} FP:{res['fp_saved']} Miss:{res['missed']})"
+                )
                 ui_state.dataset_explorer.dataset_dir = ui_state.dataset_out_dir.strip()
                 load_dataset(ui_state.dataset_explorer, root_dir)
             else:
