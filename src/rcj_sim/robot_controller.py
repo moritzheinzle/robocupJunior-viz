@@ -53,7 +53,7 @@ class VictimSignalConfig:
 class VictimSignalController:
     """RCJ rule-compliant victim signaling: stand still + blink once per tile until new field entered."""
 
-    _VALID_LABELS = ("happy", "sad", "neutral")
+    _VALID_LABELS = ("happy", "sad", "neutral", "cognitive")
 
     def __init__(self, cfg: VictimSignalConfig | None = None) -> None:
         self.cfg = cfg or VictimSignalConfig()

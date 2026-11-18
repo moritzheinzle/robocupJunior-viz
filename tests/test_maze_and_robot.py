@@ -109,6 +109,16 @@ def test_victim_signal_stand_blink_consensus_and_new_tile_rearm() -> None:
     assert vs.signal_label == "sad"
     assert vs.total_victims_found == 2
 
+    # Enter tile_c -> cognitive target rings also trigger stand & blink
+    tile_c = (3, 1, 0)
+    for _ in range(55):
+        vs.update(0.1, tile_c, None)
+    assert vs.update(0.05, tile_c, ("cognitive", 0.90)) is False
+    assert vs.update(0.05, tile_c, ("cognitive", 0.90)) is False
+    assert vs.update(0.05, tile_c, ("cognitive", 0.90)) is True
+    assert vs.signal_label == "cognitive"
+    assert vs.total_victims_found == 3
+
 
 def test_7_tof_sensor_layout(tmp_path: Path) -> None:
     from rcj_sim.mesh_builder import build_walls_mesh

@@ -1026,8 +1026,6 @@ _GRAY_FAKE_KINDS = (
     "edge_corner",
     "gaussian_blobs",
     "salt_pepper",
-    "cognitive_rings",
-    "cognitive_rings_4",
 )
 
 
