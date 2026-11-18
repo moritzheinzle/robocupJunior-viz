@@ -358,3 +358,66 @@ def deploy_onnx_to_cm5(state: TrainState, root_dir: Path) -> None:
             state.status_msg = f"CM5 deploy err: {exc}"
 
     threading.Thread(target=_worker, daemon=True).start()
+
+
+def load_onnx_classifier(onnx_path: Path) -> tuple[Any, list[str], int]:
+    """Load an exported ONNX classifier + sidecar .labels.json for OpenCV DNN inference."""
+    if not onnx_path.is_file():
+        raise FileNotFoundError(f"ONNX model not found: {onnx_path}")
+    net = cv2.dnn.readNetFromONNX(str(onnx_path))
+    classes = ["happy", "sad", "neutral", "unknown"]
+    input_size = 32
+    labels_p = onnx_path.with_suffix(".labels.json")
+    if labels_p.is_file():
+        meta = json.loads(labels_p.read_text(encoding="utf-8"))
+        classes = list(meta.get("classes", classes))
+        input_size = int(meta.get("input_size", input_size))
+    return net, classes, input_size
+
+
+def predict_onnx_sample(
+    net: Any,
+    image_u8: np.ndarray,
+    classes: list[str],
+    input_size: int,
+) -> tuple[str, float, list[tuple[str, float]], float]:
+    """Run OpenCV DNN inference on a single uint8 grayscale/BGR image."""
+    gray = cv2.cvtColor(image_u8, cv2.COLOR_BGR2GRAY) if image_u8.ndim == 3 else image_u8
+    if gray.shape != (input_size, input_size):
+        gray = cv2.resize(gray, (input_size, input_size), interpolation=cv2.INTER_AREA)
+    blob = gray.astype(np.float32).reshape(1, 1, input_size, input_size) / 255.0
+    t0 = time.perf_counter()
+    net.setInput(blob)
+    logits = net.forward().reshape(-1).astype(np.float64)
+    infer_ms = (time.perf_counter() - t0) * 1000.0
+    logits -= float(np.max(logits))
+    probs = np.exp(logits)
+    probs /= float(np.sum(probs)) + 1e-12
+    best_idx = int(np.argmax(probs))
+    pred_lbl = classes[best_idx] if best_idx < len(classes) else f"cls{best_idx}"
+    pred_conf = float(probs[best_idx])
+    per_cls = [(classes[i] if i < len(classes) else f"cls{i}", float(probs[i])) for i in range(len(probs))]
+    per_cls.sort(key=lambda kv: kv[1], reverse=True)
+    return pred_lbl, pred_conf, per_cls, infer_ms
+
+
+def evaluate_onnx_on_samples(
+    net: Any,
+    samples: list[Any],
+    classes: list[str],
+    input_size: int,
+) -> tuple[float, float, list[tuple[int, str, str, float]]]:
+    """Evaluate loaded ONNX model across DatasetSample list, returning (acc, avg_ms, errors)."""
+    if not samples:
+        return 0.0, 0.0, []
+    correct = 0
+    total_ms = 0.0
+    errors: list[tuple[int, str, str, float]] = []
+    for s in samples:
+        pred_lbl, pred_conf, _probs, dt_ms = predict_onnx_sample(net, s.image_u8, classes, input_size)
+        total_ms += dt_ms
+        if pred_lbl == s.label:
+            correct += 1
+        else:
+            errors.append((int(s.idx), str(s.label), pred_lbl, pred_conf))
+    return correct / len(samples), total_ms / len(samples), errors

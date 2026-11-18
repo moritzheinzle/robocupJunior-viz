@@ -11,7 +11,14 @@ from imgui_bundle import imgui
 import moderngl
 import numpy as np
 
-from .cnn_trainer import TrainState, deploy_onnx_to_cm5, start_cnn_training
+from .cnn_trainer import (
+    TrainState,
+    deploy_onnx_to_cm5,
+    evaluate_onnx_on_samples,
+    load_onnx_classifier,
+    predict_onnx_sample,
+    start_cnn_training,
+)
 from .vision_pipeline import upload_bgr_to_gl_texture
 
 
@@ -22,6 +29,26 @@ class DatasetSample:
     label: str
     image_u8: np.ndarray  # (32, 32) uint8
     meta: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class CnnTesterState:
+    onnx_path: str = "models/smiley_32x32.onnx"
+    classes: list[str] = field(default_factory=list)
+    input_size: int = 32
+    _net: Any = None
+    _loaded_key: tuple[str, float] | None = None
+    status_msg: str = "Click 'Load Model' to test an .onnx classifier."
+    last_sample_idx: int | None = None
+    last_model_key: tuple[str, float] | None = None
+    last_pred: str = ""
+    last_conf: float = 0.0
+    last_probs: list[tuple[str, float]] = field(default_factory=list)
+    last_ms: float = 0.0
+    batch_acc: float | None = None
+    batch_ms: float = 0.0
+    batch_total: int = 0
+    batch_errors: list[tuple[int, str, str, float]] = field(default_factory=list)
 
 
 @dataclass
@@ -42,6 +69,7 @@ class DatasetExplorerState:
     _tex_dirty: bool = True
     _last_page_key: tuple[int, int, int] | None = None
     train_state: TrainState = field(default_factory=TrainState)
+    tester: CnnTesterState = field(default_factory=CnnTesterState)
 
 
 def _recompute_counts(state: DatasetExplorerState) -> None:
@@ -341,4 +369,100 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
         _, ts.cm5_dir = imgui.input_text("Remote Dir##trcm5", ts.cm5_dir)
         if imgui.button("Deploy .onnx to CM5", (-1, 28.0)):
             deploy_onnx_to_cm5(ts, root_dir)
+    imgui.end()
+
+    # ---- WINDOW 4: CNN Tester (ONNX) ----
+    if imgui.begin("CNN Tester (ONNX)"):
+        tst = state.tester
+        _, tst.onnx_path = imgui.input_text("ONNX Model##tst", tst.onnx_path)
+        if imgui.button("Load Model##tst"):
+            p_onnx = Path(tst.onnx_path.strip())
+            if not p_onnx.is_absolute():
+                p_onnx = root_dir / p_onnx
+            try:
+                net, classes, in_sz = load_onnx_classifier(p_onnx)
+                tst._net = net
+                tst.classes = classes
+                tst.input_size = in_sz
+                tst._loaded_key = (str(p_onnx), p_onnx.stat().st_mtime)
+                tst.last_sample_idx = None
+                tst.batch_acc = None
+                tst.batch_errors.clear()
+                tst.status_msg = f"Loaded {p_onnx.name} ({in_sz}x{in_sz}, {len(classes)} classes)"
+            except Exception as exc:
+                tst._net = None
+                tst._loaded_key = None
+                tst.status_msg = f"Load err: {exc}"
+        imgui.same_line()
+        if imgui.button("Use Trained##tst"):
+            tst.onnx_path = ts.out_onnx
+            p_onnx = Path(tst.onnx_path.strip())
+            if not p_onnx.is_absolute():
+                p_onnx = root_dir / p_onnx
+            if p_onnx.is_file():
+                try:
+                    net, classes, in_sz = load_onnx_classifier(p_onnx)
+                    tst._net = net
+                    tst.classes = classes
+                    tst.input_size = in_sz
+                    tst._loaded_key = (str(p_onnx), p_onnx.stat().st_mtime)
+                    tst.last_sample_idx = None
+                    tst.batch_acc = None
+                    tst.batch_errors.clear()
+                    tst.status_msg = f"Loaded {p_onnx.name} ({in_sz}x{in_sz}, {len(classes)} classes)"
+                except Exception as exc:
+                    tst.status_msg = f"Load err: {exc}"
+        imgui.text_wrapped(tst.status_msg)
+        imgui.separator()
+
+        if tst._net is not None:
+            if state.selected_sample_idx is not None and 0 <= state.selected_sample_idx < len(state.samples):
+                sel = state.samples[state.selected_sample_idx]
+                if tst.last_sample_idx != sel.idx or tst.last_model_key != tst._loaded_key:
+                    pred, conf, probs, dt_ms = predict_onnx_sample(
+                        tst._net, sel.image_u8, tst.classes, tst.input_size
+                    )
+                    tst.last_sample_idx = sel.idx
+                    tst.last_model_key = tst._loaded_key
+                    tst.last_pred = pred
+                    tst.last_conf = conf
+                    tst.last_probs = probs
+                    tst.last_ms = dt_ms
+
+                match = tst.last_pred == sel.label
+                col = (0.18, 0.82, 0.42, 1.0) if match else (0.95, 0.28, 0.25, 1.0)
+                imgui.text(f"Selected #{sel.idx} | True: {sel.label}")
+                imgui.text_colored(col, f"Pred: {tst.last_pred} ({tst.last_conf * 100:.1f}%)  [{tst.last_ms:.2f} ms]")
+                for cname, prob in tst.last_probs:
+                    imgui.progress_bar(float(prob), (-1, 16.0), f"{cname}: {prob * 100:.1f}%")
+            else:
+                imgui.text_disabled("Select a sample in Dataset Grid to test live.")
+
+            imgui.separator()
+            if imgui.button(f"Test All Loaded Samples ({len(state.samples)})##tst", (-1, 28.0)) and state.samples:
+                acc, avg_ms, errs = evaluate_onnx_on_samples(
+                    tst._net, state.samples, tst.classes, tst.input_size
+                )
+                tst.batch_acc = acc
+                tst.batch_ms = avg_ms
+                tst.batch_total = len(state.samples)
+                tst.batch_errors = errs
+
+            if tst.batch_acc is not None:
+                n_ok = tst.batch_total - len(tst.batch_errors)
+                acc_col = (0.18, 0.82, 0.42, 1.0) if tst.batch_acc >= 0.9 else (0.95, 0.72, 0.20, 1.0)
+                imgui.text_colored(
+                    acc_col,
+                    f"Dataset Acc: {n_ok}/{tst.batch_total} ({tst.batch_acc * 100:.1f}%) | {tst.batch_ms:.2f} ms/ROI",
+                )
+                if tst.batch_errors:
+                    imgui.text(f"Misclassified ({len(tst.batch_errors)}):")
+                    if imgui.begin_child("##TstErrList", (0.0, 140.0), imgui.ChildFlags_.borders):
+                        for err_idx, true_l, pred_l, conf in tst.batch_errors[:200]:
+                            if imgui.selectable(f"#{err_idx}: {true_l} -> {pred_l} ({conf * 100:.0f}%)", state.selected_sample_idx == err_idx)[0]:
+                                state.selected_sample_idx = err_idx
+                                state.relabel_text = true_l
+                    imgui.end_child()
+                else:
+                    imgui.text_colored((0.18, 0.82, 0.42, 1.0), "Zero misclassifications!")
     imgui.end()
