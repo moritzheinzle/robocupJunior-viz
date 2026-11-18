@@ -1464,11 +1464,12 @@ class VisionGraph:
             val_blk = int(p.get("val_black", 65))
             cos_a, sin_a = math.cos(ang_rad), math.sin(ang_rad)
 
-            ring_fracs = (0.10, 0.30, 0.50, 0.70, 0.90)  # 1..5 cm ring midpoints
+            # Dense 25-step radial scan from outer (0.98) to center (0.02) + run-length collapse for 1..5 rings
+            radial_steps = [0.98 - i * (0.96 / 24.0) for i in range(25)]
             color_vals = {"K": -2, "R": -1, "Y": 0, "G": 1, "B": 2}
-            ring_codes: list[str] = []
+            raw_seq: list[str] = []
 
-            for rf in ring_fracs:
+            for step_i, rf in enumerate(radial_steps):
                 votes: dict[str, int] = {}
                 for ri in range(num_rays):
                     th = (2.0 * math.pi * ri) / num_rays
@@ -1478,8 +1479,7 @@ class VisionGraph:
                     py = int(round(cy + lx * sin_a + ly * cos_a))
                     if not (0 <= px < iw and 0 <= py < ih):
                         continue
-                    patch = hsv[max(0, py - 1) : min(ih, py + 2), max(0, px - 1) : min(iw, px + 2)]
-                    h_v, s_v, v_v = np.median(patch.reshape(-1, 3), axis=0)
+                    h_v, s_v, v_v = hsv[py, px]
                     if v_v < val_blk:
                         code = "K"
                     elif s_v < sat_th:
@@ -1495,14 +1495,39 @@ class VisionGraph:
                     else:
                         code = "R"
                     votes[code] = votes.get(code, 0) + 1
-                    cv2.circle(vis, (px, py), 2, (255, 255, 255), -1)
+                    if step_i % 4 == 0:
+                        cv2.circle(vis, (px, py), 1, (255, 255, 255), -1)
 
-                best = max(votes.items(), key=lambda kv: kv[1])[0] if votes else "?"
-                ring_codes.append(best)
+                if votes:
+                    best_c, best_n = max(votes.items(), key=lambda kv: kv[1])
+                    if best_n >= max(2, num_rays // 4):
+                        raw_seq.append(best_c)
+
+            # Run-length collapse + width-ratio split so 1..5 rings AND adjacent same-color rings work
+            runs: list[tuple[str, int]] = []
+            for c_code in raw_seq:
+                if runs and runs[-1][0] == c_code:
+                    runs[-1] = (c_code, runs[-1][1] + 1)
+                else:
+                    runs.append((c_code, 1))
+            sig_runs = [(c_code, cnt) for c_code, cnt in runs if cnt >= 2]
+            if not sig_runs and runs:
+                sig_runs = runs
+            if len(sig_runs) == 1:
+                ring_codes = [sig_runs[0][0]]
+            elif sig_runs:
+                unit_w = max(2, min(cnt for _, cnt in sig_runs))
+                ring_codes = []
+                for c_code, cnt in sig_runs:
+                    n_rep = max(1, int(round(cnt / float(unit_w))))
+                    ring_codes.extend([c_code] * n_rep)
+                ring_codes = ring_codes[:5]
+            else:
+                ring_codes = []
 
             total = sum(color_vals.get(c, 0) for c in ring_codes)
-            if "?" in ring_codes:
-                state_lbl = f"? [{''.join(ring_codes)}]"
+            if not ring_codes:
+                state_lbl = "? [empty]"
             elif total == 2:
                 state_lbl = "HARMED (2)"
             elif total == 1:
@@ -1940,21 +1965,22 @@ def build_preset_graph(preset_idx: int) -> VisionGraph:
 
         lor = g.add_node("bitwise", (590, 140))
         lor.params["op"] = 2  # OR
-        morph = g.add_node("morphology", (760, 140))
+        fill = g.add_node("fill_holes", (750, 140))
+        morph = g.add_node("morphology", (920, 140))
         morph.params.update({"op": 1, "shape": 1, "ksize": 3, "iterations": 1})
-        cnts = g.add_node("find_contours", (930, 140))
+        cnts = g.add_node("find_contours", (1090, 140))
         cnts.params.update({"mode": 0, "min_area": 140, "max_area": 70000})
-        ell = g.add_node("ellipse_filter", (1110, 140))
+        ell = g.add_node("ellipse_filter", (1270, 140))
         ell.params.update({"min_area": 160, "max_area": 65000, "min_aspect": 0.45, "max_aspect": 2.10, "min_circularity": 0.35, "min_solidity": 0.55})
 
-        roi = g.add_node("roi_crop", (930, 340))
+        roi = g.add_node("roi_crop", (1090, 340))
         roi.params.update({"size": 32, "pad": 4, "index": 0})
-        clf = g.add_node("onnx_classifier", (1110, 340))
+        clf = g.add_node("onnx_classifier", (1270, 340))
         clf.params.update({"onnx_path": "models/smiley_32x32.onnx", "conf_thresh": 0.55})
 
-        cog = g.add_node("cognitive_rings", (1310, 140))
+        cog = g.add_node("cognitive_rings", (1470, 140))
         cog.params.update({"num_rays": 16, "sat_thresh": 50, "val_black": 65, "index": 0, "only_when_cognitive": True})
-        out = g.add_node("output", (1520, 140))
+        out = g.add_node("output", (1680, 140))
 
         g.add_link(src.outputs[0].id, gray.inputs[0].id)
         g.add_link(gray.outputs[0].id, ath.inputs[0].id)
@@ -1962,7 +1988,8 @@ def build_preset_graph(preset_idx: int) -> VisionGraph:
         g.add_link(hsv_s.outputs[0].id, th_s.inputs[0].id)
         g.add_link(ath.outputs[0].id, lor.inputs[0].id)
         g.add_link(th_s.outputs[0].id, lor.inputs[1].id)
-        g.add_link(lor.outputs[0].id, morph.inputs[0].id)
+        g.add_link(lor.outputs[0].id, fill.inputs[0].id)
+        g.add_link(fill.outputs[0].id, morph.inputs[0].id)
         g.add_link(morph.outputs[0].id, cnts.inputs[0].id)
         g.add_link(cnts.outputs[0].id, ell.inputs[0].id)
         g.add_link(src.outputs[0].id, ell.inputs[1].id)

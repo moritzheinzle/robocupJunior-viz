@@ -236,6 +236,9 @@ def test_cognitive_rings_ray_sampler_node() -> None:
         (["#388e3c", "#212121", "#d32f2f", "#1976d2", "#fbc02d"], "UNHARMED (0)"),  # +1 -2 -1 +2 +0 = 0
         (["#388e3c", "#388e3c", "#fbc02d", "#d32f2f", "#388e3c"], "HARMED (2)"),    # +1 +1 +0 -1 +1 = 2
         (["#388e3c", "#fbc02d", "#fbc02d", "#fbc02d", "#fbc02d"], "STABLE (1)"),    # +1 +0 +0 +0 +0 = 1
+        (["#fbc02d"], "UNHARMED (0)"),                                              # 1-ring solid yellow = 0
+        (["#388e3c"], "STABLE (1)"),                                                # 1-ring solid green = +1
+        (["#388e3c", "#fbc02d"], "STABLE (1)"),                                     # 2-ring green+yellow = +1
     ]
     g = VisionGraph()
     src = g.add_node("source", (0, 0))
