@@ -924,7 +924,7 @@ def draw_hud(
                         sv.color_mode,
                         ["High-Contrast All", "Dark / Charcoal Only", "Vibrant Colors", "Low-Contrast / Pastel"],
                     )
-                    _, sv.rot_max_deg = imgui.slider_float("Rotation +/-##sv", sv.rot_max_deg, 0.0, 90.0, "%.0f deg")
+                    _, sv.rot_max_deg = imgui.slider_float("Rotation +/-##sv", sv.rot_max_deg, 0.0, 180.0, "%.0f deg")
                     _, sv.vary_eye_shape = imgui.checkbox("Vary Eye Shape##sv", sv.vary_eye_shape)
             if imgui.collapsing_header("Batch 32x32 Dataset Export"):
                 _, ui_state.dataset_out_dir = imgui.input_text("Out Dir##ds", ui_state.dataset_out_dir)

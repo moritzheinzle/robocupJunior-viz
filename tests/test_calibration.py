@@ -141,8 +141,10 @@ def test_pi_calib_server_and_hub_client_roundtrip(tmp_path: Path) -> None:
 
         push_pi_config(state)
         for _ in range(4):
+            deadline = time.monotonic() + 3.0
+            while time.monotonic() < deadline and state.pop_latest_rgb() is None:
+                time.sleep(0.02)
             capture_pi_frame(state, root_dir=tmp_path, force=False)
-            time.sleep(0.11)
         assert state.captured_count >= 4
 
         fisheye = FisheyeParams()
