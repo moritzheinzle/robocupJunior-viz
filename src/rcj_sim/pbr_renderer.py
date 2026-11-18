@@ -95,6 +95,8 @@ uniform float u_shadow_softness;
 uniform int u_shadow_taps;
 uniform float u_bounce_intensity;
 uniform float u_exposure;
+uniform float u_surface_noise;
+uniform float u_noise_seed;
 
 // Robot side-mounted LEDs (0 = left, 1 = right)
 uniform vec3 u_led_pos[2];
@@ -251,11 +253,18 @@ void main() {
     vec3 albedo = pow(albedo_srgb, vec3(2.2));
     float roughness = clamp(texture(u_roughness_map, v_uv).r, 0.06, 0.98);
 
-    // World-space macro variation breaks up any repeating tile/wall texture noise
+    // World-space macro variation + adjustable random surface noise on walls/floors/victims
     if (u_metallic < 0.2) {
         float w_macro = WorldNoise3D(v_world_pos * 2.8) * 0.65 + WorldNoise3D(v_world_pos * 7.5) * 0.35;
         albedo *= mix(0.92, 1.04, w_macro);
         roughness = clamp(roughness + (w_macro - 0.5) * 0.14, 0.08, 0.98);
+        if (u_surface_noise > 0.001) {
+            float n_lg = WorldNoise3D(v_world_pos * 18.0 + vec3(u_noise_seed));
+            float n_sm = WorldNoise3D(v_world_pos * 78.0 + vec3(u_noise_seed * 1.73));
+            float n = ((n_lg * 0.45 + n_sm * 0.55) - 0.5) * u_surface_noise;
+            albedo = clamp(albedo * (1.0 + n * 0.65) + vec3(n * 0.12), 0.01, 1.0);
+            roughness = clamp(roughness + n * 0.25, 0.06, 0.98);
+        }
     }
 
     vec3 N_geom = normalize(v_normal);
@@ -396,6 +405,8 @@ class LightingSettings:
     shadow_softness: float = 1.6
     bounce_intensity: float = 0.55
     exposure: float = 1.15
+    surface_noise: float = 0.0
+    noise_seed: float = 0.0
     led_left_brightness: float = 1.35
     led_right_brightness: float = 1.35
     led_falloff: float = 1.0
@@ -659,6 +670,8 @@ class PBRRenderer:
         p["u_shadow_taps"].value = int(shadow_taps)
         p["u_bounce_intensity"].value = float(lighting.bounce_intensity)
         p["u_exposure"].value = float(lighting.exposure)
+        p["u_surface_noise"].value = float(lighting.surface_noise)
+        p["u_noise_seed"].value = float(lighting.noise_seed)
 
         p["u_led_pos"].write(
             np.asarray([led_pos[0], led_pos[1]], dtype=np.float32).tobytes()

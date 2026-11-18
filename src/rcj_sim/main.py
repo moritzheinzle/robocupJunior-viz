@@ -38,7 +38,7 @@ from .textures import (
     load_plywood_4k_pbr,
 )
 from .ui_overlay import UIState, apply_ui_theme, draw_hud, filter_victims_by_category
-from .vision_pipeline import read_gl_texture_bgr, upload_bgr_to_gl_texture
+from .vision_pipeline import apply_sensor_noise, read_gl_texture_bgr, upload_bgr_to_gl_texture
 
 
 class OrbitCamera:
@@ -454,6 +454,11 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     else:
                         globals()["_vision_inspect_key"] = inspect_key
                         src_bgr = read_gl_texture_bgr(src_tex)
+                        nv = ui_state.noise_var
+                        if sm == 0 and nv.enabled:
+                            grain = globals().get("_last_victim_grain", 0.0)
+                            jq = globals().get("_last_victim_jpeg", 100)
+                            src_bgr = apply_sensor_noise(src_bgr, grain_sigma=grain, jpeg_quality=jq)
                         out_bgr, _ = vs.graph.evaluate_cached(src_bgr, frame_key)
                         disp_l = src_bgr
                         vs.left_label = (
@@ -668,6 +673,16 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     cap_light.led_left_brightness = led_val
                     cap_light.led_right_brightness = led_val
                     cap_light.exposure = random.uniform(lv.exposure_min, max(lv.exposure_min, lv.exposure_max))
+
+                nv = ui_state.noise_var
+                if nv.enabled:
+                    cap_light.surface_noise = random.uniform(nv.surface_noise_min, max(nv.surface_noise_min, nv.surface_noise_max))
+                    cap_light.noise_seed = random.uniform(0.0, 1000.0)
+                    globals()["_last_victim_grain"] = random.uniform(nv.cam_grain_min, max(nv.cam_grain_min, nv.cam_grain_max))
+                    globals()["_last_victim_jpeg"] = random.randint(min(100, nv.jpeg_quality_min), 100)
+                else:
+                    globals()["_last_victim_grain"] = 0.0
+                    globals()["_last_victim_jpeg"] = 100
 
                 renderer.render_shadow_map(robot_model, led_pos=v_led_pos, led_dir=v_led_dir, lighting=cap_light)
                 rig.render_victim_pose(renderer, c_pos, c_rot, robot_model, v_led_pos, v_led_dir, cap_light, fisheye)

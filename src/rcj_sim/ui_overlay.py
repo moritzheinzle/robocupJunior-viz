@@ -64,6 +64,16 @@ class RobotPoseRangeConfig:
 
 
 @dataclass
+class NoiseVarianceConfig:
+    enabled: bool = True
+    surface_noise_min: float = 0.0
+    surface_noise_max: float = 0.45
+    cam_grain_min: float = 0.0
+    cam_grain_max: float = 8.0
+    jpeg_quality_min: int = 85
+
+
+@dataclass
 class UIState:
     active_workspace: int = 0  # 0 = 3D Simulator, 1 = 2D Maze & Generator
     wall_preset_idx: int = 0
@@ -85,6 +95,7 @@ class UIState:
     victim_view_info: str = "Press the button to capture a randomized 3D fisheye view of a victim."
     light_var: LightingVarianceConfig = field(default_factory=LightingVarianceConfig)
     pose_range: RobotPoseRangeConfig = field(default_factory=RobotPoseRangeConfig)
+    noise_var: NoiseVarianceConfig = field(default_factory=NoiseVarianceConfig)
     vision: VisionState = field(default_factory=VisionState)
     dark_theme: bool = False
     sim_view_tex_glo: int = 0
@@ -529,6 +540,7 @@ def draw_hud(
                     _, lighting.shadow_softness = imgui.slider_float("Shadow Softness", lighting.shadow_softness, 0.5, 4.0, "%.2f")
                     _, lighting.bounce_intensity = imgui.slider_float("Floor Bounce", lighting.bounce_intensity, 0.0, 1.5, "%.2f")
                     _, lighting.exposure = imgui.slider_float("Exposure", lighting.exposure, 0.4, 2.5, "%.2f")
+                    _, lighting.surface_noise = imgui.slider_float("Surface Noise", lighting.surface_noise, 0.0, 1.5, "%.2f")
                     _, lighting.led_left_brightness = imgui.slider_float("Left LED", lighting.led_left_brightness, 0.0, 4.0, "%.2f")
                     _, lighting.led_right_brightness = imgui.slider_float("Right LED", lighting.led_right_brightness, 0.0, 4.0, "%.2f")
                     _, lighting.led_falloff = imgui.slider_float("LED Falloff", lighting.led_falloff, 0.2, 3.0, "%.2f")
@@ -748,6 +760,15 @@ def draw_hud(
                     _, lv.kelvin_max = imgui.slider_float("Kelvin Max", lv.kelvin_max, 4000.0, 8500.0, "%.0f K")
                     _, lv.exposure_min = imgui.slider_float("Exposure Min", lv.exposure_min, 0.5, 1.5, "%.2f")
                     _, lv.exposure_max = imgui.slider_float("Exposure Max", lv.exposure_max, 0.8, 2.5, "%.2f")
+            nv = ui_state.noise_var
+            if imgui.collapsing_header("Wall / Victim / Cam Noise", imgui.TreeNodeFlags_.default_open):
+                _, nv.enabled = imgui.checkbox("Randomize Noise", nv.enabled)
+                if nv.enabled:
+                    _, nv.surface_noise_min = imgui.slider_float("Surface Min", nv.surface_noise_min, 0.0, 1.0, "%.2f")
+                    _, nv.surface_noise_max = imgui.slider_float("Surface Max", nv.surface_noise_max, 0.0, 1.5, "%.2f")
+                    _, nv.cam_grain_min = imgui.slider_float("Cam Grain Min", nv.cam_grain_min, 0.0, 15.0, "%.1f")
+                    _, nv.cam_grain_max = imgui.slider_float("Cam Grain Max", nv.cam_grain_max, 0.0, 25.0, "%.1f")
+                    _, nv.jpeg_quality_min = imgui.slider_int("JPEG Min Q", nv.jpeg_quality_min, 40, 100)
             imgui.separator()
             imgui.text_wrapped(ui_state.victim_view_info)
         imgui.end()

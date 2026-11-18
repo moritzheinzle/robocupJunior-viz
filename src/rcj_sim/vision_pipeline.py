@@ -1362,6 +1362,21 @@ def _ensure_gray(img: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
 
+def apply_sensor_noise(bgr: np.ndarray, grain_sigma: float = 0.0, jpeg_quality: int = 100) -> np.ndarray:
+    """Apply optional Gaussian camera sensor grain and JPEG compression artifacts."""
+    out = bgr
+    if grain_sigma > 0.05:
+        noise = np.random.normal(0.0, grain_sigma, out.shape).astype(np.float32)
+        out = np.clip(out.astype(np.float32) + noise, 0, 255).astype(np.uint8)
+    if 1 <= jpeg_quality < 99:
+        ok, enc = cv2.imencode(".jpg", out, [int(cv2.IMWRITE_JPEG_QUALITY), int(jpeg_quality)])
+        if ok:
+            dec = cv2.imdecode(enc, cv2.IMREAD_COLOR)
+            if dec is not None:
+                out = dec
+    return out
+
+
 def read_gl_texture_bgr(tex: moderngl.Texture) -> np.ndarray:
     """Read a ModernGL RGBA texture into a top-down BGR uint8 numpy array."""
     w, h = tex.size
