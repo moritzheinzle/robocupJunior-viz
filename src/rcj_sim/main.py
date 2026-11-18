@@ -124,7 +124,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
     imgui.create_context()
     imgui_io = imgui.get_io()
     imgui_io.config_flags |= imgui.ConfigFlags_.docking_enable
-    apply_ui_theme(0)
+    apply_ui_theme(True)
     impl = GlfwRenderer(window)
 
     maze_extent = max(maze.cols, maze.rows) * maze.settings.tile_size_m

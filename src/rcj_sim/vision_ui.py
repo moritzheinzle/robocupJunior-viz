@@ -363,17 +363,17 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
         _ensure_editor(state)
         ed.set_current_editor(state.editor_ctx)
 
-        # Theme-matched canvas & smooth S-curve Bezier wire styling
+        # Theme-matched canvas (#151817 / #1a201b / #372816 in Dark, #bbbbbb / #aaaaaa in Light)
         if not dark_theme:
-            ed.push_style_color(ed.StyleColor.bg, imgui.ImVec4(0.95, 0.96, 0.98, 1.0))
-            ed.push_style_color(ed.StyleColor.grid, imgui.ImVec4(0.84, 0.87, 0.91, 0.85))
-            ed.push_style_color(ed.StyleColor.node_bg, imgui.ImVec4(1.00, 1.00, 1.00, 0.96))
-            ed.push_style_color(ed.StyleColor.node_border, imgui.ImVec4(0.76, 0.80, 0.86, 1.0))
+            ed.push_style_color(ed.StyleColor.bg, imgui.ImVec4(0.733, 0.733, 0.733, 1.0))
+            ed.push_style_color(ed.StyleColor.grid, imgui.ImVec4(0.620, 0.620, 0.620, 0.85))
+            ed.push_style_color(ed.StyleColor.node_bg, imgui.ImVec4(0.780, 0.785, 0.780, 0.96))
+            ed.push_style_color(ed.StyleColor.node_border, imgui.ImVec4(0.216, 0.157, 0.086, 0.75))
         else:
-            ed.push_style_color(ed.StyleColor.bg, imgui.ImVec4(0.08, 0.09, 0.11, 1.0))
-            ed.push_style_color(ed.StyleColor.grid, imgui.ImVec4(0.16, 0.18, 0.21, 0.85))
-            ed.push_style_color(ed.StyleColor.node_bg, imgui.ImVec4(0.13, 0.14, 0.17, 0.96))
-            ed.push_style_color(ed.StyleColor.node_border, imgui.ImVec4(0.27, 0.30, 0.35, 1.0))
+            ed.push_style_color(ed.StyleColor.bg, imgui.ImVec4(21 / 255.0, 24 / 255.0, 23 / 255.0, 1.0))
+            ed.push_style_color(ed.StyleColor.grid, imgui.ImVec4(36 / 255.0, 44 / 255.0, 38 / 255.0, 0.85))
+            ed.push_style_color(ed.StyleColor.node_bg, imgui.ImVec4(26 / 255.0, 32 / 255.0, 27 / 255.0, 0.96))
+            ed.push_style_color(ed.StyleColor.node_border, imgui.ImVec4(55 / 255.0, 40 / 255.0, 22 / 255.0, 1.0))
         ed.push_style_color(ed.StyleColor.hov_node_border, imgui.ImVec4(0.05, 0.65, 0.91, 1.0))
         ed.push_style_color(ed.StyleColor.sel_node_border, imgui.ImVec4(0.01, 0.52, 0.78, 1.0))
         ed.push_style_color(ed.StyleColor.hov_link_border, imgui.ImVec4(0.05, 0.65, 0.91, 1.0))

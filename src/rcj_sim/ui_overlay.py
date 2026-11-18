@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import math
 import random
-from imgui_bundle import hello_imgui, imgui
+from imgui_bundle import imgui
 from .fisheye_rig import DualFisheyeRig, FisheyeParams
 from .maze_2d_view import Editor2DState, draw_2d_maze_canvas
 from .maze_generator import GeneratorConfig
@@ -86,8 +86,7 @@ class UIState:
     light_var: LightingVarianceConfig = field(default_factory=LightingVarianceConfig)
     pose_range: RobotPoseRangeConfig = field(default_factory=RobotPoseRangeConfig)
     vision: VisionState = field(default_factory=VisionState)
-    theme_idx: int = 0
-    dark_theme: bool = False
+    dark_theme: bool = True
     sim_view_tex_glo: int = 0
     sim_view_size: tuple[int, int] = (800, 600)
     sim_view_hovered: bool = False
@@ -117,34 +116,137 @@ class UIActions:
     capture_victim_view: bool = False
 
 
-PREBUILT_THEMES: list[tuple[str, hello_imgui.ImGuiTheme_, bool]] = [
-    ("Light Rounded", hello_imgui.ImGuiTheme_.light_rounded, False),
-    ("White", hello_imgui.ImGuiTheme_.white_is_white, False),
-    ("Microsoft", hello_imgui.ImGuiTheme_.microsoft_style, False),
-    ("Gray", hello_imgui.ImGuiTheme_.gray_variations, True),
-    ("Dark Slate", hello_imgui.ImGuiTheme_.so_dark_accent_blue, True),
-    ("Darcula", hello_imgui.ImGuiTheme_.darcula, True),
-    ("Material Flat", hello_imgui.ImGuiTheme_.material_flat, True),
-    ("Photoshop", hello_imgui.ImGuiTheme_.photoshop_style, True),
-]
-PREBUILT_THEME_NAMES = [t[0] for t in PREBUILT_THEMES]
-
-
-def apply_ui_theme(theme_idx: int = 0) -> bool:
-    """Apply a prebuilt ImGui/HelloImGui theme and return whether it is dark."""
-    _, theme_enum, is_dark = PREBUILT_THEMES[theme_idx % len(PREBUILT_THEMES)]
-    hello_imgui.apply_theme(theme_enum)
+def apply_ui_theme(dark: bool = True) -> bool:
+    """Apply the custom Dark/Light palette (#151817, #1a201b, #372816, #bbbbbb, #aaaaaa)."""
     style = imgui.get_style()
     style.window_rounding = 6.0
     style.child_rounding = 6.0
     style.frame_rounding = 5.0
     style.popup_rounding = 6.0
+    style.scrollbar_rounding = 6.0
     style.grab_rounding = 4.0
     style.tab_rounding = 5.0
     style.window_padding = (10.0, 10.0)
     style.frame_padding = (8.0, 5.0)
     style.item_spacing = (8.0, 6.0)
-    return is_dark
+    style.window_border_size = 1.0
+    style.frame_border_size = 1.0
+
+    c_dark_base = (21 / 255.0, 24 / 255.0, 23 / 255.0, 1.0)    # #151817
+    c_dark_elev = (26 / 255.0, 32 / 255.0, 27 / 255.0, 1.0)    # #1a201b
+    c_bronze = (55 / 255.0, 40 / 255.0, 22 / 255.0, 1.0)       # #372816
+    c_bronze_hi = (78 / 255.0, 57 / 255.0, 32 / 255.0, 1.0)    # brighter #372816 hover/active
+    c_bronze_act = (102 / 255.0, 74 / 255.0, 41 / 255.0, 1.0)
+    c_light_1 = (187 / 255.0, 187 / 255.0, 187 / 255.0, 1.0)   # #bbbbbb
+    c_light_2 = (170 / 255.0, 170 / 255.0, 170 / 255.0, 1.0)   # #aaaaaa
+
+    if dark:
+        bg_win = c_dark_base
+        bg_child = c_dark_elev
+        bg_frame = c_dark_elev
+        bg_hover = c_bronze
+        bg_active = c_bronze_hi
+        btn_bg = c_bronze
+        btn_hov = c_bronze_hi
+        btn_act = c_bronze_act
+        border = (52 / 255.0, 58 / 255.0, 54 / 255.0, 1.0)
+        text = c_light_1
+        text_dim = c_light_2
+        title_bg = c_dark_base
+        title_act = c_dark_elev
+        tab_bg = c_dark_elev
+        tab_sel = c_bronze
+    else:
+        bg_win = c_light_1
+        bg_child = (204 / 255.0, 206 / 255.0, 204 / 255.0, 1.0)
+        bg_frame = c_light_2
+        bg_hover = (150 / 255.0, 150 / 255.0, 150 / 255.0, 1.0)
+        bg_active = (130 / 255.0, 130 / 255.0, 130 / 255.0, 1.0)
+        btn_bg = c_light_2
+        btn_hov = c_bronze
+        btn_act = c_bronze_hi
+        border = (120 / 255.0, 122 / 255.0, 120 / 255.0, 1.0)
+        text = c_dark_base
+        text_dim = c_dark_elev
+        title_bg = c_light_2
+        title_act = c_light_1
+        tab_bg = c_light_2
+        tab_sel = c_bronze
+
+    style.set_color_(imgui.Col_.text, text)
+    style.set_color_(imgui.Col_.text_disabled, text_dim)
+    style.set_color_(imgui.Col_.window_bg, bg_win)
+    style.set_color_(imgui.Col_.child_bg, bg_child)
+    style.set_color_(imgui.Col_.popup_bg, bg_child)
+    style.set_color_(imgui.Col_.border, border)
+    style.set_color_(imgui.Col_.border_shadow, (0.0, 0.0, 0.0, 0.0))
+    style.set_color_(imgui.Col_.docking_empty_bg, bg_child)
+
+    style.set_color_(imgui.Col_.frame_bg, bg_frame)
+    style.set_color_(imgui.Col_.frame_bg_hovered, bg_hover)
+    style.set_color_(imgui.Col_.frame_bg_active, bg_active)
+
+    style.set_color_(imgui.Col_.title_bg, title_bg)
+    style.set_color_(imgui.Col_.title_bg_active, title_act)
+    style.set_color_(imgui.Col_.title_bg_collapsed, title_bg)
+    style.set_color_(imgui.Col_.menu_bar_bg, title_bg)
+
+    style.set_color_(imgui.Col_.scrollbar_bg, bg_win)
+    style.set_color_(imgui.Col_.scrollbar_grab, c_bronze)
+    style.set_color_(imgui.Col_.scrollbar_grab_hovered, c_bronze_hi)
+    style.set_color_(imgui.Col_.scrollbar_grab_active, c_bronze_act)
+
+    style.set_color_(imgui.Col_.check_mark, c_light_1 if dark else c_bronze)
+    style.set_color_(imgui.Col_.slider_grab, c_bronze_hi)
+    style.set_color_(imgui.Col_.slider_grab_active, c_bronze_act)
+
+    style.set_color_(imgui.Col_.button, btn_bg)
+    style.set_color_(imgui.Col_.button_hovered, btn_hov)
+    style.set_color_(imgui.Col_.button_active, btn_act)
+
+    style.set_color_(imgui.Col_.header, bg_frame)
+    style.set_color_(imgui.Col_.header_hovered, c_bronze)
+    style.set_color_(imgui.Col_.header_active, c_bronze_hi)
+
+    style.set_color_(imgui.Col_.separator, border)
+    style.set_color_(imgui.Col_.separator_hovered, c_bronze_hi)
+    style.set_color_(imgui.Col_.separator_active, c_bronze_act)
+
+    style.set_color_(imgui.Col_.tab, tab_bg)
+    style.set_color_(imgui.Col_.tab_hovered, c_bronze_hi)
+    style.set_color_(imgui.Col_.tab_selected, tab_sel)
+    style.set_color_(imgui.Col_.tab_dimmed, title_bg)
+    style.set_color_(imgui.Col_.tab_dimmed_selected, c_bronze)
+    return dark
+
+
+def _draw_theme_icon_button(dark: bool) -> bool:
+    """Draw a vector Sun/Moon icon button to toggle between Dark and Light modes."""
+    clicked = imgui.invisible_button("##ThemeIconBtn", (30.0, 24.0))
+    hovered = imgui.is_item_hovered()
+    r_min = imgui.get_item_rect_min()
+    r_max = imgui.get_item_rect_max()
+    dl = imgui.get_window_draw_list()
+    bg_col = imgui.get_color_u32((0.30, 0.22, 0.13, 1.0) if hovered else (0.216, 0.157, 0.086, 1.0))
+    dl.add_rect_filled(r_min, r_max, bg_col, 5.0)
+    cx = (r_min.x + r_max.x) * 0.5
+    cy = (r_min.y + r_max.y) * 0.5
+    fg_u32 = imgui.get_color_u32((0.733, 0.733, 0.733, 1.0))
+    if dark:
+        # Sun icon (click to switch to Light mode)
+        dl.add_circle_filled((cx, cy), 4.2, fg_u32)
+        for i in range(8):
+            ang = i * (math.pi / 4.0)
+            p0 = (cx + math.cos(ang) * 6.0, cy + math.sin(ang) * 6.0)
+            p1 = (cx + math.cos(ang) * 8.2, cy + math.sin(ang) * 8.2)
+            dl.add_line(p0, p1, fg_u32, 1.5)
+    else:
+        # Moon crescent icon (click to switch to Dark mode)
+        dl.add_circle_filled((cx, cy), 6.2, fg_u32)
+        dl.add_circle_filled((cx + 3.0, cy - 2.0), 5.2, bg_col)
+    if hovered:
+        imgui.set_tooltip("Switch to Light Mode" if dark else "Switch to Dark Mode")
+    return clicked
 
 
 def _draw_fitted_cam(tex_glo: int, label: str, aspect: float, max_h: float) -> None:
@@ -231,12 +333,9 @@ def _draw_top_bar(
                 center_cam = True
 
         imgui.same_line(spacing=12.0)
-        imgui.push_item_width(115.0)
-        th_c, new_th = imgui.combo("##ThemeCombo", ui_state.theme_idx, PREBUILT_THEME_NAMES)
-        imgui.pop_item_width()
-        if th_c:
-            ui_state.theme_idx = new_th
-            ui_state.dark_theme = apply_ui_theme(new_th)
+        if _draw_theme_icon_button(ui_state.dark_theme):
+            ui_state.dark_theme = not ui_state.dark_theme
+            apply_ui_theme(ui_state.dark_theme)
 
         imgui.same_line()
         if imgui.button("Layout"):
