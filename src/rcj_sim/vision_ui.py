@@ -295,6 +295,11 @@ def _draw_node_params(node: VisionNode) -> None:
     elif op == "smiley_algo":
         _, p["curve_thresh"] = imgui.slider_float("Curve##sa", float(p.get("curve_thresh", 1.4)), 0.4, 4.0, "%.2f")
         _, p["invert"] = imgui.checkbox("Inv Strokes##sa", bool(p.get("invert", True)))
+    elif op == "cognitive_rings":
+        _, p["num_rays"] = imgui.slider_int("Rays##cr", int(p.get("num_rays", 16)), 4, 48)
+        _, p["sat_thresh"] = imgui.slider_int("SatMin##cr", int(p.get("sat_thresh", 55)), 15, 160)
+        _, p["val_black"] = imgui.slider_int("BlkMax##cr", int(p.get("val_black", 65)), 15, 140)
+        _, p["index"] = imgui.slider_int("ROI##cr", int(p.get("index", 0)), 0, 5)
     elif op == "hough_circles":
         _, p["dp"] = imgui.slider_float("dp##hc", float(p.get("dp", 1.2)), 1.0, 2.5, "%.1f")
         _, p["min_dist"] = imgui.slider_int("Dist##hc", int(p.get("min_dist", 28)), 5, 120)

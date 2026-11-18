@@ -347,6 +347,14 @@ NODE_CATALOG: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, s
         {"curve_thresh": 1.4, "invert": True},
     ),
     (
+        "ROI / Smiley",
+        "cognitive_rings",
+        "Cognitive Ray-Sampler",
+        [("Img", "image"), ("Contours", "contours")],
+        [("Annotated", "image")],
+        {"num_rays": 16, "sat_thresh": 55, "val_black": 65, "index": 0},
+    ),
+    (
         "Enhance",
         "undistort",
         "Undistort (Calib)",
@@ -1377,6 +1385,90 @@ class VisionGraph:
             pin_values[node.outputs[0].id] = vis
             return vis
 
+        if op == "cognitive_rings":
+            img_in = get_in(node, 0)
+            bgr = _ensure_bgr(img_in) if img_in is not None else src_bgr
+            contours = get_in(node, 1)
+            ih, iw = bgr.shape[:2]
+            vis = bgr.copy()
+            hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+
+            if contours:
+                sorted_c = sorted(contours, key=cv2.contourArea, reverse=True)
+                idx = min(max(0, int(p.get("index", 0))), len(sorted_c) - 1)
+                c = sorted_c[idx]
+                if len(c) >= 5:
+                    (cx, cy), (w_e, h_e), ang_deg = cv2.fitEllipse(c)
+                    rx, ry = max(4.0, w_e * 0.5), max(4.0, h_e * 0.5)
+                    ang_rad = math.radians(ang_deg)
+                else:
+                    (cx, cy), rad = cv2.minEnclosingCircle(c)
+                    rx = ry = max(4.0, rad)
+                    ang_rad = 0.0
+            else:
+                cx, cy = iw * 0.5, ih * 0.5
+                rx = ry = min(iw, ih) * 0.44
+                ang_rad = 0.0
+
+            num_rays = max(4, min(64, int(p.get("num_rays", 16))))
+            sat_th = int(p.get("sat_thresh", 55))
+            val_blk = int(p.get("val_black", 65))
+            cos_a, sin_a = math.cos(ang_rad), math.sin(ang_rad)
+
+            ring_fracs = (0.10, 0.30, 0.50, 0.70, 0.90)  # 1..5 cm ring midpoints
+            color_vals = {"K": -2, "R": -1, "Y": 0, "G": 1, "B": 2}
+            ring_codes: list[str] = []
+
+            for rf in ring_fracs:
+                votes: dict[str, int] = {}
+                for ri in range(num_rays):
+                    th = (2.0 * math.pi * ri) / num_rays
+                    lx = rx * rf * math.cos(th)
+                    ly = ry * rf * math.sin(th)
+                    px = int(round(cx + lx * cos_a - ly * sin_a))
+                    py = int(round(cy + lx * sin_a + ly * cos_a))
+                    if not (0 <= px < iw and 0 <= py < ih):
+                        continue
+                    patch = hsv[max(0, py - 1) : min(ih, py + 2), max(0, px - 1) : min(iw, px + 2)]
+                    h_v, s_v, v_v = np.median(patch.reshape(-1, 3), axis=0)
+                    if v_v < val_blk:
+                        code = "K"
+                    elif s_v < sat_th:
+                        continue
+                    elif h_v < 15 or h_v >= 165:
+                        code = "R"
+                    elif h_v < 42:
+                        code = "Y"
+                    elif h_v < 92:
+                        code = "G"
+                    elif h_v < 145:
+                        code = "B"
+                    else:
+                        code = "R"
+                    votes[code] = votes.get(code, 0) + 1
+                    cv2.circle(vis, (px, py), 2, (255, 255, 255), -1)
+
+                best = max(votes.items(), key=lambda kv: kv[1])[0] if votes else "?"
+                ring_codes.append(best)
+
+            total = sum(color_vals.get(c, 0) for c in ring_codes)
+            if "?" in ring_codes:
+                state_lbl = f"? [{''.join(ring_codes)}]"
+            elif total == 2:
+                state_lbl = "HARMED (2)"
+            elif total == 1:
+                state_lbl = "STABLE (1)"
+            elif total == 0:
+                state_lbl = "UNHARMED (0)"
+            else:
+                state_lbl = f"SUM={total}"
+
+            cv2.ellipse(vis, ((cx, cy), (rx * 2.0, ry * 2.0), math.degrees(ang_rad)), (60, 255, 110), 2)
+            cv2.putText(vis, state_lbl, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.58, (0, 255, 120), 2, cv2.LINE_AA)
+            node.last_info = f"{state_lbl} [{''.join(ring_codes)}]"
+            pin_values[node.outputs[0].id] = vis
+            return vis
+
         return None
 
     def to_dict(self) -> dict[str, Any]:
@@ -1515,6 +1607,7 @@ VISION_PRESETS = [
     "Canny Edge + Convex Hull",
     "Smiley CNN Ready (32x32 Gray)",
     "Modular ROI 64x64 (Separate Nodes)",
+    "Cognitive 5-Ring Ray-Sampler",
 ]
 
 
@@ -1674,6 +1767,37 @@ def build_preset_graph(preset_idx: int) -> VisionGraph:
         g.add_link(cnts.outputs[0].id, ell.inputs[0].id)
         g.add_link(src.outputs[0].id, ell.inputs[1].id)
         _wire_modular_ellipse_roi(g, ell, gray, size_preset=1, x0=780, y0=300, binarize=True)
+        return g
+
+    if preset_idx == 7:
+        g = VisionGraph()
+        src = g.add_node("source", (20, 60))
+        gray = g.add_node("grayscale", (220, 60))
+        gray.params["mode"] = 1  # LAB L
+        clahe = g.add_node("clahe", (420, 60))
+        clahe.params.update({"clip_limit": 2.4, "tile_grid": 8})
+        ath = g.add_node("adaptive_thresh", (620, 60))
+        ath.params.update({"method": 1, "block_size": 25, "c_val": 5, "invert": True})
+        morph = g.add_node("morphology", (220, 300))
+        morph.params.update({"op": 1, "shape": 1, "ksize": 3, "iterations": 1})
+        cnts = g.add_node("find_contours", (420, 300))
+        cnts.params.update({"mode": 0, "min_area": 180, "max_area": 70000})
+        ell = g.add_node("ellipse_filter", (620, 300))
+        ell.params.update({"min_area": 200, "max_area": 65000, "min_aspect": 0.45, "max_aspect": 2.10, "min_circularity": 0.40, "min_solidity": 0.60})
+        cog = g.add_node("cognitive_rings", (860, 300))
+        cog.params.update({"num_rays": 16, "sat_thresh": 55, "val_black": 65, "index": 0})
+        out = g.add_node("output", (1090, 300))
+
+        g.add_link(src.outputs[0].id, gray.inputs[0].id)
+        g.add_link(gray.outputs[0].id, clahe.inputs[0].id)
+        g.add_link(clahe.outputs[0].id, ath.inputs[0].id)
+        g.add_link(ath.outputs[0].id, morph.inputs[0].id)
+        g.add_link(morph.outputs[0].id, cnts.inputs[0].id)
+        g.add_link(cnts.outputs[0].id, ell.inputs[0].id)
+        g.add_link(src.outputs[0].id, ell.inputs[1].id)
+        g.add_link(src.outputs[0].id, cog.inputs[0].id)
+        g.add_link(ell.outputs[1].id, cog.inputs[1].id)
+        g.add_link(cog.outputs[0].id, out.inputs[0].id)
         return g
 
     return build_default_smiley_graph()

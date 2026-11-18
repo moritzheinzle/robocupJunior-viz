@@ -221,3 +221,32 @@ def test_vision_state_multitab_prototyping() -> None:
     vs.close_tab(1)
     assert len(vs.tabs) == 1
     assert vs.source_mode == 4
+
+
+def test_cognitive_rings_ray_sampler_node() -> None:
+    from rcj_sim.maze_schema import VictimSpec
+    from rcj_sim.textures import generate_victim_pbr
+
+    cases = [
+        (["#388e3c", "#212121", "#d32f2f", "#1976d2", "#fbc02d"], "UNHARMED (0)"),  # +1 -2 -1 +2 +0 = 0
+        (["#212121", "#212121", "#fbc02d", "#1976d2", "#212121"], "STABLE (1)"),    # wait: let's check exact sum!
+    ]
+    # Exact 2027 ring sums: black=-2, red=-1, yellow=0, green=1, blue=2 (outer to inner in generate_victim_pbr)
+    cases = [
+        (["#388e3c", "#212121", "#d32f2f", "#1976d2", "#fbc02d"], "UNHARMED (0)"),  # +1 -2 -1 +2 +0 = 0
+        (["#388e3c", "#388e3c", "#fbc02d", "#d32f2f", "#388e3c"], "HARMED (2)"),    # +1 +1 +0 -1 +1 = 2
+        (["#388e3c", "#fbc02d", "#fbc02d", "#fbc02d", "#fbc02d"], "STABLE (1)"),    # +1 +0 +0 +0 +0 = 1
+    ]
+    g = VisionGraph()
+    src = g.add_node("source", (0, 0))
+    cog = g.add_node("cognitive_rings", (180, 0))
+    out = g.add_node("output", (360, 0))
+    g.add_link(src.outputs[0].id, cog.inputs[0].id)
+    g.add_link(cog.outputs[0].id, out.inputs[0].id)
+
+    for rings, expected in cases:
+        v = VictimSpec(id="cog_test", col=0, row=0, wall_side="north", type="cognitive", subtype="harmed", rings=rings)
+        rgba = generate_victim_pbr(v, size=256).albedo
+        bgr = cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGR)
+        g.evaluate(bgr)
+        assert expected in cog.last_info, f"Expected {expected}, got {cog.last_info}"

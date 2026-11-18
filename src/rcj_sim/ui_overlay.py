@@ -16,6 +16,7 @@ from .maze_schema import MazeData
 from .pbr_renderer import LightingSettings, MAX_OVERHEAD_LIGHTS, OverheadLight
 from .pi_calib_hub import PiCalibState, draw_cm5_lens_calib_controls, draw_cm5_tab
 from .robot_controller import RobotController
+from .vision_pipeline import VISION_PRESETS, VisionGraph, build_preset_graph, load_vision_graph
 from .vision_ui import VisionState, draw_vision_tab
 
 WALL_PRESETS = [
@@ -108,6 +109,7 @@ class UIState:
     dataset_samples: int = 200
     dataset_seed: int = 123
     dataset_roi_mode: int = 0  # 0=Vision+IoU, 1=GT 3D ROI, 2=Vision Raw
+    dataset_roi_script_idx: int = 0  # 0=Active Vision Tab, 1..N=Presets, N+1..=Saved JSONs
     dataset_gt_bw: int = 1     # 0=Grayscale, 1=Otsu BW
     dataset_save_fp: bool = True
     dataset_synth_all: bool = True
@@ -131,6 +133,30 @@ class UIState:
     sim_view_size: tuple[int, int] = (800, 600)
     sim_view_hovered: bool = False
     dock_inited: set[int] = field(default_factory=set)
+
+
+def get_dataset_roi_script_options(root_dir: Path) -> list[tuple[str, str, int | Path | None]]:
+    """Return (label, kind, ref) tuples for selecting the ROI Vision script in dataset export."""
+    opts: list[tuple[str, str, int | Path | None]] = [("Active Vision Tab", "active", None)]
+    for i, pname in enumerate(VISION_PRESETS):
+        opts.append((f"Preset: {pname}", "preset", i))
+    pdir = root_dir / "assets" / "vision_pipelines"
+    if pdir.exists():
+        for jp in sorted(pdir.glob("*.json")):
+            opts.append((f"File: {jp.name}", "file", jp))
+    return opts
+
+
+def resolve_dataset_roi_graph(ui_state: UIState, root_dir: Path) -> VisionGraph:
+    """Build or return the VisionGraph selected in Batch Dataset Export."""
+    opts = get_dataset_roi_script_options(root_dir)
+    idx = max(0, min(ui_state.dataset_roi_script_idx, len(opts) - 1))
+    _, kind, ref = opts[idx]
+    if kind == "preset" and isinstance(ref, int):
+        return build_preset_graph(ref)
+    if kind == "file" and isinstance(ref, Path):
+        return load_vision_graph(ref)
+    return ui_state.vision.graph
 
 
 def filter_victims_by_category(victims: list, category_idx: int) -> list:
@@ -886,6 +912,14 @@ def draw_hud(
                     _, ui_state.dataset_gt_bw = imgui.combo("GT Format##ds", ui_state.dataset_gt_bw, ["Grayscale", "Otsu BW"])
                 elif ui_state.dataset_roi_mode == 0:
                     _, ui_state.dataset_save_fp = imgui.checkbox("Save Stray ROIs as background_fp", ui_state.dataset_save_fp)
+                if ui_state.dataset_roi_mode in (0, 2):
+                    roi_opts = get_dataset_roi_script_options(Path(__file__).resolve().parents[2])
+                    ui_state.dataset_roi_script_idx = min(ui_state.dataset_roi_script_idx, len(roi_opts) - 1)
+                    _, ui_state.dataset_roi_script_idx = imgui.combo(
+                        "ROI Script##ds",
+                        ui_state.dataset_roi_script_idx,
+                        [o[0] for o in roi_opts],
+                    )
                 _, ui_state.dataset_samples = imgui.slider_int("Samples##ds", ui_state.dataset_samples, 20, 5000)
                 _, ui_state.dataset_seed = imgui.input_int("Seed##ds", ui_state.dataset_seed)
                 _, ui_state.dataset_curriculum_idx = imgui.combo(

@@ -50,7 +50,7 @@ from .textures import (
     load_alu_metal009_4k_pbr,
     load_plywood_4k_pbr,
 )
-from .ui_overlay import UIState, apply_ui_theme, draw_hud, filter_victims_by_category
+from .ui_overlay import UIState, apply_ui_theme, draw_hud, filter_victims_by_category, resolve_dataset_roi_graph
 from .vision_pipeline import apply_sensor_noise, read_gl_texture_bgr, upload_bgr_to_gl_texture
 
 
@@ -765,6 +765,8 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
         if actions.export_dataset:
             pool = filter_victims_by_category(maze.victims, ui_state.victim_category_idx)
             if pool:
+                roi_graph = resolve_dataset_roi_graph(ui_state, root_dir)
+                roi_graph.active_calib = fisheye
                 res = export_32x32_dataset(
                     maze=maze,
                     victims=pool,
@@ -774,7 +776,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     robot_model=robot_model,
                     wall_aabbs=robot.wall_aabbs,
                     base_lighting=lighting,
-                    graph=ui_state.vision.graph,
+                    graph=roi_graph,
                     out_dir=root_dir / ui_state.dataset_out_dir.strip(),
                     num_samples=ui_state.dataset_samples,
                     pose_range=ui_state.pose_range,
