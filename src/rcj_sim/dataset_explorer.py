@@ -326,7 +326,8 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
 
         start = state.page * state.page_size
         page_items = vis[start : start + state.page_size]
-        cols = 8
+        avail_w = imgui.get_content_region_avail().x
+        cols = max(4, min(10, int((avail_w - 8.0) // 68.0)))
         if page_items and imgui.begin_table("##DsThumbGrid", cols, imgui.TableFlags_.sizing_stretch_same):
             for i, s in enumerate(page_items):
                 if i % cols == 0:
@@ -361,30 +362,39 @@ def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> No
             sel = state.samples[state.selected_sample_idx]
             imgui.text(f"Sample #{sel.idx}  ({sel.label})")
             if state.preview_glo != 0:
-                imgui.image(imgui.ImTextureRef(state.preview_glo), (192.0, 192.0), uv0=(0, 1), uv1=(1, 0))
-            imgui.separator()
+                imgui.image(imgui.ImTextureRef(state.preview_glo), (128.0, 128.0), uv0=(0, 1), uv1=(1, 0))
+                imgui.same_line(spacing=12.0)
+            imgui.begin_group()
             for k, v in sel.meta.items():
-                imgui.text(f"{k}: {v}")
+                imgui.text_disabled(f"{k}: {v}")
+            imgui.end_group()
             imgui.separator()
-            imgui.push_item_width(160.0)
-            _, state.relabel_text = imgui.input_text("Label##relbl", state.relabel_text)
+            imgui.push_item_width(145.0)
+            _, state.relabel_text = imgui.input_text("##relbl", state.relabel_text)
             imgui.pop_item_width()
             imgui.same_line()
             if imgui.button("Relabel"):
                 relabel_selected_sample(state, root_dir, state.relabel_text)
-            imgui.spacing()
-            imgui.push_style_color(imgui.Col_.button, (0.72, 0.20, 0.20, 1.0))
-            if imgui.button("Delete Sample", (-1, 28.0)):
+            imgui.same_line()
+            imgui.push_style_color(imgui.Col_.button, (0.76, 0.20, 0.20, 1.0))
+            imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
+            if imgui.button("Delete"):
                 delete_selected_sample(state, root_dir)
-            imgui.pop_style_color()
+            imgui.pop_style_color(2)
         else:
             imgui.text_disabled("Select a sample thumbnail to inspect.")
 
         if state.class_counts:
             imgui.separator()
-            imgui.text("Class Distribution:")
-            for c, cnt in state.class_counts.items():
-                imgui.text_disabled(f"  {c}: {cnt}")
+            if imgui.begin_table("##DsClsDist", 2, imgui.TableFlags_.borders | imgui.TableFlags_.row_bg):
+                imgui.table_setup_column("Class")
+                imgui.table_setup_column("Count")
+                imgui.table_headers_row()
+                for c, cnt in state.class_counts.items():
+                    imgui.table_next_row()
+                    imgui.table_set_column_index(0); imgui.text(c)
+                    imgui.table_set_column_index(1); imgui.text(str(cnt))
+                imgui.end_table()
     imgui.end()
 
     # ---- WINDOW 3: Train CM5 Tiny-CNN & ONNX Benchmark ----

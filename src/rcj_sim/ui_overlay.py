@@ -235,11 +235,14 @@ def apply_ui_theme(dark: bool = False) -> bool:
     style.scrollbar_rounding = 6.0
     style.grab_rounding = 4.0
     style.tab_rounding = 5.0
-    style.window_padding = (10.0, 10.0)
+    style.window_padding = (11.0, 9.0)
     style.frame_padding = (8.0, 5.0)
     style.item_spacing = (8.0, 6.0)
+    style.indent_spacing = 14.0
+    style.scrollbar_size = 13.0
     style.window_border_size = 1.0
     style.frame_border_size = 1.0
+    style.tab_bar_border_size = 1.0
 
     sky_600 = (0.008, 0.518, 0.780, 1.0)
     sky_500 = (0.055, 0.647, 0.914, 1.0)
@@ -316,10 +319,17 @@ def apply_ui_theme(dark: bool = False) -> bool:
     style.set_color_(imgui.Col_.separator_active, sky_400)
 
     style.set_color_(imgui.Col_.tab, tab_bg)
-    style.set_color_(imgui.Col_.tab_hovered, sky_500)
-    style.set_color_(imgui.Col_.tab_selected, sky_600)
+    style.set_color_(imgui.Col_.tab_hovered, (0.85, 0.93, 0.98, 1.0) if not dark else (0.12, 0.36, 0.56, 1.0))
+    style.set_color_(imgui.Col_.tab_selected, (0.78, 0.89, 0.97, 1.0) if not dark else (0.09, 0.31, 0.50, 1.0))
+    style.set_color_(imgui.Col_.tab_selected_overline, sky_600 if not dark else sky_400)
     style.set_color_(imgui.Col_.tab_dimmed, title_bg)
     style.set_color_(imgui.Col_.tab_dimmed_selected, bg_hover)
+    style.set_color_(imgui.Col_.plot_histogram, sky_600 if not dark else sky_500)
+    style.set_color_(imgui.Col_.plot_histogram_hovered, sky_500 if not dark else sky_400)
+    style.set_color_(imgui.Col_.table_header_bg, bg_frame)
+    style.set_color_(imgui.Col_.table_border_strong, border)
+    style.set_color_(imgui.Col_.table_border_light, border)
+    style.set_color_(imgui.Col_.table_row_bg_alt, (0.0, 0.0, 0.0, 0.025) if not dark else (1.0, 1.0, 1.0, 0.03))
     return dark
 
 
@@ -578,25 +588,25 @@ def draw_hud(
                         f"F:{robot.tof_front*100:.1f} FR:{robot.tof_fr*100:.1f} R:{robot.tof_right*100:.1f}"
                     )
                     imgui.separator()
-                    imgui.text("PID Gains & Imperfections")
-                    _, robot.pid.target_speed = imgui.slider_float(
-                        "Auto Speed", robot.pid.target_speed, 0.06, 0.36, "%.2f m/s"
-                    )
-                    _, robot.pid.kp = imgui.slider_float("Kp", robot.pid.kp, 0.5, 10.0, "%.2f")
-                    _, robot.pid.ki = imgui.slider_float("Ki", robot.pid.ki, 0.0, 2.0, "%.2f")
-                    _, robot.pid.kd = imgui.slider_float("Kd", robot.pid.kd, 0.0, 3.0, "%.2f")
-                    _, robot.pid.sensor_noise_mm = imgui.slider_float(
-                        "ToF Noise", robot.pid.sensor_noise_mm, 0.0, 15.0, "%.1f mm"
-                    )
-                    _, robot.pid.steering_bias = imgui.slider_float(
-                        "Steering Bias", robot.pid.steering_bias, -0.5, 0.5, "%.2f"
-                    )
-                    _, robot.pid.wobble_amp = imgui.slider_float(
-                        "Motor Wobble", robot.pid.wobble_amp, 0.0, 0.6, "%.2f"
-                    )
-                    _, robot.pid.wall_offset_cm = imgui.slider_float(
-                        "Wall Offset", robot.pid.wall_offset_cm, -5.0, 5.0, "%.1f cm"
-                    )
+                    if imgui.collapsing_header("PID Gains & Sensor Imperfections"):
+                        _, robot.pid.target_speed = imgui.slider_float(
+                            "Auto Speed", robot.pid.target_speed, 0.06, 0.36, "%.2f m/s"
+                        )
+                        _, robot.pid.kp = imgui.slider_float("Kp", robot.pid.kp, 0.5, 10.0, "%.2f")
+                        _, robot.pid.ki = imgui.slider_float("Ki", robot.pid.ki, 0.0, 2.0, "%.2f")
+                        _, robot.pid.kd = imgui.slider_float("Kd", robot.pid.kd, 0.0, 3.0, "%.2f")
+                        _, robot.pid.sensor_noise_mm = imgui.slider_float(
+                            "ToF Noise", robot.pid.sensor_noise_mm, 0.0, 15.0, "%.1f mm"
+                        )
+                        _, robot.pid.steering_bias = imgui.slider_float(
+                            "Steering Bias", robot.pid.steering_bias, -0.5, 0.5, "%.2f"
+                        )
+                        _, robot.pid.wobble_amp = imgui.slider_float(
+                            "Motor Wobble", robot.pid.wobble_amp, 0.0, 0.6, "%.2f"
+                        )
+                        _, robot.pid.wall_offset_cm = imgui.slider_float(
+                            "Wall Offset", robot.pid.wall_offset_cm, -5.0, 5.0, "%.1f cm"
+                        )
                     imgui.end_tab_item()
 
                 if imgui.begin_tab_item("Materials")[0]:

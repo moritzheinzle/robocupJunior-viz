@@ -487,16 +487,25 @@ def draw_cm5_tab(state: PiCalibState, root_dir: Path) -> None:
     _, state.port = imgui.input_int("Stream Port##cm5", state.port)
     _, state.remote_dir = imgui.input_text("Remote Dir##cm5", state.remote_dir)
 
+    imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
+    imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
     if imgui.button("Deploy & Start on CM5", (-1, 28.0)):
         deploy_and_start_on_pi(state, root_dir)
+    imgui.pop_style_color(2)
 
     btn_w = (imgui.get_content_region_avail().x - 8.0) * 0.5
     if not state._polling:
+        imgui.push_style_color(imgui.Col_.button, (0.14, 0.58, 0.34, 1.0))
+        imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
         if imgui.button("Connect Stream", (btn_w, 26.0)):
             start_pi_stream_polling(state, root_dir=root_dir)
+        imgui.pop_style_color(2)
     else:
+        imgui.push_style_color(imgui.Col_.button, (0.76, 0.20, 0.20, 1.0))
+        imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
         if imgui.button("Disconnect", (btn_w, 26.0)):
             stop_pi_stream_polling(state)
+        imgui.pop_style_color(2)
     imgui.same_line()
     if imgui.button("Push Settings", (btn_w, 26.0)):
         push_pi_config(state)
