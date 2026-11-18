@@ -221,29 +221,47 @@ def sample_victim_render_pose(
     side_dir /= max(float(np.linalg.norm(side_dir)), 1e-6)
 
     r_x, r_z = cx_t, cz_t
+    c_pos = np.array([cx_t, base_y + 0.070, cz_t], dtype=np.float32)
+    aim_dir = np.array([base_fwd[0], 0.0, base_fwd[2]], dtype=np.float32)
     for _ in range(80):
         tgt_d = r.uniform(d_lo, d_hi)
         max_lat = min(s_m * 0.16, tgt_d * 0.65)
         tgt_lat = r.uniform(-max_lat, max_lat)
         cand_cam = v_pos + n_in * tgt_d + r_wall * tgt_lat
-        cand_rx = float(cand_cam[0]) - float(side_dir[0]) * 0.075
-        cand_rz = float(cand_cam[2]) - float(side_dir[2]) * 0.075
-        if _is_robot_clear(cand_rx, cand_rz, 0.085):
-            r_x, r_z = cand_rx, cand_rz
+        if _is_robot_clear(float(cand_cam[0]), float(cand_cam[2]), 0.025):
+            # Aim from cand_cam toward v_pos, then apply yaw_j jitter
+            to_v = np.array([v_pos[0] - cand_cam[0], 0.0, v_pos[2] - cand_cam[2]], dtype=np.float32)
+            n_tv = float(np.linalg.norm(to_v))
+            if n_tv > 1e-5:
+                to_v /= n_tv
+            else:
+                to_v = base_fwd
+            aim_dir = np.array(
+                [to_v[0] * cy_j + to_v[2] * sy_j, 0.0, -to_v[0] * sy_j + to_v[2] * cy_j],
+                dtype=np.float32,
+            )
+            aim_dir /= max(float(np.linalg.norm(aim_dir)), 1e-6)
+            cam_y = base_y + 0.070 + r.uniform(-0.006, 0.006)
+            c_pos = np.array([cand_cam[0], cam_y, cand_cam[2]], dtype=np.float32)
+            r_x = float(cand_cam[0]) - float(aim_dir[0]) * 0.075
+            r_z = float(cand_cam[2]) - float(aim_dir[2]) * 0.075
             break
     else:
-        margin = 0.095
+        margin = 0.055
         for _ in range(40):
-            cand_rx = r.uniform(v.col * s_m + margin, (v.col + 1) * s_m - margin)
-            cand_rz = r.uniform(v.row * s_m + margin, (v.row + 1) * s_m - margin)
-            if _is_robot_clear(cand_rx, cand_rz, 0.085):
-                r_x, r_z = cand_rx, cand_rz
+            cand_cx = r.uniform(v.col * s_m + margin, (v.col + 1) * s_m - margin)
+            cand_cz = r.uniform(v.row * s_m + margin, (v.row + 1) * s_m - margin)
+            if _is_robot_clear(cand_cx, cand_cz, 0.025):
+                to_v = np.array([v_pos[0] - cand_cx, 0.0, v_pos[2] - cand_cz], dtype=np.float32)
+                n_tv = float(np.linalg.norm(to_v))
+                aim_dir = (to_v / n_tv) if n_tv > 1e-5 else base_fwd
+                cam_y = base_y + 0.070 + r.uniform(-0.006, 0.006)
+                c_pos = np.array([cand_cx, cam_y, cand_cz], dtype=np.float32)
+                r_x = cand_cx - float(aim_dir[0]) * 0.075
+                r_z = cand_cz - float(aim_dir[2]) * 0.075
                 break
 
-    cam_y = base_y + 0.070 + r.uniform(-0.006, 0.006)
-    c_pos = np.array([r_x + side_dir[0] * 0.075, cam_y, r_z + side_dir[2] * 0.075], dtype=np.float32)
-    if not _is_robot_clear(float(c_pos[0]), float(c_pos[2]), 0.020):
-        c_pos = np.array([r_x, cam_y, r_z], dtype=np.float32)
+    side_dir = aim_dir
 
     fwd = np.array([side_dir[0], math.sin(pitch_j), side_dir[2]], dtype=np.float32)
     fwd /= max(float(np.linalg.norm(fwd)), 1e-6)
@@ -494,6 +512,38 @@ def build_studio_1wall_maze(cfg_idx: int, v: VictimSpec, settings: MazeSettings)
     return studio_maze, studio_v
 
 
+_STUDIO_CACHE: dict[tuple[int, int], tuple[PBRRenderer, list[Any], MazeData]] = {}
+
+
+def _get_cached_studio_scene(ctx: Any, cfg_idx: int, base_settings: MazeSettings, sample_v: VictimSpec) -> tuple[PBRRenderer, list[Any], MazeData]:
+    key = (id(ctx), cfg_idx % len(STUDIO_CONFIGS))
+    cached = _STUDIO_CACHE.get(key)
+    if cached is not None:
+        return cached
+
+    studio_maze, _ = build_studio_1wall_maze(cfg_idx, sample_v, base_settings)
+    sr = PBRRenderer(ctx, maze_extent_m=max(1.0, base_settings.tile_size_m * 3.0))
+    f_meshes = build_floor_meshes(studio_maze)
+    f_mat = sr.upload_material(generate_floor_tile_pbr("white", size=128), metallic=0.0)
+    for fm in f_meshes.values():
+        it = sr.create_draw_item(fm, f_mat)
+        if it:
+            sr.static_items.append(it)
+    w_mesh, w_aabbs = build_walls_mesh(studio_maze)
+    w_mat = sr.upload_material(generate_white_wall_pbr(size=128), metallic=0.0)
+    w_it = sr.create_draw_item(w_mesh, w_mat)
+    if w_it:
+        sr.static_items.append(w_it)
+    p_mesh, p_aabbs = build_alu_posts_mesh(studio_maze)
+    p_mat = sr.upload_material(generate_alu_extrusion_pbr(dark=False, size=128), metallic=0.88)
+    p_it = sr.create_draw_item(p_mesh, p_mat)
+    if p_it:
+        sr.static_items.append(p_it)
+    w_aabbs.extend(p_aabbs)
+    _STUDIO_CACHE[key] = (sr, w_aabbs, studio_maze)
+    return sr, w_aabbs, studio_maze
+
+
 def render_studio_victim_pose(
     ctx: Any,
     studio_cfg_idx: int,
@@ -508,7 +558,7 @@ def render_studio_victim_pose(
     base_lighting: LightingSettings,
     rng: random.Random | None = None,
 ) -> tuple[VictimSamplePose, np.ndarray, str]:
-    """Render a victim in an isolated 1-wall + 1-floor studio scene under the given config."""
+    """Render a victim in a cached 3-tile studio scene under the given config."""
     r = rng if rng is not None else random
     studio_maze, studio_v = build_studio_1wall_maze(studio_cfg_idx, v, base_settings)
 
@@ -520,27 +570,9 @@ def render_studio_victim_pose(
     elif "Angled" in cfg_name and "Corridor" not in cfg_name:
         p_rng.yaw_max_deg = max(18.0, p_rng.yaw_max_deg)
 
-    # Build lightweight isolated PBRRenderer
-    sr = PBRRenderer(ctx, maze_extent_m=max(1.0, base_settings.tile_size_m * 3.0))
-    f_meshes = build_floor_meshes(studio_maze)
-    f_mat = sr.upload_material(generate_floor_tile_pbr("white", size=256), metallic=0.0)
-    for fm in f_meshes.values():
-        it = sr.create_draw_item(fm, f_mat)
-        if it:
-            sr.static_items.append(it)
-    w_mesh, w_aabbs = build_walls_mesh(studio_maze)
-    w_mat = sr.upload_material(generate_white_wall_pbr(size=256), metallic=0.0)
-    w_it = sr.create_draw_item(w_mesh, w_mat)
-    if w_it:
-        sr.static_items.append(w_it)
-    p_mesh, p_aabbs = build_alu_posts_mesh(studio_maze)
-    p_mat = sr.upload_material(generate_alu_extrusion_pbr(dark=False, size=256), metallic=0.88)
-    p_it = sr.create_draw_item(p_mesh, p_mat)
-    if p_it:
-        sr.static_items.append(p_it)
-    w_aabbs.extend(p_aabbs)
-    v_mesh = build_victim_mesh(studio_maze, studio_v)
-    v_mat = sr.upload_material(generate_victim_pbr(studio_v, size=128), metallic=0.0, repeat=False)
+    sr, w_aabbs, cached_maze = _get_cached_studio_scene(ctx, studio_cfg_idx, base_settings, studio_v)
+    v_mesh = build_victim_mesh(cached_maze, studio_v)
+    v_mat = sr.upload_material(generate_victim_pbr(studio_v, size=96), metallic=0.0, repeat=False)
     v_it = sr.create_draw_item(v_mesh, v_mat)
     if v_it:
         sr.static_items.append(v_it)
@@ -552,15 +584,22 @@ def render_studio_victim_pose(
         sr.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
         rig.render_victim_pose(sr, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
         src_bgr = read_gl_texture_bgr(rig.victim_cam.out_tex)
-        src_bgr = apply_sensor_noise(src_bgr, grain_sigma=sp.grain_sigma, jpeg_quality=sp.jpeg_quality)
+        src_bgr = apply_sensor_noise(
+            src_bgr,
+            grain_sigma=sp.grain_sigma,
+            jpeg_quality=sp.jpeg_quality,
+            motion_blur_k=sp.motion_blur_k,
+            vignette_strength=sp.vignette_strength,
+            chromatic_shift_px=sp.chromatic_shift_px,
+        )
     finally:
-        for it in sr.static_items:
-            it.vao.release()
-            it.shadow_vao.release()
-        for mat in (f_mat, w_mat, p_mat, v_mat):
-            mat.albedo.release()
-            mat.roughness.release()
-            mat.normal.release()
+        if v_it and v_it in sr.static_items:
+            sr.static_items.remove(v_it)
+            v_it.vao.release()
+            v_it.shadow_vao.release()
+        v_mat.albedo.release()
+        v_mat.roughness.release()
+        v_mat.normal.release()
 
     return sp, src_bgr, cfg_name
 
@@ -597,7 +636,7 @@ def refresh_victim_gpu_material(renderer: PBRRenderer, v_item: GPUDrawItem, v: V
     old_mat.normal.release()
 
 
-def export_32x32_dataset(
+def iter_export_32x32_dataset(
     maze: MazeData,
     victims: list[VictimSpec],
     renderer: PBRRenderer,
@@ -624,8 +663,8 @@ def export_32x32_dataset(
     difficulty: str = "medium",
     curriculum_seed: int | None = None,
     smiley_var: Any = None,
-) -> dict[str, Any]:
-    """Render and export N labeled 32x32 samples with visibility verification."""
+):
+    """Incrementally render and export N labeled 32x32 samples, yielding progress tuples."""
     solid_walls = collect_solid_walls(maze)
     if not victims and not ((synthesize_variations or use_studio_1wall) and (solid_walls or use_studio_1wall)):
         raise ValueError("No victims or solid walls available to export.")
@@ -653,169 +692,168 @@ def export_32x32_dataset(
         synth_pool = list(SYNTH_SMILEY_SUBTYPES) + (list(SYNTH_FAKE_SUBTYPES) if include_fakes else [])
 
     for idx in range(num_samples):
-        temp_item = None
-        temp_mat = None
-        sp = None
-        v = None
-        gt_box = None
+        for _once in (0,):
+            sp = None
+            v = None
+            gt_box = None
 
-        if use_studio_1wall:
-            pool_has_fakes = any(s.startswith("fake") for s in synth_pool)
-            if include_fakes and pool_has_fakes and preset.decoy_prob > 0.0 and cur_rng.random() < preset.decoy_prob:
-                subtype = cur_rng.choice(SYNTH_FAKE_SUBTYPES)
-            else:
-                subtype = synth_pool[idx % len(synth_pool)]
-            cand_v = _build_synthetic_victim(
-                0, 0, 0, "north", subtype,
-                maze.settings.tile_size_m, maze.settings.wall_height_m, rng, smiley_var=smiley_var,
-            ) if synthesize_variations else (victims[idx % len(victims)] if victims else _build_synthetic_victim(0, 0, 0, "north", subtype, maze.settings.tile_size_m, maze.settings.wall_height_m, rng, smiley_var=smiley_var))
-            cfg_idx = idx % len(STUDIO_CONFIGS)
-            sp, src_bgr, _cfg_name = render_studio_victim_pose(
-                renderer.ctx, cfg_idx, cand_v, maze.settings, rig, fisheye,
-                robot_model, eff_pose_range, light_var, noise_var, base_lighting, rng=rng,
-            )
-            v = cand_v
-            lbl = victim_label(v)
-            rendered_subtype = v.subtype
-            gt_box = project_victim_bbox_fisheye(
-                sp.v_pos, sp.r_wall, max(0.015, v.diameter_m * 0.5),
-                sp.c_pos, sp.c_rot, fisheye, rig.out_width, rig.out_height,
-            )
-        else:
-            # Sample in-maze victim with visibility check, then vary its appearance after visit
-            for _attempt in range(12):
-                cand_v = victims[idx % len(victims)] if victims else None
-                if cand_v is None:
-                    break
-                cand_sp = sample_victim_render_pose(
-                    maze, cand_v, wall_aabbs, eff_pose_range, light_var, noise_var, base_lighting, rng=rng
-                )
-                cand_gt = project_victim_bbox_fisheye(
-                    cand_sp.v_pos, cand_sp.r_wall, max(0.015, cand_v.diameter_m * 0.5),
-                    cand_sp.c_pos, cand_sp.c_rot, fisheye, rig.out_width, rig.out_height,
-                )
-                if cand_gt is None or (cand_gt[2] - cand_gt[0]) < 10 or (cand_gt[3] - cand_gt[1]) < 10:
-                    continue
-                tile = maze.tiles.get((cand_v.col, cand_v.row, cand_v.elevation_level))
-                base_y = tile.elevation_m if tile else 0.0
-                if not _is_segment_clear_of_walls(cand_sp.c_pos, cand_sp.v_pos, wall_aabbs, base_y, maze.settings.wall_height_m):
-                    continue
-                v, sp, gt_box = cand_v, cand_sp, cand_gt
-                break
-
-            if v is None or sp is None:
-                missed += 1
-                continue
-
-            renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
-            rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
-            src_bgr = read_gl_texture_bgr(rig.victim_cam.out_tex)
-            src_bgr = apply_sensor_noise(
-                src_bgr,
-                grain_sigma=sp.grain_sigma,
-                jpeg_quality=sp.jpeg_quality,
-                motion_blur_k=sp.motion_blur_k,
-                vignette_strength=sp.vignette_strength,
-                chromatic_shift_px=sp.chromatic_shift_px,
-            )
-
-            lbl = victim_label(v)
-            rendered_subtype = v.subtype
-            # Vary this victim's appearance after it was visited so the next visit sees a fresh image
-            if synthesize_variations:
-                randomize_victim_in_place(v, rng=rng, vary_subtype=True, smiley_var=smiley_var)
-                if victim_items is not None and v.id in victim_items:
-                    refresh_victim_gpu_material(renderer, victim_items[v.id], v)
-
-        src_bgr, cur_flags = apply_curriculum_artifacts(src_bgr, gt_box, preset, cur_rng)
-        iou = 0.0
-
-        if roi_mode == 1:
-            # Ground-Truth 3D projected ROI crop (with slight jitter to match real detector framing)
-            if gt_box is None:
-                missed += 1
-                continue
-            x0, y0, x1, y1 = gt_box
-            bw, bh = x1 - x0, y1 - y0
-            side = int(max(bw, bh) * rng.uniform(1.06, 1.24))
-            cx_b = (x0 + x1) * 0.5 + rng.uniform(-0.06, 0.06) * bw
-            cy_b = (y0 + y1) * 0.5 + rng.uniform(-0.06, 0.06) * bh
-            rx0 = max(0, int(cx_b - side * 0.5))
-            ry0 = max(0, int(cy_b - side * 0.5))
-            rx1 = min(src_bgr.shape[1], int(cx_b + side * 0.5))
-            ry1 = min(src_bgr.shape[0], int(cy_b + side * 0.5))
-            crop = cv2.cvtColor(src_bgr[ry0:ry1, rx0:rx1], cv2.COLOR_BGR2GRAY)
-            if crop.size == 0:
-                missed += 1
-                continue
-            clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(4, 4))
-            crop = clahe.apply(crop)
-            scaled = cv2.resize(crop, (32, 32), interpolation=cv2.INTER_AREA if min(crop.shape) >= 32 else cv2.INTER_LINEAR)
-            if gt_bw_mode == 1:
-                _, gray = cv2.threshold(scaled, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
-            else:
-                gray = scaled
-            if int(gray.max()) - int(gray.min()) < 8:
-                missed += 1
-                continue
-            iou = 1.0
-            gt_valid += 1
-        else:
-            out_bgr = graph.evaluate(src_bgr)
-            gray = cv2.cvtColor(out_bgr, cv2.COLOR_BGR2GRAY) if out_bgr.ndim == 3 else out_bgr
-            if gray.shape != (32, 32):
-                gray = cv2.resize(gray, (32, 32), interpolation=cv2.INTER_AREA)
-
-            if int(gray.max()) - int(gray.min()) < 8:
-                missed += 1
-                continue
-
-            if roi_mode == 0:
-                if graph.last_roi_count == 0 or not graph.last_rois:
-                    missed += 1
-                    continue
-                roi_box = graph.last_rois[0].get("bbox")
-                if gt_box is not None and roi_box is not None:
-                    iou = bbox_iou(roi_box, gt_box)
-                if iou >= 0.30:
-                    gt_valid += 1
-                elif save_fp_negatives:
-                    lbl = "background_fp"
-                    fp_saved += 1
+            if use_studio_1wall:
+                pool_has_fakes = any(s.startswith("fake") for s in synth_pool)
+                if include_fakes and pool_has_fakes and preset.decoy_prob > 0.0 and cur_rng.random() < preset.decoy_prob:
+                    subtype = cur_rng.choice(SYNTH_FAKE_SUBTYPES)
                 else:
-                    missed += 1
-                    continue
+                    subtype = synth_pool[idx % len(synth_pool)]
+                cand_v = _build_synthetic_victim(
+                    0, 0, 0, "north", subtype,
+                    maze.settings.tile_size_m, maze.settings.wall_height_m, rng, smiley_var=smiley_var,
+                ) if synthesize_variations else (victims[idx % len(victims)] if victims else _build_synthetic_victim(0, 0, 0, "north", subtype, maze.settings.tile_size_m, maze.settings.wall_height_m, rng, smiley_var=smiley_var))
+                cfg_idx = idx % len(STUDIO_CONFIGS)
+                sp, src_bgr, _cfg_name = render_studio_victim_pose(
+                    renderer.ctx, cfg_idx, cand_v, maze.settings, rig, fisheye,
+                    robot_model, eff_pose_range, light_var, noise_var, base_lighting, rng=rng,
+                )
+                v = cand_v
+                lbl = victim_label(v)
+                rendered_subtype = v.subtype
+                gt_box = project_victim_bbox_fisheye(
+                    sp.v_pos, sp.r_wall, max(0.015, v.diameter_m * 0.5),
+                    sp.c_pos, sp.c_rot, fisheye, rig.out_width, rig.out_height,
+                )
             else:
+                # Sample in-maze victim with visibility check, then vary its appearance after visit
+                for _attempt in range(12):
+                    cand_v = victims[idx % len(victims)] if victims else None
+                    if cand_v is None:
+                        break
+                    cand_sp = sample_victim_render_pose(
+                        maze, cand_v, wall_aabbs, eff_pose_range, light_var, noise_var, base_lighting, rng=rng
+                    )
+                    cand_gt = project_victim_bbox_fisheye(
+                        cand_sp.v_pos, cand_sp.r_wall, max(0.015, cand_v.diameter_m * 0.5),
+                        cand_sp.c_pos, cand_sp.c_rot, fisheye, rig.out_width, rig.out_height,
+                    )
+                    if cand_gt is None or (cand_gt[2] - cand_gt[0]) < 10 or (cand_gt[3] - cand_gt[1]) < 10:
+                        continue
+                    tile = maze.tiles.get((cand_v.col, cand_v.row, cand_v.elevation_level))
+                    base_y = tile.elevation_m if tile else 0.0
+                    if not _is_segment_clear_of_walls(cand_sp.c_pos, cand_sp.v_pos, wall_aabbs, base_y, maze.settings.wall_height_m):
+                        continue
+                    v, sp, gt_box = cand_v, cand_sp, cand_gt
+                    break
+
+                if v is None or sp is None:
+                    missed += 1
+                    break
+
+                renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
+                rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
+                src_bgr = read_gl_texture_bgr(rig.victim_cam.out_tex)
+                src_bgr = apply_sensor_noise(
+                    src_bgr,
+                    grain_sigma=sp.grain_sigma,
+                    jpeg_quality=sp.jpeg_quality,
+                    motion_blur_k=sp.motion_blur_k,
+                    vignette_strength=sp.vignette_strength,
+                    chromatic_shift_px=sp.chromatic_shift_px,
+                )
+
+                lbl = victim_label(v)
+                rendered_subtype = v.subtype
+                # Vary this victim's appearance after it was visited so the next visit sees a fresh image
+                if synthesize_variations:
+                    randomize_victim_in_place(v, rng=rng, vary_subtype=True, smiley_var=smiley_var)
+                    if victim_items is not None and v.id in victim_items:
+                        refresh_victim_gpu_material(renderer, victim_items[v.id], v)
+
+            src_bgr, cur_flags = apply_curriculum_artifacts(src_bgr, gt_box, preset, cur_rng)
+            iou = 0.0
+
+            if roi_mode == 1:
+                if gt_box is None:
+                    missed += 1
+                    break
+                x0, y0, x1, y1 = gt_box
+                bw, bh = x1 - x0, y1 - y0
+                side = int(max(bw, bh) * rng.uniform(1.06, 1.24))
+                cx_b = (x0 + x1) * 0.5 + rng.uniform(-0.06, 0.06) * bw
+                cy_b = (y0 + y1) * 0.5 + rng.uniform(-0.06, 0.06) * bh
+                rx0 = max(0, int(cx_b - side * 0.5))
+                ry0 = max(0, int(cy_b - side * 0.5))
+                rx1 = min(src_bgr.shape[1], int(cx_b + side * 0.5))
+                ry1 = min(src_bgr.shape[0], int(cy_b + side * 0.5))
+                crop = cv2.cvtColor(src_bgr[ry0:ry1, rx0:rx1], cv2.COLOR_BGR2GRAY)
+                if crop.size == 0:
+                    missed += 1
+                    break
+                clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(4, 4))
+                crop = clahe.apply(crop)
+                scaled = cv2.resize(crop, (32, 32), interpolation=cv2.INTER_AREA if min(crop.shape) >= 32 else cv2.INTER_LINEAR)
+                if gt_bw_mode == 1:
+                    _, gray = cv2.threshold(scaled, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+                else:
+                    gray = scaled
+                if int(gray.max()) - int(gray.min()) < 8:
+                    missed += 1
+                    break
+                iou = 1.0
                 gt_valid += 1
+            else:
+                out_bgr = graph.evaluate(src_bgr)
+                gray = cv2.cvtColor(out_bgr, cv2.COLOR_BGR2GRAY) if out_bgr.ndim == 3 else out_bgr
+                if gray.shape != (32, 32):
+                    gray = cv2.resize(gray, (32, 32), interpolation=cv2.INTER_AREA)
 
-        cls_dir = out_dir / lbl
-        cls_dir.mkdir(parents=True, exist_ok=True)
-        rel_file = f"{lbl}/{idx:05d}.png"
-        cv2.imwrite(str(out_dir / rel_file), gray)
+                if int(gray.max()) - int(gray.min()) < 8:
+                    missed += 1
+                    break
 
-        images.append(gray)
-        labels.append(lbl)
-        meta_lines.append(
-            json.dumps({
-                "file": rel_file,
-                "label": lbl,
-                "victim_id": v.id,
-                "type": v.type,
-                "subtype": rendered_subtype,
-                "dist_cm": round(sp.dist_m * 100.0, 2),
-                "yaw_deg": round(sp.yaw_deg, 2),
-                "surface_noise": round(sp.lighting.surface_noise, 3),
-                "grain_sigma": round(sp.grain_sigma, 2),
-                "jpeg_quality": sp.jpeg_quality,
-                "roi_count": graph.last_roi_count if roi_mode != 1 else 1,
-                "gt_iou": round(iou, 3),
-                "difficulty": preset.name,
-                "curriculum_seed": eff_cur_seed,
-                "occluded": cur_flags["occluded"],
-                "glare": cur_flags["glare"],
-                "low_contrast": cur_flags["low_contrast"],
-            })
-        )
+                if roi_mode == 0:
+                    if graph.last_roi_count == 0 or not graph.last_rois:
+                        missed += 1
+                        break
+                    roi_box = graph.last_rois[0].get("bbox")
+                    if gt_box is not None and roi_box is not None:
+                        iou = bbox_iou(roi_box, gt_box)
+                    if iou >= 0.30:
+                        gt_valid += 1
+                    elif save_fp_negatives:
+                        lbl = "background_fp"
+                        fp_saved += 1
+                    else:
+                        missed += 1
+                        break
+                else:
+                    gt_valid += 1
+
+            cls_dir = out_dir / lbl
+            cls_dir.mkdir(parents=True, exist_ok=True)
+            rel_file = f"{lbl}/{idx:05d}.png"
+            cv2.imwrite(str(out_dir / rel_file), gray)
+
+            images.append(gray)
+            labels.append(lbl)
+            meta_lines.append(
+                json.dumps({
+                    "file": rel_file,
+                    "label": lbl,
+                    "victim_id": v.id,
+                    "type": v.type,
+                    "subtype": rendered_subtype,
+                    "dist_cm": round(sp.dist_m * 100.0, 2),
+                    "yaw_deg": round(sp.yaw_deg, 2),
+                    "surface_noise": round(sp.lighting.surface_noise, 3),
+                    "grain_sigma": round(sp.grain_sigma, 2),
+                    "jpeg_quality": sp.jpeg_quality,
+                    "roi_count": graph.last_roi_count if roi_mode != 1 else 1,
+                    "gt_iou": round(iou, 3),
+                    "difficulty": preset.name,
+                    "curriculum_seed": eff_cur_seed,
+                    "occluded": cur_flags["occluded"],
+                    "glare": cur_flags["glare"],
+                    "low_contrast": cur_flags["low_contrast"],
+                })
+            )
+        yield (idx + 1, num_samples, gt_valid, fp_saved, missed, None)
 
     (out_dir / "metadata.jsonl").write_text("\n".join(meta_lines) + ("\n" if meta_lines else ""), encoding="utf-8")
     if images:
@@ -824,7 +862,7 @@ def export_32x32_dataset(
             images=np.stack(images, axis=0),
             labels=np.array(labels),
         )
-    return {
+    final_res = {
         "count": len(images),
         "out_dir": str(out_dir),
         "classes": sorted(set(labels)),
@@ -832,3 +870,67 @@ def export_32x32_dataset(
         "fp_saved": fp_saved,
         "missed": missed,
     }
+    yield (num_samples, num_samples, gt_valid, fp_saved, missed, final_res)
+
+
+def export_32x32_dataset(
+    maze: MazeData,
+    victims: list[VictimSpec],
+    renderer: PBRRenderer,
+    rig: DualFisheyeRig,
+    fisheye: FisheyeParams,
+    robot_model: np.ndarray,
+    wall_aabbs: list[Any],
+    base_lighting: LightingSettings,
+    graph: VisionGraph,
+    out_dir: Path,
+    num_samples: int,
+    pose_range: Any,
+    light_var: Any,
+    noise_var: Any,
+    seed: int = 123,
+    roi_mode: int = 0,
+    gt_bw_mode: int = 1,
+    save_fp_negatives: bool = True,
+    synthesize_variations: bool = True,
+    include_fakes: bool = True,
+    synth_class_preset_idx: int = 0,
+    use_studio_1wall: bool = False,
+    victim_items: dict[str, GPUDrawItem] | None = None,
+    difficulty: str = "medium",
+    curriculum_seed: int | None = None,
+    smiley_var: Any = None,
+) -> dict[str, Any]:
+    """Render and export N labeled 32x32 samples synchronously."""
+    final_res: dict[str, Any] = {}
+    for _done, _tot, _gt, _fp, _miss, res in iter_export_32x32_dataset(
+        maze=maze,
+        victims=victims,
+        renderer=renderer,
+        rig=rig,
+        fisheye=fisheye,
+        robot_model=robot_model,
+        wall_aabbs=wall_aabbs,
+        base_lighting=base_lighting,
+        graph=graph,
+        out_dir=out_dir,
+        num_samples=num_samples,
+        pose_range=pose_range,
+        light_var=light_var,
+        noise_var=noise_var,
+        seed=seed,
+        roi_mode=roi_mode,
+        gt_bw_mode=gt_bw_mode,
+        save_fp_negatives=save_fp_negatives,
+        synthesize_variations=synthesize_variations,
+        include_fakes=include_fakes,
+        synth_class_preset_idx=synth_class_preset_idx,
+        use_studio_1wall=use_studio_1wall,
+        victim_items=victim_items,
+        difficulty=difficulty,
+        curriculum_seed=curriculum_seed,
+        smiley_var=smiley_var,
+    ):
+        if res is not None:
+            final_res = res
+    return final_res

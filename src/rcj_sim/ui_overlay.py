@@ -129,6 +129,9 @@ class UIState:
     dataset_curriculum_idx: int = 2  # 0=off, 1=easy, 2=medium, 3=hard
     dataset_curriculum_seed: int = 123
     dataset_status: str = ""
+    dataset_exporting: bool = False
+    dataset_progress: float = 0.0
+    dataset_progress_text: str = ""
     calib_json_path: str = "assets/fisheye_calib.json"
     calib_board_dir: str = "assets/checkerboards"
     calib_cols: int = 9
@@ -192,6 +195,7 @@ class UIActions:
     center_camera: bool = False
     capture_victim_view: bool = False
     export_dataset: bool = False
+    cancel_export: bool = False
 
 
 def apply_ui_theme(dark: bool = False) -> bool:
@@ -953,8 +957,13 @@ def draw_hud(
                     ["Off (Manual)", "Easy", "Medium", "Hard"],
                 )
                 _, ui_state.dataset_curriculum_seed = imgui.input_int("Curriculum Seed##ds", ui_state.dataset_curriculum_seed)
-                if imgui.button("Export 32x32 Dataset", (-1, 30.0)):
-                    actions.export_dataset = True
+                if ui_state.dataset_exporting:
+                    imgui.progress_bar(ui_state.dataset_progress, (-1, 22.0), ui_state.dataset_progress_text)
+                    if imgui.button("Cancel Export##ds", (-1, 26.0)):
+                        actions.cancel_export = True
+                else:
+                    if imgui.button("Export 32x32 Dataset", (-1, 30.0)):
+                        actions.export_dataset = True
                 if ui_state.dataset_status:
                     imgui.text_wrapped(ui_state.dataset_status)
             imgui.separator()

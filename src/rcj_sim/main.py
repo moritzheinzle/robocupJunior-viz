@@ -21,7 +21,7 @@ from .dataset_exporter import (
     SYNTH_CLASS_PRESETS,
     _build_synthetic_victim,
     _is_segment_clear_of_walls,
-    export_32x32_dataset,
+    iter_export_32x32_dataset,
     randomize_victim_in_place,
     refresh_victim_gpu_material,
     render_studio_victim_pose,
@@ -308,7 +308,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             or robot.auto_explore
             or (ui_state.active_workspace == 3 and ui_state.vision.source_mode in (1, 2, 3))
         )
-        if need_3d_sim:
+        if need_3d_sim or ui_state.dataset_exporting:
             glfw.poll_events()
         else:
             glfw.wait_events_timeout(0.016)
@@ -776,12 +776,12 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     f"LED: {sp.lighting.led_left_brightness:.2f} | Exp: {sp.lighting.exposure:.2f} | "
                     f"Temp: {sp.lighting.overhead_lights[0].kelvin:.0f}K | Noise: {sp.lighting.surface_noise:.2f}"
                 )
-        if actions.export_dataset:
+        if actions.export_dataset and not ui_state.dataset_exporting:
             pool = filter_victims_by_category(maze.victims, ui_state.victim_category_idx)
-            if pool:
+            if pool or ui_state.dataset_studio_1wall:
                 roi_graph = resolve_dataset_roi_graph(ui_state, root_dir)
                 roi_graph.active_calib = fisheye
-                res = export_32x32_dataset(
+                globals()["_export_gen"] = iter_export_32x32_dataset(
                     maze=maze,
                     victims=pool,
                     renderer=renderer,
@@ -809,13 +809,39 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     curriculum_seed=ui_state.dataset_curriculum_seed,
                     smiley_var=ui_state.smiley_var,
                 )
-                ui_state.dataset_status = (
-                    f"Exported {res['count']} samples (GT:{res['gt_valid']} FP:{res['fp_saved']} Miss:{res['missed']})"
-                )
-                ui_state.dataset_explorer.dataset_dir = ui_state.dataset_out_dir.strip()
-                load_dataset(ui_state.dataset_explorer, root_dir)
+                ui_state.dataset_exporting = True
+                ui_state.dataset_progress = 0.0
+                ui_state.dataset_progress_text = f"0/{ui_state.dataset_samples}"
+                ui_state.dataset_status = "Exporting..."
             else:
                 ui_state.dataset_status = "No victims in selected category."
+
+        if actions.cancel_export and globals().get("_export_gen") is not None:
+            globals()["_export_gen"].close()
+            globals()["_export_gen"] = None
+            ui_state.dataset_exporting = False
+            ui_state.dataset_status = "Export cancelled."
+
+        exp_gen = globals().get("_export_gen")
+        if exp_gen is not None:
+            t_slice = time.perf_counter()
+            try:
+                while time.perf_counter() - t_slice < 0.025:
+                    done, tot, gt_v, fp_v, miss_v, res = next(exp_gen)
+                    ui_state.dataset_progress = done / max(float(tot), 1.0)
+                    ui_state.dataset_progress_text = f"{done}/{tot} (GT:{gt_v} FP:{fp_v} Miss:{miss_v})"
+                    if res is not None:
+                        globals()["_export_gen"] = None
+                        ui_state.dataset_exporting = False
+                        ui_state.dataset_status = (
+                            f"Exported {res['count']} samples (GT:{res['gt_valid']} FP:{res['fp_saved']} Miss:{res['missed']})"
+                        )
+                        ui_state.dataset_explorer.dataset_dir = ui_state.dataset_out_dir.strip()
+                        load_dataset(ui_state.dataset_explorer, root_dir)
+                        break
+            except StopIteration:
+                globals()["_export_gen"] = None
+                ui_state.dataset_exporting = False
         ctx.screen.use()
         imgui.render()
         impl.render(imgui.get_draw_data())
