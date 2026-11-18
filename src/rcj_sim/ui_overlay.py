@@ -14,7 +14,7 @@ from .maze_2d_view import Editor2DState, draw_2d_maze_canvas
 from .maze_generator import GeneratorConfig
 from .maze_schema import MazeData
 from .pbr_renderer import LightingSettings, MAX_OVERHEAD_LIGHTS, OverheadLight
-from .pi_calib_hub import PiCalibState, draw_pi_calib_tab
+from .pi_calib_hub import PiCalibState, draw_cm5_lens_calib_controls, draw_cm5_tab
 from .robot_controller import RobotController
 from .vision_ui import VisionState, draw_vision_tab
 
@@ -319,7 +319,7 @@ def _draw_top_bar(
     imgui.set_next_window_size((float(win_w), 46.0), imgui.Cond_.always)
     if imgui.begin("##TopNavBar", None, flags):
         # Left: Workspace Navigation Tabs
-        for idx, title in enumerate(("  3D Simulator  ", "  2D Maze & Generator  ", "  View Victims  ", "  Vision  ", "  Dataset  ", "  Calibration  ")):
+        for idx, title in enumerate(("  3D Simulator  ", "  2D Maze & Generator  ", "  View Victims  ", "  Vision  ", "  Dataset  ", "  CM5  ")):
             if idx > 0:
                 imgui.same_line()
             is_active = ui_state.active_workspace == idx
@@ -587,8 +587,15 @@ def draw_hud(
                     _, fisheye.k2 = imgui.slider_float("k2", fisheye.k2, -0.10, 0.10, "%.4f")
                     _, fisheye.k3 = imgui.slider_float("k3", fisheye.k3, -0.05, 0.05, "%.4f")
                     _, fisheye.k4 = imgui.slider_float("k4", fisheye.k4, -0.02, 0.02, "%.4f")
+                    _, fisheye.circular_mask = imgui.checkbox("Circular Barrel Mask", fisheye.circular_mask)
                     if imgui.button("Reset Lens Defaults", (-1, 0)):
                         fisheye.reset_defaults()
+                    draw_cm5_lens_calib_controls(
+                        ui_state.pi_calib,
+                        fisheye,
+                        ui_state.calib_json_path,
+                        Path(__file__).resolve().parents[2],
+                    )
                     imgui.separator()
                     imgui.text("Calibration JSON & Checkerboards")
                     _, ui_state.calib_json_path = imgui.input_text("JSON##cal", ui_state.calib_json_path)
@@ -914,6 +921,6 @@ def draw_hud(
         draw_dataset_explorer_tab(ui_state.dataset_explorer, Path(__file__).resolve().parents[2])
 
     elif ui_state.active_workspace == 5:
-        draw_pi_calib_tab(ui_state.pi_calib, fisheye, ui_state.calib_json_path, Path(__file__).resolve().parents[2])
+        draw_cm5_tab(ui_state.pi_calib, Path(__file__).resolve().parents[2])
 
     return actions

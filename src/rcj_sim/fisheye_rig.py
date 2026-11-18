@@ -35,6 +35,7 @@ uniform float u_k3;
 uniform float u_k4;
 uniform vec2 u_center;      // principal point in normalized UV (default 0.5, 0.5)
 uniform vec2 u_aspect_scale; // (fx/fy, 1.0) or (1.0, 1.0)
+uniform int u_circular_mask; // 0 = full-frame rectangular 4:3, 1 = circular barrel mask
 
 out vec4 f_color;
 
@@ -67,12 +68,13 @@ void main() {
         theta = clamp(theta, 0.0, 2.0);
     }
 
-    if (theta > theta_max) {
-        // Circular fisheye lens barrel mask
+    if (u_circular_mask != 0 && theta > theta_max) {
+        // Optional circular fisheye lens barrel mask
         float edge = smoothstep(theta_max + 0.02, theta_max, theta);
         f_color = vec4(vec3(0.025) * (1.0 - edge), 1.0);
         return;
     }
+    theta = min(theta, 1.70);
 
     vec2 dir2 = (r > 1e-5) ? (p / r) : vec2(0.0);
     float s = sin(theta);
@@ -109,6 +111,7 @@ class FisheyeParams:
     cx_norm: float = 0.5
     cy_norm: float = 0.5
     aspect_ratio: float = 1.0
+    circular_mask: bool = False
 
     def reset_defaults(self) -> None:
         self.fov_deg = 160.0
@@ -119,6 +122,7 @@ class FisheyeParams:
         self.cx_norm = 0.5
         self.cy_norm = 0.5
         self.aspect_ratio = 1.0
+        self.circular_mask = False
 
     def load_calibration_json(self, path: str | Path) -> None:
         """Load OpenCV fisheye calibration JSON (K, D, image_size / fov_deg)."""
@@ -299,9 +303,10 @@ class DualFisheyeRig:
         lighting: LightingSettings,
         params: FisheyeParams,
     ) -> None:
-        # 1. Render only cubemap faces that overlap the fisheye cone (fov/2 + 56 deg)
+        # 1. Render only cubemap faces that overlap the fisheye cone (wider for rectangular corners)
         cam_fwd = cam_rot_world[:, 2]
-        min_cos = math.cos(math.radians(min(179.0, params.fov_deg * 0.5 + 56.0)))
+        pad_deg = 56.0 if params.circular_mask else 75.0
+        min_cos = math.cos(math.radians(min(179.0, params.fov_deg * 0.5 + pad_deg)))
         for i, (fwd, up) in enumerate(_CUBE_FACES):
             if float(np.dot(fwd, cam_fwd)) < min_cos:
                 continue
@@ -337,6 +342,7 @@ class DualFisheyeRig:
         self.prog["u_k3"].value = float(params.k3)
         self.prog["u_k4"].value = float(params.k4)
         self.prog["u_center"].value = (float(params.cx_norm), float(params.cy_norm))
+        self.prog["u_circular_mask"].value = 1 if params.circular_mask else 0
         sensor_aspect = cam.out_width / max(float(cam.out_height), 1.0)
         self.prog["u_aspect_scale"].value = (sensor_aspect * float(params.aspect_ratio), 1.0)
         self.quad_vao.render()

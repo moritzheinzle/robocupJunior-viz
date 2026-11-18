@@ -475,6 +475,18 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                         disp_l = vs.graph.evaluate(l_bgr)
                         disp_r = vs.graph.evaluate(r_bgr)
                         vs.left_label, vs.right_label = "Ext Left (Processed)", "Ext Right (Processed)"
+                elif sm == 7:
+                    cm5_bgr, cm5_seq = ui_state.pi_calib.latest_bgr()
+                    src_bgr = cm5_bgr if cm5_bgr is not None else np.zeros((480, 640, 3), dtype=np.uint8)
+                    out_bgr, _ = vs.graph.evaluate_cached(src_bgr, (cm5_seq << 3) | 7)
+                    disp_l = src_bgr
+                    disp_r = (
+                        cv2.resize(out_bgr, (256, 256), interpolation=cv2.INTER_NEAREST)
+                        if max(out_bgr.shape[:2]) <= 64
+                        else out_bgr
+                    )
+                    vs.left_label = "CM5 Live (Raw)"
+                    vs.right_label = f"CM5 Output ({out_bgr.shape[1]}x{out_bgr.shape[0]})"
                 elif sm in (4, 5):
                     with ui_state.live_server.state.lock:
                         ext = ui_state.live_server.state.left_cam_bgr if sm == 4 else ui_state.live_server.state.right_cam_bgr

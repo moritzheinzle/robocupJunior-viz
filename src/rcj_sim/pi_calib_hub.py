@@ -74,6 +74,7 @@ class PiCalibState:
     _latest_rgb: np.ndarray | None = field(default=None, repr=False)
     _latest_bgr: np.ndarray | None = field(default=None, repr=False)
     _frame_dirty: bool = field(default=False, repr=False)
+    _frame_seq: int = field(default=0, repr=False)
     _polling: bool = field(default=False, repr=False)
     _poll_thread: threading.Thread | None = field(default=None, repr=False)
     _last_auto_ts: float = field(default=0.0, repr=False)
@@ -115,6 +116,12 @@ class PiCalibState:
                 return None
             self._frame_dirty = False
             return self._latest_rgb
+
+    def latest_bgr(self) -> tuple[np.ndarray | None, int]:
+        with self._lock:
+            if self._latest_bgr is None:
+                return None, self._frame_seq
+            return self._latest_bgr.copy(), self._frame_seq
 
 
 def _http_json(url: str, method: str = "GET", payload: dict[str, Any] | None = None, timeout: float = 2.5) -> dict[str, Any]:
@@ -309,6 +316,7 @@ def start_pi_stream_polling(state: PiCalibState, root_dir: Path | None = None) -
                         state._latest_bgr = bgr
                         state._latest_rgb = rgb
                         state._frame_dirty = True
+                        state._frame_seq += 1
                         state.stream_aspect = rgb.shape[1] / max(float(rgb.shape[0]), 1.0)
             except Exception:
                 pass
@@ -361,25 +369,67 @@ def deploy_and_start_on_pi(state: PiCalibState, root_dir: Path) -> None:
     threading.Thread(target=_worker, daemon=True).start()
 
 
-def draw_pi_calib_tab(
+def draw_cm5_lens_calib_controls(
     state: PiCalibState,
     fisheye: FisheyeParams,
     calib_json_path: str,
     root_dir: Path,
 ) -> None:
-    """Render the Pi Calib workspace (controls on left, live libcamera stream on right)."""
+    """Render live CM5 checkerboard calibration controls inside the 3D Simulator Lens tab."""
+    imgui.separator()
+    imgui.text("CM5 Live Checkerboard Calibration")
+    if not state.connected:
+        imgui.text_disabled("CM5 not connected. Connect in the CM5 tab first.")
+        return
+
+    badge_col = (0.18, 0.78, 0.45, 1.0) if state.last_detected else (0.75, 0.55, 0.15, 1.0)
+    imgui.text_colored(
+        badge_col,
+        f"Corners: {'FOUND' if state.last_detected else 'Searching...'}  |  Saved: {state.captured_count}",
+    )
+    _, state.cols = imgui.slider_int("Inner Cols##cm5l", state.cols, 4, 15)
+    _, state.rows = imgui.slider_int("Inner Rows##cm5l", state.rows, 3, 12)
+    _, state.square_mm = imgui.slider_float("Square##cm5l", state.square_mm, 5.0, 60.0, "%.1f mm")
+    _, state.model_idx = imgui.combo("Model##cm5l", state.model_idx, ["Fisheye (Kannala-Brandt)", "Pinhole"])
+    _, state.detect_overlay = imgui.checkbox("Corner Overlay##cm5l", state.detect_overlay)
+
+    if imgui.button("Capture CM5 Frame", (-1, 26.0)):
+        capture_pi_frame(state, root_dir=root_dir, force=False)
+    _, state.auto_capture = imgui.checkbox("Auto-Capture##cm5l", state.auto_capture)
+    if state.auto_capture:
+        _, state.auto_interval_s = imgui.slider_float("Interval##cm5l", state.auto_interval_s, 0.5, 5.0, "%.1f s")
+
+    btn_w = (imgui.get_content_region_avail().x - 8.0) * 0.5
+    if imgui.button("Force Capture##cm5l", (btn_w, 24.0)):
+        capture_pi_frame(state, root_dir=root_dir, force=True)
+    imgui.same_line()
+    if imgui.button("Clear Frames##cm5l", (btn_w, 24.0)):
+        clear_pi_frames(state, root_dir=root_dir)
+
+    imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
+    if imgui.button("Calibrate & Apply from CM5", (-1, 28.0)):
+        calibrate_and_apply_pi(state, fisheye, root_dir / calib_json_path.strip(), root_dir=root_dir)
+    imgui.pop_style_color()
+    if state.last_rms is not None:
+        imgui.text(f"CM5 Calib RMS: {state.last_rms:.4f} px")
+    if state.status_msg:
+        imgui.text_wrapped(state.status_msg)
+
+
+def draw_cm5_tab(state: PiCalibState, root_dir: Path) -> None:
+    """Render the CM5 workspace (connection/camera settings on left, live stream on right)."""
     avail = imgui.get_content_region_avail()
     left_w = min(380.0, max(300.0, avail.x * 0.30))
 
-    imgui.begin_child("##PiCalibLeft", (left_w, 0.0), imgui.ChildFlags_.borders)
-    imgui.text("Raspberry Pi libcamera Calibration")
+    imgui.begin_child("##CM5Left", (left_w, 0.0), imgui.ChildFlags_.borders)
+    imgui.text("CM5 Connection & Camera Settings")
     imgui.separator()
 
-    _, state.host = imgui.input_text("SSH / Host##pi", state.host)
-    _, state.port = imgui.input_int("Stream Port##pi", state.port)
-    _, state.remote_dir = imgui.input_text("Remote Dir##pi", state.remote_dir)
+    _, state.host = imgui.input_text("SSH / Host##cm5", state.host)
+    _, state.port = imgui.input_int("Stream Port##cm5", state.port)
+    _, state.remote_dir = imgui.input_text("Remote Dir##cm5", state.remote_dir)
 
-    if imgui.button("Deploy & Start on Pi", (-1, 28.0)):
+    if imgui.button("Deploy & Start on CM5", (-1, 28.0)):
         deploy_and_start_on_pi(state, root_dir)
 
     btn_w = (imgui.get_content_region_avail().x - 8.0) * 0.5
@@ -394,25 +444,17 @@ def draw_pi_calib_tab(
         push_pi_config(state)
 
     imgui.separator()
-    imgui.text("Camera & Checkerboard Settings")
+    imgui.text("Camera Settings")
     changed = False
-    c_cam, state.camera = imgui.combo("Camera##pi", state.camera, ["Camera 0", "Camera 1"])
+    c_cam, state.camera = imgui.combo("Camera##cm5", state.camera, ["Camera 0", "Camera 1"])
     changed |= c_cam
     c_res, state.res_idx = imgui.combo(
-        "Resolution##pi",
+        "Resolution##cm5",
         state.res_idx,
         ["640 x 480 (4:3 Full)", "1296 x 972 (4:3 Full)", "2592 x 1944 (4:3 Max)"],
     )
     changed |= c_res
-    c_col, state.cols = imgui.slider_int("Inner Cols##pi", state.cols, 4, 15)
-    changed |= c_col
-    c_row, state.rows = imgui.slider_int("Inner Rows##pi", state.rows, 3, 12)
-    changed |= c_row
-    c_sq, state.square_mm = imgui.slider_float("Square Size##pi", state.square_mm, 5.0, 60.0, "%.1f mm")
-    changed |= c_sq
-    c_mod, state.model_idx = imgui.combo("Lens Model##pi", state.model_idx, ["Fisheye (Kannala-Brandt)", "Pinhole"])
-    changed |= c_mod
-    c_ov, state.detect_overlay = imgui.checkbox("Live Corner Overlay##pi", state.detect_overlay)
+    c_ov, state.detect_overlay = imgui.checkbox("Corner Overlay##cm5", state.detect_overlay)
     changed |= c_ov
 
     if changed:
@@ -421,48 +463,19 @@ def draw_pi_calib_tab(
             push_pi_config(state)
 
     imgui.separator()
-    imgui.text("Capture & Calibrate")
-    badge_col = (0.18, 0.78, 0.45, 1.0) if state.last_detected else (0.75, 0.55, 0.15, 1.0)
-    imgui.text_colored(
-        badge_col,
-        f"Corners: {'FOUND' if state.last_detected else 'Searching...'}  |  Saved: {state.captured_count}",
-    )
-
-    if imgui.button("Capture Frame (Space)", (-1, 30.0)):
-        capture_pi_frame(state, root_dir=root_dir, force=False)
-    if not imgui.get_io().want_capture_keyboard and imgui.is_key_pressed(imgui.Key.space, False):
-        capture_pi_frame(state, root_dir=root_dir, force=False)
-
-    _, state.auto_capture = imgui.checkbox("Auto-Capture when detected", state.auto_capture)
-    if state.auto_capture:
-        _, state.auto_interval_s = imgui.slider_float("Interval##pi", state.auto_interval_s, 0.5, 5.0, "%.1f s")
-
-    if imgui.button("Force Capture", (btn_w, 24.0)):
-        capture_pi_frame(state, root_dir=root_dir, force=True)
-    imgui.same_line()
-    if imgui.button("Clear Frames", (btn_w, 24.0)):
-        clear_pi_frames(state, root_dir=root_dir)
-
-    imgui.spacing()
-    imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
-    if imgui.button("Calibrate & Apply to Sim", (-1, 34.0)):
-        calibrate_and_apply_pi(state, fisheye, root_dir / calib_json_path.strip(), root_dir=root_dir)
-    imgui.pop_style_color()
-
-    if state.last_rms is not None:
-        imgui.text(f"Last RMS: {state.last_rms:.4f} px")
-    if state.last_fov is not None:
-        imgui.text(f"Calibrated FOV: {state.last_fov:.1f} deg")
+    badge_col = (0.18, 0.78, 0.45, 1.0) if state.connected else (0.75, 0.55, 0.15, 1.0)
+    imgui.text_colored(badge_col, "Status: CONNECTED" if state.connected else "Status: Disconnected")
+    imgui.text_disabled("Once connected, calibrate in 3D Simulator -> Lens,\nor select 'CM5 Live Cam (Pi)' in Vision -> Source.")
     imgui.text_wrapped(state.status_msg)
     imgui.end_child()
 
     imgui.same_line()
 
-    imgui.begin_child("##PiCalibRight", (0.0, 0.0), imgui.ChildFlags_.borders)
-    imgui.text(f"Pi libcamera Livestream ({state.base_url})")
+    imgui.begin_child("##CM5Right", (0.0, 0.0), imgui.ChildFlags_.borders)
+    imgui.text(f"CM5 Live Camera Feed ({state.base_url})")
     imgui.separator()
     if state.stream_glo == 0:
-        imgui.text_disabled("Waiting for stream frames... Click 'Deploy & Start on Pi' or 'Connect Stream'.")
+        imgui.text_disabled("Waiting for stream frames... Click 'Deploy & Start on CM5' or 'Connect Stream'.")
     else:
         ravail = imgui.get_content_region_avail()
         aw = max(64.0, ravail.x)
