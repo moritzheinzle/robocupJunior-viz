@@ -86,7 +86,7 @@ class UIState:
     light_var: LightingVarianceConfig = field(default_factory=LightingVarianceConfig)
     pose_range: RobotPoseRangeConfig = field(default_factory=RobotPoseRangeConfig)
     vision: VisionState = field(default_factory=VisionState)
-    dark_theme: bool = True
+    dark_theme: bool = False
     sim_view_tex_glo: int = 0
     sim_view_size: tuple[int, int] = (800, 600)
     sim_view_hovered: bool = False
@@ -116,8 +116,8 @@ class UIActions:
     capture_victim_view: bool = False
 
 
-def apply_ui_theme(dark: bool = True) -> bool:
-    """Apply the custom Dark/Light palette (#151817, #1a201b, #372816, #bbbbbb, #aaaaaa)."""
+def apply_ui_theme(dark: bool = False) -> bool:
+    """Apply a simple, clean Slate (dark) / Cream (light) ImGui theme."""
     style = imgui.get_style()
     style.window_rounding = 6.0
     style.child_rounding = 6.0
@@ -132,46 +132,40 @@ def apply_ui_theme(dark: bool = True) -> bool:
     style.window_border_size = 1.0
     style.frame_border_size = 1.0
 
-    c_dark_base = (21 / 255.0, 24 / 255.0, 23 / 255.0, 1.0)    # #151817
-    c_dark_elev = (26 / 255.0, 32 / 255.0, 27 / 255.0, 1.0)    # #1a201b
-    c_bronze = (55 / 255.0, 40 / 255.0, 22 / 255.0, 1.0)       # #372816
-    c_bronze_hi = (78 / 255.0, 57 / 255.0, 32 / 255.0, 1.0)    # brighter #372816 hover/active
-    c_bronze_act = (102 / 255.0, 74 / 255.0, 41 / 255.0, 1.0)
-    c_light_1 = (187 / 255.0, 187 / 255.0, 187 / 255.0, 1.0)   # #bbbbbb
-    c_light_2 = (170 / 255.0, 170 / 255.0, 170 / 255.0, 1.0)   # #aaaaaa
+    sky_600 = (0.008, 0.518, 0.780, 1.0)
+    sky_500 = (0.055, 0.647, 0.914, 1.0)
+    sky_400 = (0.220, 0.741, 0.973, 1.0)
 
-    if dark:
-        bg_win = c_dark_base
-        bg_child = c_dark_elev
-        bg_frame = c_dark_elev
-        bg_hover = c_bronze
-        bg_active = c_bronze_hi
-        btn_bg = c_bronze
-        btn_hov = c_bronze_hi
-        btn_act = c_bronze_act
-        border = (52 / 255.0, 58 / 255.0, 54 / 255.0, 1.0)
-        text = c_light_1
-        text_dim = c_light_2
-        title_bg = c_dark_base
-        title_act = c_dark_elev
-        tab_bg = c_dark_elev
-        tab_sel = c_bronze
+    if not dark:
+        # Cream (Light)
+        bg_win = (0.969, 0.961, 0.941, 1.0)    # #f7f5f0
+        bg_child = (0.988, 0.984, 0.973, 1.0)  # #fcfbf8
+        bg_frame = (0.918, 0.910, 0.886, 1.0)  # #eae8e2
+        bg_hover = (0.855, 0.847, 0.820, 1.0)
+        bg_active = (0.780, 0.773, 0.745, 1.0)
+        btn_bg = (0.863, 0.855, 0.831, 1.0)
+        btn_hov = (0.776, 0.769, 0.741, 1.0)
+        border = (0.820, 0.812, 0.788, 1.0)
+        text = (0.118, 0.161, 0.231, 1.0)      # #1e293b
+        text_dim = (0.392, 0.455, 0.545, 1.0)
+        title_bg = (0.933, 0.925, 0.902, 1.0)
+        title_act = (0.886, 0.878, 0.851, 1.0)
+        tab_bg = (0.902, 0.894, 0.871, 1.0)
     else:
-        bg_win = c_light_1
-        bg_child = (204 / 255.0, 206 / 255.0, 204 / 255.0, 1.0)
-        bg_frame = c_light_2
-        bg_hover = (150 / 255.0, 150 / 255.0, 150 / 255.0, 1.0)
-        bg_active = (130 / 255.0, 130 / 255.0, 130 / 255.0, 1.0)
-        btn_bg = c_light_2
-        btn_hov = c_bronze
-        btn_act = c_bronze_hi
-        border = (120 / 255.0, 122 / 255.0, 120 / 255.0, 1.0)
-        text = c_dark_base
-        text_dim = c_dark_elev
-        title_bg = c_light_2
-        title_act = c_light_1
-        tab_bg = c_light_2
-        tab_sel = c_bronze
+        # Slate (Dark)
+        bg_win = (0.059, 0.090, 0.165, 1.0)    # #0f172a
+        bg_child = (0.118, 0.161, 0.231, 1.0)  # #1e293b
+        bg_frame = (0.200, 0.255, 0.333, 1.0)  # #334155
+        bg_hover = (0.278, 0.333, 0.412, 1.0)  # #475569
+        bg_active = (0.392, 0.455, 0.545, 1.0) # #64748b
+        btn_bg = (0.200, 0.255, 0.333, 1.0)
+        btn_hov = (0.278, 0.333, 0.412, 1.0)
+        border = (0.200, 0.255, 0.333, 1.0)
+        text = (0.945, 0.961, 0.976, 1.0)      # #f1f5f9
+        text_dim = (0.580, 0.639, 0.722, 1.0)  # #94a3b8
+        title_bg = (0.047, 0.067, 0.114, 1.0)
+        title_act = (0.118, 0.161, 0.231, 1.0)
+        tab_bg = (0.118, 0.161, 0.231, 1.0)
 
     style.set_color_(imgui.Col_.text, text)
     style.set_color_(imgui.Col_.text_disabled, text_dim)
@@ -192,31 +186,31 @@ def apply_ui_theme(dark: bool = True) -> bool:
     style.set_color_(imgui.Col_.menu_bar_bg, title_bg)
 
     style.set_color_(imgui.Col_.scrollbar_bg, bg_win)
-    style.set_color_(imgui.Col_.scrollbar_grab, c_bronze)
-    style.set_color_(imgui.Col_.scrollbar_grab_hovered, c_bronze_hi)
-    style.set_color_(imgui.Col_.scrollbar_grab_active, c_bronze_act)
+    style.set_color_(imgui.Col_.scrollbar_grab, bg_active)
+    style.set_color_(imgui.Col_.scrollbar_grab_hovered, text_dim)
+    style.set_color_(imgui.Col_.scrollbar_grab_active, sky_500)
 
-    style.set_color_(imgui.Col_.check_mark, c_light_1 if dark else c_bronze)
-    style.set_color_(imgui.Col_.slider_grab, c_bronze_hi)
-    style.set_color_(imgui.Col_.slider_grab_active, c_bronze_act)
+    style.set_color_(imgui.Col_.check_mark, sky_600 if not dark else sky_400)
+    style.set_color_(imgui.Col_.slider_grab, sky_600 if not dark else sky_500)
+    style.set_color_(imgui.Col_.slider_grab_active, sky_400)
 
     style.set_color_(imgui.Col_.button, btn_bg)
     style.set_color_(imgui.Col_.button_hovered, btn_hov)
-    style.set_color_(imgui.Col_.button_active, btn_act)
+    style.set_color_(imgui.Col_.button_active, sky_600)
 
     style.set_color_(imgui.Col_.header, bg_frame)
-    style.set_color_(imgui.Col_.header_hovered, c_bronze)
-    style.set_color_(imgui.Col_.header_active, c_bronze_hi)
+    style.set_color_(imgui.Col_.header_hovered, bg_hover)
+    style.set_color_(imgui.Col_.header_active, sky_600)
 
     style.set_color_(imgui.Col_.separator, border)
-    style.set_color_(imgui.Col_.separator_hovered, c_bronze_hi)
-    style.set_color_(imgui.Col_.separator_active, c_bronze_act)
+    style.set_color_(imgui.Col_.separator_hovered, sky_500)
+    style.set_color_(imgui.Col_.separator_active, sky_400)
 
     style.set_color_(imgui.Col_.tab, tab_bg)
-    style.set_color_(imgui.Col_.tab_hovered, c_bronze_hi)
-    style.set_color_(imgui.Col_.tab_selected, tab_sel)
+    style.set_color_(imgui.Col_.tab_hovered, sky_500)
+    style.set_color_(imgui.Col_.tab_selected, sky_600)
     style.set_color_(imgui.Col_.tab_dimmed, title_bg)
-    style.set_color_(imgui.Col_.tab_dimmed_selected, c_bronze)
+    style.set_color_(imgui.Col_.tab_dimmed_selected, bg_hover)
     return dark
 
 
@@ -556,7 +550,8 @@ def draw_hud(
 
         # Dockable 3D Viewport window
         imgui.push_style_var(imgui.StyleVar_.window_padding, (0.0, 0.0))
-        if imgui.begin("3D Viewport"):
+        vp_flags = imgui.WindowFlags_.no_scrollbar | imgui.WindowFlags_.no_scroll_with_mouse
+        if imgui.begin("3D Viewport", None, vp_flags):
             avail_vp = imgui.get_content_region_avail()
             vw = max(128, int(avail_vp.x))
             vh = max(128, int(avail_vp.y))

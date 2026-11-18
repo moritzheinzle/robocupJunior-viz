@@ -124,7 +124,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
     imgui.create_context()
     imgui_io = imgui.get_io()
     imgui_io.config_flags |= imgui.ConfigFlags_.docking_enable
-    apply_ui_theme(True)
+    apply_ui_theme(False)
     impl = GlfwRenderer(window)
 
     maze_extent = max(maze.cols, maze.rows) * maze.settings.tile_size_m
@@ -274,7 +274,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
 
     def on_scroll(win: glfw._GLFWwindow, xoff: float, yoff: float) -> None:
         impl.scroll_callback(win, xoff, yoff)
-        if not imgui.get_io().want_capture_mouse:
+        if ui_state.sim_view_hovered or not imgui.get_io().want_capture_mouse:
             orbit.zoom(yoff)
 
     glfw.set_scroll_callback(window, on_scroll)
