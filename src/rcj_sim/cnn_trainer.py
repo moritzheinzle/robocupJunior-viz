@@ -18,10 +18,11 @@ from torch.utils.data import DataLoader, Dataset
 
 
 class TinySmileyCNN(nn.Module):
-    """Lightweight Conv3x3+BN+ReLU+MaxPool+GAP CNN optimized for OpenCV cv::dnn on CM5."""
+    """Lightweight Conv3x3+BN+ReLU+MaxPool+4x4-Spatial-Head CNN optimized for OpenCV cv::dnn on CM5."""
 
-    def __init__(self, num_classes: int) -> None:
+    def __init__(self, num_classes: int, input_size: int = 32) -> None:
         super().__init__()
+        self.input_size = int(input_size)
         self.features = nn.Sequential(
             nn.Conv2d(1, 16, kernel_size=3, padding=1, bias=False),
             nn.BatchNorm2d(16),
@@ -38,16 +39,19 @@ class TinySmileyCNN(nn.Module):
             nn.Conv2d(48, 64, kernel_size=3, padding=1, bias=False),
             nn.BatchNorm2d(64),
             nn.ReLU(inplace=True),
-            nn.AdaptiveAvgPool2d((1, 1)),
         )
+        # Preserve 4x4 spatial layout (32x32 -> 4x4 directly; 64x64 -> 8x8 -> AvgPool2 -> 4x4)
+        self.pool4 = nn.AvgPool2d(2, 2) if self.input_size >= 64 else nn.Identity()
         self.head = nn.Sequential(
             nn.Flatten(),
+            nn.Linear(64 * 4 * 4, 96),
+            nn.ReLU(inplace=True),
             nn.Dropout(0.15),
-            nn.Linear(64, num_classes),
+            nn.Linear(96, num_classes),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.head(self.features(x))
+        return self.head(self.pool4(self.features(x)))
 
 
 class _ArrayDataset(Dataset):
@@ -116,14 +120,7 @@ def load_dataset_arrays(dataset_dir: Path, input_size: int = 32) -> tuple[np.nda
     raw_imgs: list[np.ndarray] = []
     raw_lbls: list[str] = []
 
-    if npz_file.exists():
-        npz = np.load(npz_file)
-        imgs_arr = npz["images"]
-        lbls_arr = npz["labels"]
-        for i in range(len(imgs_arr)):
-            raw_imgs.append(imgs_arr[i])
-            raw_lbls.append(str(lbls_arr[i]))
-    elif meta_file.exists():
+    if meta_file.exists():
         for ln in meta_file.read_text(encoding="utf-8").splitlines():
             if not ln.strip():
                 continue
@@ -132,6 +129,13 @@ def load_dataset_arrays(dataset_dir: Path, input_size: int = 32) -> tuple[np.nda
             if im is not None:
                 raw_imgs.append(im)
                 raw_lbls.append(str(m["label"]))
+    elif npz_file.exists():
+        npz = np.load(npz_file)
+        imgs_arr = npz["images"]
+        lbls_arr = npz["labels"]
+        for i in range(len(imgs_arr)):
+            raw_imgs.append(imgs_arr[i])
+            raw_lbls.append(str(lbls_arr[i]))
     else:
         for sub in sorted(p for p in dataset_dir.iterdir() if p.is_dir()):
             for ip in sorted(sub.glob("*.png")):
@@ -270,7 +274,7 @@ def start_cnn_training(state: TrainState, root_dir: Path) -> None:
             va_loader = DataLoader(va_ds, batch_size=max(8, int(state.batch_size)), shuffle=False)
 
             device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-            model = TinySmileyCNN(len(classes)).to(device)
+            model = TinySmileyCNN(len(classes), input_size=in_sz).to(device)
             opt = torch.optim.AdamW(model.parameters(), lr=float(state.lr), weight_decay=1e-4)
             epochs = max(1, int(state.epochs))
             sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
