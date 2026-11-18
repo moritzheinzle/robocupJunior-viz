@@ -370,6 +370,15 @@ def _is_segment_clear_of_walls(
 _DARK_COLORS = ("#0a0a0a", "#1a1a1a", "#262626", "#383838", "#4a4a4a")
 _VIBRANT_COLORS = ("#0d47a1", "#b71c1c", "#1b5e20", "#e65100", "#4a148c", "#006064", "#880e4f", "#1565c0", "#c62828")
 _PASTEL_COLORS = ("#6e6e6e", "#8a8a8a", "#7c98b3", "#b08a7a", "#7fa68a", "#9e8bb8")
+_LIGHT_BG = ("#f5f5f5", "#ffffff", "#eceff1", "#fafafa")
+
+
+def _hex_luma(h: str) -> float:
+    s = h.lstrip("#")
+    if len(s) != 6:
+        return 128.0
+    r, g, b = int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+    return 0.299 * r + 0.587 * g + 0.114 * b
 
 
 def _sample_smiley_style(r: random.Random, smiley_var: Any = None) -> tuple[float, SmileyStyle]:
@@ -391,6 +400,11 @@ def _sample_smiley_style(r: random.Random, smiley_var: Any = None) -> tuple[floa
         fg_hex = r.choice(_PASTEL_COLORS)
     elif cmode == 0 and r.random() < 0.5:
         fg_hex = r.choice(_DARK_COLORS + _VIBRANT_COLORS)
+
+    # Never allow same-luminance stroke & fill (e.g., black stroke on black fill)
+    fg_lum = _hex_luma(fg_hex)
+    if abs(fg_lum - _hex_luma(bg_hex)) < 85.0:
+        bg_hex = "#ffffff" if fg_lum < 165.0 else "#1a1a1a"
 
     eye_sh = r.choice(["oval", "circle", "arc", "dot"]) if vary_eye else "oval"
     return r.uniform(-rot_max, rot_max), SmileyStyle(
@@ -738,6 +752,9 @@ def export_32x32_dataset(
                 _, gray = cv2.threshold(scaled, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
             else:
                 gray = scaled
+            if int(gray.max()) - int(gray.min()) < 8:
+                missed += 1
+                continue
             iou = 1.0
             gt_valid += 1
         else:
@@ -745,6 +762,10 @@ def export_32x32_dataset(
             gray = cv2.cvtColor(out_bgr, cv2.COLOR_BGR2GRAY) if out_bgr.ndim == 3 else out_bgr
             if gray.shape != (32, 32):
                 gray = cv2.resize(gray, (32, 32), interpolation=cv2.INTER_AREA)
+
+            if int(gray.max()) - int(gray.min()) < 8:
+                missed += 1
+                continue
 
             if roi_mode == 0:
                 if graph.last_roi_count == 0 or not graph.last_rois:

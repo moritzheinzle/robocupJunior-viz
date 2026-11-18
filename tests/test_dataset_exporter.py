@@ -150,3 +150,52 @@ def test_curriculum_difficulty_presets_and_seed_reproducibility(tmp_path: Path, 
     assert hard_runs[0] == hard_runs[1]
     assert all(m["difficulty"] == "hard" and m["curriculum_seed"] == 999 for m in hard_runs[0])
     assert any(m["occluded"] or m["glare"] or m["low_contrast"] for m in hard_runs[0])
+
+
+def test_smiley_contrast_guard_and_skip_even_roi(tmp_path: Path, gl_ctx: moderngl.Context) -> None:
+    import random
+    from rcj_sim.dataset_exporter import _hex_luma, _sample_smiley_style
+    from rcj_sim.ui_overlay import SmileyVarianceConfig
+    from rcj_sim.vision_pipeline import VisionGraph
+
+    rng = random.Random(123)
+    for mode in (0, 1, 2, 3):
+        sv = SmileyVarianceConfig(enabled=True, color_mode=mode)
+        for _ in range(30):
+            _, st = _sample_smiley_style(rng, sv)
+            assert abs(_hex_luma(st.stroke_color) - _hex_luma(st.bg_color)) >= 80.0
+
+    # A graph that outputs an all-even (flat) frame must have all samples skipped
+    g = VisionGraph()
+    src = g.add_node("source", (0, 0))
+    th = g.add_node("threshold", (160, 0))
+    th.params.update({"mode": 0, "thresh": 255})  # everything -> 0 (all-even)
+    out = g.add_node("output", (320, 0))
+    g.add_link(src.outputs[0].id, th.inputs[0].id)
+    g.add_link(th.outputs[0].id, out.inputs[0].id)
+
+    maze = load_maze(Path("assets/practice-2027.rcjmaze.json"))
+    renderer = PBRRenderer(gl_ctx, maze_extent_m=2.4)
+    robot = RobotController(maze, [])
+    rig = DualFisheyeRig(gl_ctx, cube_size=128, out_width=320, out_height=240)
+
+    res = export_32x32_dataset(
+        maze=maze,
+        victims=maze.victims[:2],
+        renderer=renderer,
+        rig=rig,
+        fisheye=FisheyeParams(),
+        robot_model=robot.model_matrix(),
+        wall_aabbs=robot.wall_aabbs,
+        base_lighting=LightingSettings(),
+        graph=g,
+        out_dir=tmp_path / "ds_even",
+        num_samples=4,
+        pose_range=RobotPoseRangeConfig(),
+        light_var=LightingVarianceConfig(),
+        noise_var=NoiseVarianceConfig(),
+        roi_mode=2,
+        use_studio_1wall=True,
+    )
+    assert res["count"] == 0
+    assert res["missed"] == 4
