@@ -319,7 +319,7 @@ def _draw_top_bar(
     imgui.set_next_window_size((float(win_w), 46.0), imgui.Cond_.always)
     if imgui.begin("##TopNavBar", None, flags):
         # Left: Workspace Navigation Tabs
-        for idx, title in enumerate(("  3D Simulator  ", "  2D Maze & Generator  ", "  View Victims  ", "  Vision  ", "  Dataset  ", "  Pi Calib  ")):
+        for idx, title in enumerate(("  3D Simulator  ", "  2D Maze & Generator  ", "  View Victims  ", "  Vision  ", "  Dataset  ", "  Calibration  ")):
             if idx > 0:
                 imgui.same_line()
             is_active = ui_state.active_workspace == idx

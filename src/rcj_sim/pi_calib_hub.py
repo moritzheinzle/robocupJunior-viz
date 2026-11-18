@@ -92,7 +92,7 @@ class PiCalibState:
 
     @property
     def resolution(self) -> tuple[int, int]:
-        return ((640, 480), (800, 600), (1280, 720))[max(0, min(2, self.res_idx))]
+        return ((640, 480), (1296, 972), (2592, 1944))[max(0, min(2, self.res_idx))]
 
     @property
     def model_name(self) -> str:
@@ -398,7 +398,11 @@ def draw_pi_calib_tab(
     changed = False
     c_cam, state.camera = imgui.combo("Camera##pi", state.camera, ["Camera 0", "Camera 1"])
     changed |= c_cam
-    c_res, state.res_idx = imgui.combo("Resolution##pi", state.res_idx, ["640 x 480", "800 x 600", "1280 x 720"])
+    c_res, state.res_idx = imgui.combo(
+        "Resolution##pi",
+        state.res_idx,
+        ["640 x 480 (4:3 Full)", "1296 x 972 (4:3 Full)", "2592 x 1944 (4:3 Max)"],
+    )
     changed |= c_res
     c_col, state.cols = imgui.slider_int("Inner Cols##pi", state.cols, 4, 15)
     changed |= c_col
