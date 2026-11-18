@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Raspberry Pi libcamera checkerboard capture, livestream server & calibration.
 
-Captures checkerboard frames using `picamera2` (if available) or
-`rpicam-still` / `libcamera-still` CLI, detects inner corners with OpenCV,
-and saves calibration JSON compatible with `rcj_sim.fisheye_rig.FisheyeParams`.
+Streams live MJPEG/JPEG frames via `rpicam-vid` / `rpicam-still` / `libcamera-still`
+using only Python stdlib when `--serve` is used (no OpenCV required on the Pi).
+When OpenCV (`cv2`) is available, also supports local corner detection and
+fisheye/pinhole calibration.
 """
 
 from __future__ import annotations
@@ -19,85 +20,29 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-import cv2
-import numpy as np
+try:
+    import cv2  # type: ignore[import-not-found]
+    import numpy as np  # type: ignore[import-not-found]
+
+    _HAS_CV2 = True
+except ImportError:
+    cv2 = None  # type: ignore[assignment]
+    np = None  # type: ignore[assignment]
+    _HAS_CV2 = False
 
 
-def _find_libcamera_cli() -> str | None:
-    for cmd in ("rpicam-still", "libcamera-still"):
+def _find_cli(*candidates: str) -> str | None:
+    for cmd in candidates:
         found = shutil.which(cmd)
         if found:
             return found
     return None
 
 
-class LibcameraCapture:
-    """Capture BGR frames from Raspberry Pi libcamera via Picamera2 or CLI."""
-
-    def __init__(self, camera_idx: int, width: int, height: int, tmp_dir: Path) -> None:
-        self.camera_idx = camera_idx
-        self.width = width
-        self.height = height
-        self.tmp_dir = tmp_dir
-        self._picam2 = None
-        self._cli = _find_libcamera_cli()
-
-        try:
-            from picamera2 import Picamera2  # type: ignore[import-not-found]
-
-            cam = Picamera2(camera_num=camera_idx)
-            cfg = cam.create_still_configuration(main={"size": (width, height), "format": "RGB888"})
-            cam.configure(cfg)
-            cam.start()
-            time.sleep(0.6)
-            self._picam2 = cam
-        except Exception:
-            self._picam2 = None
-            if self._cli is None:
-                raise RuntimeError(
-                    "Neither picamera2 nor rpicam-still/libcamera-still found on this host."
-                )
-
-    def grab_bgr(self) -> np.ndarray:
-        if self._picam2 is not None:
-            rgb = self._picam2.capture_array("main")
-            return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-
-        assert self._cli is not None
-        snap = self.tmp_dir / "_libcamera_tmp.png"
-        cmd = [
-            self._cli,
-            "--camera",
-            str(self.camera_idx),
-            "--width",
-            str(self.width),
-            "--height",
-            str(self.height),
-            "--nopreview",
-            "-t",
-            "150",
-            "-o",
-            str(snap),
-        ]
-        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        img = cv2.imread(str(snap))
-        if img is None:
-            raise RuntimeError(f"Failed to read captured image from {snap}")
-        return img
-
-    def close(self) -> None:
-        if self._picam2 is not None:
-            try:
-                self._picam2.stop()
-                self._picam2.close()
-            except Exception:
-                pass
-
-
-def detect_corners(
-    gray: np.ndarray, cols: int, rows: int
-) -> tuple[bool, np.ndarray | None]:
+def detect_corners(gray: Any, cols: int, rows: int) -> tuple[bool, Any | None]:
     """Detect and subpixel-refine checkerboard inner corners."""
+    if not _HAS_CV2:
+        return False, None
     flags = cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE | cv2.CALIB_CB_FAST_CHECK
     found, corners = cv2.findChessboardCorners(gray, (cols, rows), flags)
     if not found or corners is None:
@@ -115,6 +60,9 @@ def calibrate_from_directory(
     model: str = "fisheye",
 ) -> dict[str, Any]:
     """Run fisheye or pinhole calibration on saved checkerboard frames."""
+    if not _HAS_CV2:
+        raise RuntimeError("OpenCV (cv2) is not installed on this host.")
+
     exts = {".png", ".jpg", ".jpeg", ".bmp"}
     paths = sorted(p for p in image_dir.iterdir() if p.is_file() and p.suffix.lower() in exts)
     if not paths:
@@ -123,8 +71,8 @@ def calibrate_from_directory(
     objp = np.zeros((1, cols * rows, 3), np.float32)
     objp[0, :, :2] = np.mgrid[0:cols, 0:rows].T.reshape(-1, 2) * float(square_size_m)
 
-    obj_pts: list[np.ndarray] = []
-    img_pts: list[np.ndarray] = []
+    obj_pts: list[Any] = []
+    img_pts: list[Any] = []
     img_size: tuple[int, int] | None = None
 
     for p in paths:
@@ -157,7 +105,6 @@ def calibrate_from_directory(
                 obj_pts, img_pts, img_size, k_mat, d_vec, None, None, flags, crit
             )
         except cv2.error:
-            # Retry without CALIB_CHECK_COND when views have similar poses
             k_mat = np.zeros((3, 3), dtype=np.float64)
             d_vec = np.zeros((4, 1), dtype=np.float64)
             rms, k_mat, d_vec, _, _ = cv2.fisheye.calibrate(
@@ -197,7 +144,7 @@ def calibrate_from_directory(
 
 
 class _PiCalibServerState:
-    """Thread-safe state for live libcamera streaming & remote calibration."""
+    """Thread-safe MJPEG/JPEG livestream state (stdlib-only on Pi)."""
 
     def __init__(self, args: argparse.Namespace) -> None:
         self.lock = threading.Lock()
@@ -219,13 +166,14 @@ class _PiCalibServerState:
             self._demo_paths = sorted(p for p in self.demo_dir.iterdir() if p.suffix.lower() in exts)
 
         self.running = True
-        self.last_raw: np.ndarray | None = None
         self.last_jpeg: bytes = b""
         self.last_detected = False
         self.last_rms: float | None = None
         self.last_error: str = ""
-        self._cam: LibcameraCapture | None = None
-        self._cam_cfg: tuple[int, int, int] | None = None
+        self._vid_proc: subprocess.Popen[bytes] | None = None
+        self._cfg_dirty = False
+        self._vid_cli = _find_cli("rpicam-vid", "libcamera-vid")
+        self._still_cli = _find_cli("rpicam-still", "libcamera-still")
 
     def current_board_dir(self) -> Path:
         d = self.board_root / f"cam{self.camera}"
@@ -236,50 +184,149 @@ class _PiCalibServerState:
         d = self.current_board_dir()
         return sum(1 for p in d.iterdir() if p.is_file() and p.name.startswith("board_") and p.suffix == ".png")
 
-    def _grab_frame(self) -> np.ndarray:
-        if self._demo_paths:
-            p = self._demo_paths[self._demo_idx % len(self._demo_paths)]
-            self._demo_idx += 1
-            img = cv2.imread(str(p))
-            if img is not None:
-                return img
-        cfg = (self.camera, self.width, self.height)
-        if self._cam is None or self._cam_cfg != cfg:
-            if self._cam is not None:
-                self._cam.close()
-            self._cam = LibcameraCapture(self.camera, self.width, self.height, self.current_board_dir())
-            self._cam_cfg = cfg
-        return self._cam.grab_bgr()
-
-    def capture_loop(self) -> None:
-        while self.running:
+    def _stop_vid(self) -> None:
+        if self._vid_proc is not None:
             try:
-                frame = self._grab_frame()
+                self._vid_proc.terminate()
+                self._vid_proc.wait(timeout=2)
+            except Exception:
+                try:
+                    self._vid_proc.kill()
+                except Exception:
+                    pass
+            self._vid_proc = None
+
+    def _publish_jpeg(self, jpg: bytes) -> None:
+        detected = False
+        if _HAS_CV2 and jpg:
+            arr = np.frombuffer(jpg, dtype=np.uint8)
+            frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+            if frame is not None:
                 with self.lock:
                     cols, rows = self.cols, self.rows
-                    overlay = self.detect_overlay
                 gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                found, corners = detect_corners(gray, cols, rows)
-                vis = frame.copy()
-                if overlay and found and corners is not None:
-                    cv2.drawChessboardCorners(vis, (cols, rows), corners, found)
-                ok, buf = cv2.imencode(".jpg", vis, [int(cv2.IMWRITE_JPEG_QUALITY), 82])
-                with self.lock:
-                    self.last_raw = frame
-                    self.last_detected = bool(found)
+                detected, _ = detect_corners(gray, cols, rows)
+        with self.lock:
+            self.last_jpeg = jpg
+            self.last_detected = bool(detected)
+            self.last_error = ""
+
+    def _run_demo_loop(self) -> None:
+        while self.running:
+            p = self._demo_paths[self._demo_idx % len(self._demo_paths)]
+            self._demo_idx += 1
+            if _HAS_CV2:
+                img = cv2.imread(str(p))
+                if img is not None:
+                    ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
                     if ok:
-                        self.last_jpeg = buf.tobytes()
-                    self.last_error = ""
+                        self._publish_jpeg(buf.tobytes())
+            else:
+                self._publish_jpeg(p.read_bytes())
+            time.sleep(0.08)
+
+    def _run_mjpeg_vid_loop(self) -> None:
+        assert self._vid_cli is not None
+        while self.running:
+            with self.lock:
+                cam, w, h = self.camera, self.width, self.height
+                self._cfg_dirty = False
+            cmd = [
+                self._vid_cli,
+                "--camera",
+                str(cam),
+                "--width",
+                str(w),
+                "--height",
+                str(h),
+                "--framerate",
+                "15",
+                "--codec",
+                "mjpeg",
+                "-t",
+                "0",
+                "-n",
+                "-o",
+                "-",
+            ]
+            try:
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                self._vid_proc = proc
+                buf = bytearray()
+                assert proc.stdout is not None
+                while self.running and not self._cfg_dirty:
+                    chunk = proc.stdout.read(32768)
+                    if not chunk:
+                        break
+                    buf.extend(chunk)
+                    while True:
+                        soi = buf.find(b"\xff\xd8")
+                        if soi < 0:
+                            buf.clear()
+                            break
+                        if soi > 0:
+                            del buf[:soi]
+                        eoi = buf.find(b"\xff\xd9", 2)
+                        if eoi < 0:
+                            break
+                        jpg = bytes(buf[: eoi + 2])
+                        del buf[: eoi + 2]
+                        self._publish_jpeg(jpg)
+                rc = proc.poll()
+                if rc is not None and rc != 0 and not self._cfg_dirty:
+                    err_txt = proc.stderr.read().decode("utf-8", errors="ignore").strip() if proc.stderr else ""
+                    with self.lock:
+                        self.last_error = err_txt or f"{self._vid_cli} exited with code {rc}"
+                    time.sleep(1.0)
             except Exception as exc:
                 with self.lock:
                     self.last_error = str(exc)
-                time.sleep(0.4)
-            time.sleep(0.03)
+                time.sleep(0.8)
+            finally:
+                self._stop_vid()
+
+    def _run_still_loop(self) -> None:
+        assert self._still_cli is not None
+        while self.running:
+            with self.lock:
+                cam, w, h = self.camera, self.width, self.height
+            cmd = [
+                self._still_cli,
+                "--camera",
+                str(cam),
+                "--width",
+                str(w),
+                "--height",
+                str(h),
+                "-n",
+                "-t",
+                "120",
+                "-o",
+                "-",
+            ]
+            try:
+                res = subprocess.run(cmd, check=True, capture_output=True, timeout=5.0)
+                if res.stdout:
+                    self._publish_jpeg(res.stdout)
+            except Exception as exc:
+                with self.lock:
+                    self.last_error = str(exc)
+                time.sleep(0.6)
+
+    def capture_loop(self) -> None:
+        if self._demo_paths:
+            self._run_demo_loop()
+        elif self._vid_cli is not None:
+            self._run_mjpeg_vid_loop()
+        elif self._still_cli is not None:
+            self._run_still_loop()
+        else:
+            with self.lock:
+                self.last_error = "No rpicam-vid / rpicam-still / libcamera-* found."
 
     def stop(self) -> None:
         self.running = False
-        if self._cam is not None:
-            self._cam.close()
+        self._stop_vid()
 
 
 def _make_calib_handler(state: _PiCalibServerState):
@@ -308,6 +355,7 @@ def _make_calib_handler(state: _PiCalibServerState):
                         "square_mm": state.square_mm,
                         "model": state.model,
                         "detect_overlay": state.detect_overlay,
+                        "has_cv2": _HAS_CV2,
                         "captured_count": state.captured_count(),
                         "last_detected": state.last_detected,
                         "last_rms": state.last_rms,
@@ -359,12 +407,16 @@ def _make_calib_handler(state: _PiCalibServerState):
 
             if self.path.startswith("/config"):
                 with state.lock:
-                    if "camera" in data:
+                    cam_changed = False
+                    if "camera" in data and int(data["camera"]) != state.camera:
                         state.camera = int(data["camera"])
-                    if "width" in data:
+                        cam_changed = True
+                    if "width" in data and max(160, int(data["width"])) != state.width:
                         state.width = max(160, int(data["width"]))
-                    if "height" in data:
+                        cam_changed = True
+                    if "height" in data and max(120, int(data["height"])) != state.height:
                         state.height = max(120, int(data["height"]))
+                        cam_changed = True
                     if "cols" in data:
                         state.cols = max(3, int(data["cols"]))
                     if "rows" in data:
@@ -375,20 +427,30 @@ def _make_calib_handler(state: _PiCalibServerState):
                         state.model = str(data["model"])
                     if "detect_overlay" in data:
                         state.detect_overlay = bool(data["detect_overlay"])
+                    if cam_changed:
+                        state._cfg_dirty = True
                 self._send_json({"ok": True})
                 return
 
             if self.path.startswith("/capture"):
+                if not _HAS_CV2:
+                    self._send_json({"ok": False, "error": "Capture locally on Hub when cv2 is absent on Pi"}, code=501)
+                    return
                 force = bool(data.get("force", False))
                 with state.lock:
-                    frame = None if state.last_raw is None else state.last_raw.copy()
+                    jpg = state.last_jpeg
                     detected = state.last_detected
                     bdir = state.current_board_dir()
-                if frame is None:
+                if not jpg:
                     self._send_json({"ok": False, "error": "No frame available"}, code=400)
                     return
                 if not detected and not force:
                     self._send_json({"ok": False, "error": "Checkerboard not detected"}, code=409)
+                    return
+                arr = np.frombuffer(jpg, dtype=np.uint8)
+                frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+                if frame is None:
+                    self._send_json({"ok": False, "error": "JPEG decode failed"}, code=500)
                     return
                 idx = state.captured_count()
                 fname = bdir / f"board_{idx:03d}.png"
@@ -446,6 +508,8 @@ def run_calib_server(args: argparse.Namespace) -> None:
 
 
 def capture_and_calibrate(args: argparse.Namespace) -> Path:
+    if not _HAS_CV2:
+        raise RuntimeError("Offline CLI calibration requires OpenCV (cv2); use --serve to stream to Hub.")
     board_dir = Path(args.board_dir) / f"cam{args.camera}"
     board_dir.mkdir(parents=True, exist_ok=True)
     out_json = Path(args.out)
@@ -453,14 +517,23 @@ def capture_and_calibrate(args: argparse.Namespace) -> Path:
     if args.input_dir:
         calib_dir = Path(args.input_dir)
     else:
-        cam = LibcameraCapture(args.camera, args.width, args.height, board_dir)
+        still = _find_cli("rpicam-still", "libcamera-still")
+        if still is None:
+            raise RuntimeError("rpicam-still / libcamera-still not found on this host.")
         saved = 0
         print(f"[libcamera cam{args.camera}] Looking for {args.cols}x{args.rows} inner corners...")
-        try:
-            while saved < args.count:
-                if args.manual:
-                    input(f"Position checkerboard and press Enter ({saved}/{args.count})...")
-                frame = cam.grab_bgr()
+        while saved < args.count:
+            if args.manual:
+                input(f"Position checkerboard and press Enter ({saved}/{args.count})...")
+            snap = board_dir / "_tmp.png"
+            subprocess.run(
+                [still, "--camera", str(args.camera), "--width", str(args.width), "--height", str(args.height), "-n", "-t", "150", "-o", str(snap)],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            frame = cv2.imread(str(snap))
+            if frame is not None:
                 gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
                 found, _ = detect_corners(gray, args.cols, args.rows)
                 if found:
@@ -469,11 +542,8 @@ def capture_and_calibrate(args: argparse.Namespace) -> Path:
                     saved += 1
                     print(f"  [{saved}/{args.count}] Captured {fname.name}")
                     time.sleep(args.interval)
-                else:
-                    print("  No checkerboard detected, retrying...", end="\r", flush=True)
-                    time.sleep(0.35)
-        finally:
-            cam.close()
+                    continue
+            time.sleep(0.35)
         calib_dir = board_dir
 
     result = calibrate_from_directory(

@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
+import math
 import subprocess
 import threading
 import time
-import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,7 +16,31 @@ import cv2
 import numpy as np
 from imgui_bundle import imgui
 
-from .fisheye_rig import FisheyeParams
+from .fisheye_rig import FisheyeParams, calibrate_fisheye_from_checkerboards
+
+
+def resolve_ssh_host(host: str) -> str:
+    """Resolve an SSH config alias (e.g. 'robobert') to its IP/hostname."""
+    h = host.strip()
+    if not h or h in ("127.0.0.1", "localhost"):
+        return h
+    try:
+        res = subprocess.run(
+            ["ssh", "-G", h],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+            check=False,
+        )
+        if res.returncode == 0:
+            for line in res.stdout.splitlines():
+                if line.startswith("hostname "):
+                    resolved = line.split(" ", 1)[1].strip()
+                    if resolved:
+                        return resolved
+    except Exception:
+        pass
+    return h
 
 
 @dataclass
@@ -42,18 +66,29 @@ class PiCalibState:
     status_msg: str = "Not connected. Deploy or Connect to robobert."
     stream_glo: int = 0
     stream_aspect: float = 4.0 / 3.0
+    local_board_root: str = "assets/checkerboards"
 
-    # Thread-safe frame handoff to OpenGL render thread
+    _resolved_host: str = field(default="", repr=False)
+    _resolved_for: str = field(default="", repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _latest_rgb: np.ndarray | None = field(default=None, repr=False)
+    _latest_bgr: np.ndarray | None = field(default=None, repr=False)
     _frame_dirty: bool = field(default=False, repr=False)
     _polling: bool = field(default=False, repr=False)
     _poll_thread: threading.Thread | None = field(default=None, repr=False)
     _last_auto_ts: float = field(default=0.0, repr=False)
 
     @property
+    def effective_host(self) -> str:
+        h = self.host.strip()
+        if self._resolved_for != h or not self._resolved_host:
+            self._resolved_host = resolve_ssh_host(h)
+            self._resolved_for = h
+        return self._resolved_host
+
+    @property
     def base_url(self) -> str:
-        return f"http://{self.host.strip()}:{int(self.port)}"
+        return f"http://{self.effective_host}:{int(self.port)}"
 
     @property
     def resolution(self) -> tuple[int, int]:
@@ -62,6 +97,17 @@ class PiCalibState:
     @property
     def model_name(self) -> str:
         return "fisheye" if self.model_idx == 0 else "pinhole"
+
+    def board_dir(self, root_dir: Path) -> Path:
+        d = root_dir / self.local_board_root / f"cam{self.camera}"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def refresh_captured_count(self, root_dir: Path) -> int:
+        d = self.board_dir(root_dir)
+        cnt = sum(1 for p in d.iterdir() if p.is_file() and p.name.startswith("board_") and p.suffix == ".png")
+        self.captured_count = cnt
+        return cnt
 
     def pop_latest_rgb(self) -> np.ndarray | None:
         with self._lock:
@@ -102,94 +148,129 @@ def push_pi_config(state: PiCalibState) -> None:
     threading.Thread(target=_worker, daemon=True).start()
 
 
-def capture_pi_frame(state: PiCalibState, force: bool = False) -> None:
-    def _worker() -> None:
-        try:
-            res = _http_json(f"{state.base_url}/capture", method="POST", payload={"force": force}, timeout=2.5)
-            state.captured_count = int(res.get("captured_count", state.captured_count))
-            state.status_msg = f"Captured {res.get('file', '')} ({state.captured_count} total)"
-        except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="ignore")
-            state.status_msg = f"Capture skipped: {body or exc.reason}"
-        except Exception as exc:
-            state.status_msg = f"Capture err: {exc}"
+def capture_pi_frame(state: PiCalibState, root_dir: Path | None = None, force: bool = False) -> bool:
+    """Save the latest decoded frame locally on the Hub for calibration."""
+    with state._lock:
+        bgr = None if state._latest_bgr is None else state._latest_bgr.copy()
+        detected = state.last_detected
+    if bgr is None:
+        state.status_msg = "Capture skipped: no stream frame yet."
+        return False
+    if not detected and not force:
+        state.status_msg = "Capture skipped: checkerboard not detected."
+        return False
+    base = root_dir if root_dir is not None else Path.cwd()
+    bdir = state.board_dir(base)
+    idx = state.refresh_captured_count(base)
+    fname = bdir / f"board_{idx:03d}.png"
+    cv2.imwrite(str(fname), bgr)
+    state.captured_count = idx + 1
+    state.status_msg = f"Captured {fname.name} ({state.captured_count} total)"
+    return True
 
-    threading.Thread(target=_worker, daemon=True).start()
 
-
-def clear_pi_frames(state: PiCalibState) -> None:
-    def _worker() -> None:
-        try:
-            res = _http_json(f"{state.base_url}/clear", method="POST", payload={}, timeout=2.5)
-            state.captured_count = int(res.get("captured_count", 0))
-            state.status_msg = f"Cleared {res.get('removed', 0)} frames"
-        except Exception as exc:
-            state.status_msg = f"Clear err: {exc}"
-
-    threading.Thread(target=_worker, daemon=True).start()
+def clear_pi_frames(state: PiCalibState, root_dir: Path | None = None) -> None:
+    base = root_dir if root_dir is not None else Path.cwd()
+    bdir = state.board_dir(base)
+    removed = 0
+    for p in bdir.glob("board_*.png"):
+        p.unlink(missing_ok=True)
+        removed += 1
+    state.captured_count = 0
+    state.status_msg = f"Cleared {removed} frames."
 
 
 def calibrate_and_apply_pi(
     state: PiCalibState,
     fisheye: FisheyeParams,
     save_json_path: Path,
+    root_dir: Path | None = None,
 ) -> None:
+    """Calibrate locally from saved Pi frames and apply to FisheyeParams."""
+    base = root_dir if root_dir is not None else Path.cwd()
+    bdir = state.board_dir(base)
+
     def _worker() -> None:
         try:
-            state.status_msg = "Calibrating on Pi..."
-            res = _http_json(f"{state.base_url}/calibrate", method="POST", payload={}, timeout=30.0)
-            cal = res.get("calibration")
-            if not res.get("ok") or not cal:
-                state.status_msg = f"Calib failed: {res.get('error', 'unknown')}"
-                return
-            save_json_path.parent.mkdir(parents=True, exist_ok=True)
-            save_json_path.write_text(json.dumps(cal, indent=2), encoding="utf-8")
-            fisheye.load_calibration_json(save_json_path)
-            state.last_rms = float(cal.get("rms_px", 0.0))
-            state.last_fov = float(cal.get("fov_deg", fisheye.fov_deg))
+            state.status_msg = "Calibrating..."
+            if state.model_idx == 0:
+                res = calibrate_fisheye_from_checkerboards(
+                    bdir,
+                    int(state.cols),
+                    int(state.rows),
+                    float(state.square_mm) * 0.001,
+                    fisheye,
+                )
+                w, h = state.resolution
+                fisheye.save_calibration_json(save_json_path, w, h)
+                state.last_rms = float(res["rms"])
+                state.last_fov = float(fisheye.fov_deg)
+            else:
+                exts = {".png", ".jpg", ".jpeg", ".bmp"}
+                paths = sorted(p for p in bdir.iterdir() if p.is_file() and p.suffix.lower() in exts)
+                objp = np.zeros((state.cols * state.rows, 3), np.float32)
+                objp[:, :2] = np.mgrid[0 : state.cols, 0 : state.rows].T.reshape(-1, 2) * (state.square_mm * 0.001)
+                obj_pts, img_pts, img_size = [], [], None
+                crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.001)
+                for p in paths:
+                    img = cv2.imread(str(p))
+                    if img is None:
+                        continue
+                    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+                    img_size = (gray.shape[1], gray.shape[0])
+                    ok, corners = cv2.findChessboardCorners(gray, (state.cols, state.rows))
+                    if ok and corners is not None:
+                        obj_pts.append(objp)
+                        img_pts.append(cv2.cornerSubPix(gray, corners, (11, 11), (-1, -1), crit))
+                if len(obj_pts) < 3 or img_size is None:
+                    raise RuntimeError(f"Need at least 3 valid views, found {len(obj_pts)}.")
+                rms, k_mat, dist, _, _ = cv2.calibrateCamera(obj_pts, img_pts, img_size, None, None)
+                d_flat = dist.reshape(-1)
+                fov_deg = float(math.degrees(2.0 * math.atan((img_size[1] * 0.5) / max(float(k_mat[1, 1]), 1.0))))
+                payload = {
+                    "fov_deg": round(fov_deg, 3),
+                    "image_size": [int(img_size[0]), int(img_size[1])],
+                    "K": k_mat.tolist(),
+                    "D": [float(d_flat[i]) if i < len(d_flat) else 0.0 for i in range(4)],
+                    "rms_px": round(float(rms), 4),
+                }
+                save_json_path.parent.mkdir(parents=True, exist_ok=True)
+                save_json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+                fisheye.load_calibration_json(save_json_path)
+                state.last_rms = float(rms)
+                state.last_fov = float(fisheye.fov_deg)
             state.status_msg = (
                 f"Applied! RMS={state.last_rms:.3f} px, FOV={state.last_fov:.1f} deg -> {save_json_path}"
             )
-        except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="ignore")
-            state.status_msg = f"Calib err: {body or exc.reason}"
         except Exception as exc:
             state.status_msg = f"Calib err: {exc}"
 
     threading.Thread(target=_worker, daemon=True).start()
 
 
-def start_pi_stream_polling(state: PiCalibState) -> None:
+def start_pi_stream_polling(state: PiCalibState, root_dir: Path | None = None) -> None:
     if state._polling:
         return
+    base = root_dir if root_dir is not None else Path.cwd()
+    state.refresh_captured_count(base)
     state._polling = True
     state.status_msg = f"Connecting to {state.base_url}..."
 
     def _poll() -> None:
         last_status_t = 0.0
+        crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 25, 0.001)
+        cb_flags = cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE | cv2.CALIB_CB_FAST_CHECK
         while state._polling:
             now = time.monotonic()
-            if now - last_status_t >= 0.35:
+            if now - last_status_t >= 0.4:
                 last_status_t = now
                 try:
                     st = _http_json(f"{state.base_url}/status", method="GET", timeout=1.5)
                     state.connected = True
-                    state.captured_count = int(st.get("captured_count", 0))
-                    state.last_detected = bool(st.get("last_detected", False))
-                    if st.get("last_rms") is not None:
-                        state.last_rms = float(st["last_rms"])
                     if st.get("error"):
                         state.status_msg = f"Pi cam error: {st['error']}"
-                    elif state.status_msg.startswith("Connecting"):
+                    elif state.status_msg.startswith(("Connecting", "Disconnected")):
                         state.status_msg = f"Connected to {state.base_url}"
-
-                    if (
-                        state.auto_capture
-                        and state.last_detected
-                        and (now - state._last_auto_ts) >= max(0.5, state.auto_interval_s)
-                    ):
-                        state._last_auto_ts = now
-                        capture_pi_frame(state, force=False)
                 except Exception as exc:
                     state.connected = False
                     state.status_msg = f"Disconnected ({exc})"
@@ -203,15 +284,35 @@ def start_pi_stream_polling(state: PiCalibState) -> None:
                 arr = np.frombuffer(jpg, dtype=np.uint8)
                 bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
                 if bgr is not None:
-                    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+                    found, corners = cv2.findChessboardCorners(gray, (state.cols, state.rows), cb_flags)
+                    vis = bgr.copy()
+                    if found and corners is not None:
+                        corners = cv2.cornerSubPix(gray, corners, (11, 11), (-1, -1), crit)
+                        if state.detect_overlay:
+                            cv2.drawChessboardCorners(vis, (state.cols, state.rows), corners, found)
+                    state.last_detected = bool(found)
+
+                    if (
+                        state.auto_capture
+                        and found
+                        and (now - state._last_auto_ts) >= max(0.5, state.auto_interval_s)
+                    ):
+                        state._last_auto_ts = now
+                        with state._lock:
+                            state._latest_bgr = bgr
+                        capture_pi_frame(state, root_dir=base, force=False)
+
+                    rgb = cv2.cvtColor(vis, cv2.COLOR_BGR2RGB)
                     rgb = np.ascontiguousarray(np.flipud(rgb))
                     with state._lock:
+                        state._latest_bgr = bgr
                         state._latest_rgb = rgb
                         state._frame_dirty = True
                         state.stream_aspect = rgb.shape[1] / max(float(rgb.shape[0]), 1.0)
             except Exception:
                 pass
-            time.sleep(0.05)
+            time.sleep(0.04)
 
     t = threading.Thread(target=_poll, daemon=True)
     state._poll_thread = t
@@ -237,8 +338,10 @@ def deploy_and_start_on_pi(state: PiCalibState, root_dir: Path) -> None:
             state.status_msg = f"Deploying to {host}..."
             subprocess.run(["bash", str(deploy_sh), host, rdir], check=True, capture_output=True, text=True)
             state.status_msg = f"Starting libcamera stream on {host}:{port}..."
+            # [p]i_libcamera_calib.py avoids pkill matching its own SSH shell command line
             remote_cmd = (
-                f"pkill -f pi_libcamera_calib.py || true; "
+                f"pkill -f '[p]i_libcamera_calib.py' || true; "
+                f"sleep 0.2; "
                 f"nohup python3 {rdir}/pi_libcamera_calib.py --serve --port {port} "
                 f"--camera {state.camera} --width {w} --height {h} "
                 f"--cols {state.cols} --rows {state.rows} --square-mm {state.square_mm} "
@@ -246,8 +349,8 @@ def deploy_and_start_on_pi(state: PiCalibState, root_dir: Path) -> None:
                 f"--out {rdir}/fisheye_calib.json > {rdir}/calib_server.log 2>&1 < /dev/null &"
             )
             subprocess.run(["ssh", "-o", "ConnectTimeout=5", host, remote_cmd], check=True, capture_output=True, text=True)
-            time.sleep(0.8)
-            start_pi_stream_polling(state)
+            time.sleep(0.9)
+            start_pi_stream_polling(state, root_dir=root_dir)
         except subprocess.CalledProcessError as exc:
             err = (exc.stderr or exc.stdout or str(exc)).strip()
             state.status_msg = f"SSH/Deploy failed: {err}"
@@ -281,7 +384,7 @@ def draw_pi_calib_tab(
     btn_w = (imgui.get_content_region_avail().x - 8.0) * 0.5
     if not state._polling:
         if imgui.button("Connect Stream", (btn_w, 26.0)):
-            start_pi_stream_polling(state)
+            start_pi_stream_polling(state, root_dir=root_dir)
     else:
         if imgui.button("Disconnect", (btn_w, 26.0)):
             stop_pi_stream_polling(state)
@@ -307,8 +410,10 @@ def draw_pi_calib_tab(
     c_ov, state.detect_overlay = imgui.checkbox("Live Corner Overlay##pi", state.detect_overlay)
     changed |= c_ov
 
-    if changed and state.connected:
-        push_pi_config(state)
+    if changed:
+        state.refresh_captured_count(root_dir)
+        if state.connected:
+            push_pi_config(state)
 
     imgui.separator()
     imgui.text("Capture & Calibrate")
@@ -319,24 +424,24 @@ def draw_pi_calib_tab(
     )
 
     if imgui.button("Capture Frame (Space)", (-1, 30.0)):
-        capture_pi_frame(state, force=False)
+        capture_pi_frame(state, root_dir=root_dir, force=False)
     if not imgui.get_io().want_capture_keyboard and imgui.is_key_pressed(imgui.Key.space, False):
-        capture_pi_frame(state, force=False)
+        capture_pi_frame(state, root_dir=root_dir, force=False)
 
     _, state.auto_capture = imgui.checkbox("Auto-Capture when detected", state.auto_capture)
     if state.auto_capture:
         _, state.auto_interval_s = imgui.slider_float("Interval##pi", state.auto_interval_s, 0.5, 5.0, "%.1f s")
 
     if imgui.button("Force Capture", (btn_w, 24.0)):
-        capture_pi_frame(state, force=True)
+        capture_pi_frame(state, root_dir=root_dir, force=True)
     imgui.same_line()
     if imgui.button("Clear Frames", (btn_w, 24.0)):
-        clear_pi_frames(state)
+        clear_pi_frames(state, root_dir=root_dir)
 
     imgui.spacing()
     imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
     if imgui.button("Calibrate & Apply to Sim", (-1, 34.0)):
-        calibrate_and_apply_pi(state, fisheye, root_dir / calib_json_path.strip())
+        calibrate_and_apply_pi(state, fisheye, root_dir / calib_json_path.strip(), root_dir=root_dir)
     imgui.pop_style_color()
 
     if state.last_rms is not None:

@@ -132,7 +132,7 @@ def test_pi_calib_server_and_hub_client_roundtrip(tmp_path: Path) -> None:
     )
     state = PiCalibState(host="127.0.0.1", port=port, cols=6, rows=4, square_mm=25.0)
     try:
-        start_pi_stream_polling(state)
+        start_pi_stream_polling(state, root_dir=tmp_path)
         deadline = time.monotonic() + 8.0
         while time.monotonic() < deadline and (not state.connected or state.pop_latest_rgb() is None):
             time.sleep(0.05)
@@ -141,16 +141,13 @@ def test_pi_calib_server_and_hub_client_roundtrip(tmp_path: Path) -> None:
 
         push_pi_config(state)
         for _ in range(4):
-            capture_pi_frame(state, force=False)
+            capture_pi_frame(state, root_dir=tmp_path, force=False)
             time.sleep(0.15)
-        deadline = time.monotonic() + 5.0
-        while time.monotonic() < deadline and state.captured_count < 4:
-            time.sleep(0.05)
         assert state.captured_count >= 4
 
         fisheye = FisheyeParams()
         local_json = tmp_path / "applied_calib.json"
-        calibrate_and_apply_pi(state, fisheye, local_json)
+        calibrate_and_apply_pi(state, fisheye, local_json, root_dir=tmp_path)
         deadline = time.monotonic() + 10.0
         while time.monotonic() < deadline and not local_json.exists():
             time.sleep(0.05)
