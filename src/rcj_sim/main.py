@@ -14,6 +14,7 @@ from imgui_bundle.python_backends.glfw_backend import GlfwRenderer
 import moderngl
 import numpy as np
 
+from .dataset_explorer import load_dataset, sync_dataset_textures
 from .dataset_exporter import export_32x32_dataset, sample_victim_render_pose
 from .fisheye_rig import DualFisheyeRig, FisheyeParams
 from .math3d import mat4_look_at, mat4_perspective
@@ -509,6 +510,9 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     vs.right_tex_glo = _vtex_r.glo
                     vs.right_aspect = disp_r.shape[1] / max(float(disp_r.shape[0]), 1.0)
 
+            if ui_state.active_workspace == 4:
+                sync_dataset_textures(ctx, ui_state.dataset_explorer)
+
             ctx.screen.use()
             ctx.viewport = (0, 0, fb_w, fb_h)
             ctx.clear(0.08, 0.09, 0.11, 1.0)
@@ -610,6 +614,8 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     seed=ui_state.dataset_seed,
                 )
                 ui_state.dataset_status = f"Exported {res['count']} samples ({len(res['classes'])} classes)"
+                ui_state.dataset_explorer.dataset_dir = ui_state.dataset_out_dir.strip()
+                load_dataset(ui_state.dataset_explorer, root_dir)
             else:
                 ui_state.dataset_status = "No victims in selected category."
         ctx.screen.use()

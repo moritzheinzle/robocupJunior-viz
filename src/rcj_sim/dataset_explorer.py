@@ -1,0 +1,295 @@
+"""Dataset Explorer tab & Sample Inspector for exported 32x32 datasets."""
+
+from __future__ import annotations
+from dataclasses import dataclass, field
+import json
+from pathlib import Path
+from typing import Any
+
+import cv2
+from imgui_bundle import imgui
+import moderngl
+import numpy as np
+
+from .vision_pipeline import upload_bgr_to_gl_texture
+
+
+@dataclass
+class DatasetSample:
+    idx: int
+    rel_file: str
+    label: str
+    image_u8: np.ndarray  # (32, 32) uint8
+    meta: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class DatasetExplorerState:
+    dataset_dir: str = "datasets/smiley_32x32"
+    samples: list[DatasetSample] = field(default_factory=list)
+    class_counts: dict[str, int] = field(default_factory=dict)
+    filter_class_idx: int = 0
+    page: int = 0
+    page_size: int = 48
+    selected_sample_idx: int | None = None
+    relabel_text: str = ""
+    status_msg: str = "Click 'Load Dataset' to inspect an exported 32x32 dataset."
+    thumb_glos: list[int] = field(default_factory=list)
+    preview_glo: int = 0
+    _gl_textures: list[moderngl.Texture] = field(default_factory=list)
+    _preview_tex: moderngl.Texture | None = None
+    _tex_dirty: bool = True
+    _last_page_key: tuple[int, int, int] | None = None
+
+
+def _recompute_counts(state: DatasetExplorerState) -> None:
+    counts: dict[str, int] = {}
+    for s in state.samples:
+        counts[s.label] = counts.get(s.label, 0) + 1
+    state.class_counts = dict(sorted(counts.items()))
+
+
+def load_dataset(state: DatasetExplorerState, root_dir: Path) -> None:
+    """Load 32x32 samples from metadata.jsonl + PNGs (or fallback to dataset.npz)."""
+    ds_path = Path(state.dataset_dir.strip())
+    if not ds_path.is_absolute():
+        ds_path = root_dir / ds_path
+    state.samples.clear()
+    state.class_counts.clear()
+    state.filter_class_idx = 0
+    state.page = 0
+    state.selected_sample_idx = None
+    state._tex_dirty = True
+
+    if not ds_path.exists():
+        state.status_msg = f"Not found: {ds_path}"
+        return
+
+    meta_file = ds_path / "metadata.jsonl"
+    npz_file = ds_path / "dataset.npz"
+
+    if meta_file.exists():
+        lines = [ln for ln in meta_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        for i, ln in enumerate(lines):
+            m = json.loads(ln)
+            img_p = ds_path / m["file"]
+            img = cv2.imread(str(img_p), cv2.IMREAD_GRAYSCALE)
+            if img is None:
+                continue
+            if img.shape != (32, 32):
+                img = cv2.resize(img, (32, 32), interpolation=cv2.INTER_AREA)
+            state.samples.append(DatasetSample(idx=i, rel_file=m["file"], label=m["label"], image_u8=img, meta=m))
+    elif npz_file.exists():
+        npz = np.load(npz_file)
+        imgs = npz["images"]
+        lbls = npz["labels"]
+        for i in range(len(imgs)):
+            lbl = str(lbls[i])
+            state.samples.append(DatasetSample(idx=i, rel_file=f"npz#{i}", label=lbl, image_u8=imgs[i], meta={"label": lbl}))
+    else:
+        state.status_msg = f"No metadata.jsonl or dataset.npz in {ds_path}"
+        return
+
+    _recompute_counts(state)
+    if state.samples:
+        state.selected_sample_idx = 0
+        state.relabel_text = state.samples[0].label
+    state.status_msg = f"Loaded {len(state.samples)} samples ({len(state.class_counts)} classes)"
+
+
+def filtered_samples(state: DatasetExplorerState) -> list[DatasetSample]:
+    if state.filter_class_idx <= 0:
+        return state.samples
+    classes = list(state.class_counts.keys())
+    if state.filter_class_idx - 1 >= len(classes):
+        return state.samples
+    target = classes[state.filter_class_idx - 1]
+    return [s for s in state.samples if s.label == target]
+
+
+def _persist_dataset(state: DatasetExplorerState, ds_path: Path) -> None:
+    if not ds_path.exists():
+        return
+    meta_lines = []
+    images = []
+    labels = []
+    for i, s in enumerate(state.samples):
+        s.idx = i
+        s.meta["file"] = s.rel_file
+        s.meta["label"] = s.label
+        meta_lines.append(json.dumps(s.meta))
+        images.append(s.image_u8)
+        labels.append(s.label)
+    (ds_path / "metadata.jsonl").write_text("\n".join(meta_lines) + ("\n" if meta_lines else ""), encoding="utf-8")
+    if images:
+        np.savez_compressed(ds_path / "dataset.npz", images=np.stack(images, axis=0), labels=np.array(labels))
+
+
+def relabel_selected_sample(state: DatasetExplorerState, root_dir: Path, new_label: str) -> None:
+    new_lbl = new_label.strip()
+    if state.selected_sample_idx is None or not new_lbl:
+        return
+    if not (0 <= state.selected_sample_idx < len(state.samples)):
+        return
+    ds_path = Path(state.dataset_dir.strip())
+    if not ds_path.is_absolute():
+        ds_path = root_dir / ds_path
+    s = state.samples[state.selected_sample_idx]
+    old_p = ds_path / s.rel_file
+    new_rel = f"{new_lbl}/{Path(s.rel_file).name}"
+    new_p = ds_path / new_rel
+    if old_p.exists() and old_p != new_p:
+        new_p.parent.mkdir(parents=True, exist_ok=True)
+        old_p.replace(new_p)
+        s.rel_file = new_rel
+    s.label = new_lbl
+    _recompute_counts(state)
+    _persist_dataset(state, ds_path)
+    state._tex_dirty = True
+    state.status_msg = f"Relabeled sample #{s.idx} -> {new_lbl}"
+
+
+def delete_selected_sample(state: DatasetExplorerState, root_dir: Path) -> None:
+    if state.selected_sample_idx is None or not (0 <= state.selected_sample_idx < len(state.samples)):
+        return
+    ds_path = Path(state.dataset_dir.strip())
+    if not ds_path.is_absolute():
+        ds_path = root_dir / ds_path
+    s = state.samples.pop(state.selected_sample_idx)
+    img_p = ds_path / s.rel_file
+    if img_p.exists():
+        img_p.unlink()
+    _recompute_counts(state)
+    _persist_dataset(state, ds_path)
+    if state.samples:
+        state.selected_sample_idx = min(state.selected_sample_idx, len(state.samples) - 1)
+        state.relabel_text = state.samples[state.selected_sample_idx].label
+    else:
+        state.selected_sample_idx = None
+        state.relabel_text = ""
+    state._tex_dirty = True
+    state.status_msg = f"Deleted sample ({len(state.samples)} remaining)"
+
+
+def sync_dataset_textures(ctx: moderngl.Context, state: DatasetExplorerState) -> None:
+    """Upload visible page 32x32 thumbnails + selected preview into NEAREST-filtered GL textures."""
+    vis = filtered_samples(state)
+    start = state.page * state.page_size
+    page_items = vis[start : start + state.page_size]
+    page_key = (state.filter_class_idx, state.page, len(vis))
+
+    if state._tex_dirty or state._last_page_key != page_key:
+        state._last_page_key = page_key
+        state._tex_dirty = False
+        state.thumb_glos.clear()
+        for idx, s in enumerate(page_items):
+            cur = state._gl_textures[idx] if idx < len(state._gl_textures) else None
+            tex = upload_bgr_to_gl_texture(ctx, cur, s.image_u8)
+            if idx < len(state._gl_textures):
+                state._gl_textures[idx] = tex
+            else:
+                state._gl_textures.append(tex)
+            state.thumb_glos.append(tex.glo)
+
+    if state.selected_sample_idx is not None and 0 <= state.selected_sample_idx < len(state.samples):
+        sel = state.samples[state.selected_sample_idx]
+        state._preview_tex = upload_bgr_to_gl_texture(ctx, state._preview_tex, sel.image_u8)
+        state.preview_glo = state._preview_tex.glo
+    else:
+        state.preview_glo = 0
+
+
+def draw_dataset_explorer_tab(state: DatasetExplorerState, root_dir: Path) -> None:
+    """Draw the dockable Dataset Grid and Sample Inspector windows."""
+    # ---- WINDOW 1: Dataset Grid ----
+    if imgui.begin("Dataset Grid"):
+        imgui.push_item_width(240.0)
+        _, state.dataset_dir = imgui.input_text("##DsDir", state.dataset_dir)
+        imgui.pop_item_width()
+        imgui.same_line()
+        if imgui.button("Load Dataset"):
+            load_dataset(state, root_dir)
+
+        classes = list(state.class_counts.keys())
+        filter_labels = [f"All ({len(state.samples)})"] + [
+            f"{c} ({state.class_counts[c]})" for c in classes
+        ]
+        state.filter_class_idx = min(state.filter_class_idx, len(filter_labels) - 1)
+        imgui.same_line(spacing=12.0)
+        imgui.push_item_width(190.0)
+        fc, new_f = imgui.combo("Filter##dsf", state.filter_class_idx, filter_labels)
+        imgui.pop_item_width()
+        if fc:
+            state.filter_class_idx = new_f
+            state.page = 0
+
+        vis = filtered_samples(state)
+        total_pages = max(1, (len(vis) + state.page_size - 1) // state.page_size)
+        state.page = max(0, min(state.page, total_pages - 1))
+
+        imgui.same_line(spacing=12.0)
+        if imgui.button("< Prev") and state.page > 0:
+            state.page -= 1
+        imgui.same_line()
+        imgui.text(f"Page {state.page + 1}/{total_pages}")
+        imgui.same_line()
+        if imgui.button("Next >") and state.page + 1 < total_pages:
+            state.page += 1
+
+        imgui.text_disabled(state.status_msg)
+        imgui.separator()
+
+        start = state.page * state.page_size
+        page_items = vis[start : start + state.page_size]
+        cols = 8
+        if page_items and imgui.begin_table("##DsThumbGrid", cols, imgui.TableFlags_.sizing_stretch_same):
+            for i, s in enumerate(page_items):
+                if i % cols == 0:
+                    imgui.table_next_row()
+                imgui.table_set_column_index(i % cols)
+                is_sel = state.selected_sample_idx == s.idx
+                if is_sel:
+                    imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
+                if i < len(state.thumb_glos):
+                    if imgui.image_button(f"##ds_thumb_{i}", imgui.ImTextureRef(state.thumb_glos[i]), (56.0, 56.0), uv0=(0, 1), uv1=(1, 0)):
+                        state.selected_sample_idx = s.idx
+                        state.relabel_text = s.label
+                if is_sel:
+                    imgui.pop_style_color()
+                imgui.text_disabled(s.label[:11])
+            imgui.end_table()
+        elif not page_items:
+            imgui.text_disabled("No samples loaded.")
+    imgui.end()
+
+    # ---- WINDOW 2: Sample Inspector ----
+    if imgui.begin("Sample Inspector"):
+        if state.selected_sample_idx is not None and 0 <= state.selected_sample_idx < len(state.samples):
+            sel = state.samples[state.selected_sample_idx]
+            imgui.text(f"Sample #{sel.idx}  ({sel.label})")
+            if state.preview_glo != 0:
+                imgui.image(imgui.ImTextureRef(state.preview_glo), (192.0, 192.0), uv0=(0, 1), uv1=(1, 0))
+            imgui.separator()
+            for k, v in sel.meta.items():
+                imgui.text(f"{k}: {v}")
+            imgui.separator()
+            imgui.push_item_width(160.0)
+            _, state.relabel_text = imgui.input_text("Label##relbl", state.relabel_text)
+            imgui.pop_item_width()
+            imgui.same_line()
+            if imgui.button("Relabel"):
+                relabel_selected_sample(state, root_dir, state.relabel_text)
+            imgui.spacing()
+            imgui.push_style_color(imgui.Col_.button, (0.72, 0.20, 0.20, 1.0))
+            if imgui.button("Delete Sample", (-1, 28.0)):
+                delete_selected_sample(state, root_dir)
+            imgui.pop_style_color()
+        else:
+            imgui.text_disabled("Select a sample thumbnail to inspect.")
+
+        if state.class_counts:
+            imgui.separator()
+            imgui.text("Class Distribution:")
+            for c, cnt in state.class_counts.items():
+                imgui.text_disabled(f"  {c}: {cnt}")
+    imgui.end()

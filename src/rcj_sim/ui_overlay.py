@@ -3,8 +3,10 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
 import math
+from pathlib import Path
 import random
 from imgui_bundle import imgui
+from .dataset_explorer import DatasetExplorerState, draw_dataset_explorer_tab
 from .fisheye_rig import DualFisheyeRig, FisheyeParams
 from .maze_2d_view import Editor2DState, draw_2d_maze_canvas
 from .maze_generator import GeneratorConfig
@@ -100,6 +102,7 @@ class UIState:
     dataset_samples: int = 200
     dataset_seed: int = 123
     dataset_status: str = ""
+    dataset_explorer: DatasetExplorerState = field(default_factory=DatasetExplorerState)
     vision: VisionState = field(default_factory=VisionState)
     dark_theme: bool = False
     sim_view_tex_glo: int = 0
@@ -294,7 +297,7 @@ def _draw_top_bar(
     imgui.set_next_window_size((float(win_w), 46.0), imgui.Cond_.always)
     if imgui.begin("##TopNavBar", None, flags):
         # Left: Workspace Navigation Tabs
-        for idx, title in enumerate(("  3D Simulator  ", "  2D Maze & Generator  ", "  View Victims  ", "  Vision  ")):
+        for idx, title in enumerate(("  3D Simulator  ", "  2D Maze & Generator  ", "  View Victims  ", "  Vision  ", "  Dataset  ")):
             if idx > 0:
                 imgui.same_line()
             is_active = ui_state.active_workspace == idx
@@ -412,6 +415,10 @@ def _setup_workspace_dockspace(
             _, left_id, right_id = db.dock_builder_split_node_py(dockspace_id, imgui.Dir.left, 0.48)
             db.dock_builder_dock_window("Vision Cameras", left_id)
             db.dock_builder_dock_window("Vision Node Graph", right_id)
+        elif ws_id == 4:
+            _, left_id, right_id = db.dock_builder_split_node_py(dockspace_id, imgui.Dir.left, 0.72)
+            db.dock_builder_dock_window("Dataset Grid", left_id)
+            db.dock_builder_dock_window("Sample Inspector", right_id)
 
         db.dock_builder_finish(dockspace_id)
 
@@ -800,5 +807,8 @@ def draw_hud(
     elif ui_state.active_workspace == 3:
         if draw_vision_tab(ui_state.vision, ui_state.dark_theme):
             actions.capture_victim_view = True
+
+    elif ui_state.active_workspace == 4:
+        draw_dataset_explorer_tab(ui_state.dataset_explorer, Path(__file__).resolve().parents[2])
 
     return actions

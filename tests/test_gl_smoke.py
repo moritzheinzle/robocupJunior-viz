@@ -45,7 +45,7 @@ def test_offscreen_hud_all_workspaces_and_themes(gl_ctx: moderngl.Context) -> No
     for dark in (False, True):
         apply_ui_theme(dark)
         ui_state.dark_theme = dark
-        for ws in (0, 1, 2, 3):
+        for ws in (0, 1, 2, 3, 4):
             ui_state.active_workspace = ws
             imgui.new_frame()
             draw_hud(1280, 720, 60.0, maze, robot, lighting, fisheye, rig, ui_state)
