@@ -135,6 +135,86 @@ class FisheyeParams:
             self.cy_norm = float(k_mat[1][2]) / max(float(h), 1.0)
             self.aspect_ratio = float(k_mat[0][0]) / max(float(k_mat[1][1]), 1.0)
 
+    def save_calibration_json(self, path: str | Path, width: int = 640, height: int = 480) -> None:
+        """Save FisheyeParams as OpenCV-compatible calibration JSON."""
+        f_px = (width * 0.5) / max(math.tan(math.radians(self.fov_deg * 0.25)), 1e-4)
+        k_mat = [
+            [f_px * self.aspect_ratio, 0.0, self.cx_norm * width],
+            [0.0, f_px, self.cy_norm * height],
+            [0.0, 0.0, 1.0],
+        ]
+        payload = {
+            "fov_deg": float(self.fov_deg),
+            "image_size": [int(width), int(height)],
+            "K": k_mat,
+            "D": [float(self.k1), float(self.k2), float(self.k3), float(self.k4)],
+        }
+        p = Path(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+
+def calibrate_fisheye_from_checkerboards(
+    image_dir: Path,
+    cols: int,
+    rows: int,
+    square_size_m: float,
+    params: FisheyeParams,
+) -> dict[str, float | int]:
+    """Run cv2.fisheye.calibrate on a folder of checkerboard images and update params."""
+    import cv2
+
+    exts = {".png", ".jpg", ".jpeg", ".bmp"}
+    img_paths = sorted(p for p in image_dir.iterdir() if p.is_file() and p.suffix.lower() in exts)
+    if not img_paths:
+        raise ValueError(f"No images found in {image_dir}")
+
+    objp = np.zeros((1, cols * rows, 3), np.float32)
+    objp[0, :, :2] = np.mgrid[0:cols, 0:rows].T.reshape(-1, 2) * float(square_size_m)
+    objpoints: list[np.ndarray] = []
+    imgpoints: list[np.ndarray] = []
+    img_shape: tuple[int, int] | None = None
+    subpix_crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 1e-4)
+
+    for p in img_paths:
+        gray = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE)
+        if gray is None:
+            continue
+        img_shape = (gray.shape[1], gray.shape[0])
+        found, corners = cv2.findChessboardCorners(
+            gray, (cols, rows),
+            cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE,
+        )
+        if found:
+            refined = cv2.cornerSubPix(gray, corners, (3, 3), (-1, -1), subpix_crit)
+            objpoints.append(objp)
+            imgpoints.append(refined.reshape(1, -1, 2))
+
+    if len(objpoints) < 3 or img_shape is None:
+        raise ValueError(f"Only {len(objpoints)}/{len(img_paths)} checkerboards detected (need >= 3).")
+
+    k_mat = np.eye(3, dtype=np.float64)
+    d_vec = np.zeros((4, 1), dtype=np.float64)
+    flags = cv2.fisheye.CALIB_RECOMPUTE_EXTRINSIC | cv2.fisheye.CALIB_FIX_SKEW
+    rms, _, _, _, _ = cv2.fisheye.calibrate(
+        objpoints,
+        imgpoints,
+        img_shape,
+        k_mat,
+        d_vec,
+        flags=flags,
+        criteria=(cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 50, 1e-6),
+    )
+
+    w, h = img_shape
+    params.k1, params.k2, params.k3, params.k4 = (float(d_vec[i, 0]) for i in range(4))
+    params.cx_norm = float(k_mat[0, 2]) / max(float(w), 1.0)
+    params.cy_norm = float(k_mat[1, 2]) / max(float(h), 1.0)
+    params.aspect_ratio = float(k_mat[0, 0]) / max(float(k_mat[1, 1]), 1.0)
+    fx = max(float(k_mat[0, 0]), 1.0)
+    params.fov_deg = float(max(60.0, min(200.0, math.degrees(2.0 * math.atan((w * 0.5) / fx)))))
+    return {"rms": float(rms), "used": len(objpoints), "total": len(img_paths)}
+
 
 class _SingleFisheyeCam:
     def __init__(

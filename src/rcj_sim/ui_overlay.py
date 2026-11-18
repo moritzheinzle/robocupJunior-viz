@@ -8,7 +8,7 @@ import random
 from imgui_bundle import imgui
 from .dataset_explorer import DatasetExplorerState, draw_dataset_explorer_tab
 from .dataset_exporter import SYNTH_CLASS_PRESETS
-from .fisheye_rig import DualFisheyeRig, FisheyeParams
+from .fisheye_rig import DualFisheyeRig, FisheyeParams, calibrate_fisheye_from_checkerboards
 from .maze_2d_view import Editor2DState, draw_2d_maze_canvas
 from .maze_generator import GeneratorConfig
 from .maze_schema import MazeData
@@ -108,6 +108,12 @@ class UIState:
     dataset_synth_all: bool = True
     dataset_synth_preset_idx: int = 0
     dataset_status: str = ""
+    calib_json_path: str = "assets/fisheye_calib.json"
+    calib_board_dir: str = "assets/checkerboards"
+    calib_cols: int = 9
+    calib_rows: int = 6
+    calib_square_mm: float = 25.0
+    calib_status: str = ""
     dataset_explorer: DatasetExplorerState = field(default_factory=DatasetExplorerState)
     vision: VisionState = field(default_factory=VisionState)
     dark_theme: bool = False
@@ -573,6 +579,40 @@ def draw_hud(
                     _, fisheye.k4 = imgui.slider_float("k4", fisheye.k4, -0.02, 0.02, "%.4f")
                     if imgui.button("Reset Lens Defaults", (-1, 0)):
                         fisheye.reset_defaults()
+                    imgui.separator()
+                    imgui.text("Calibration JSON & Checkerboards")
+                    _, ui_state.calib_json_path = imgui.input_text("JSON##cal", ui_state.calib_json_path)
+                    if imgui.button("Load Calib"):
+                        try:
+                            fisheye.load_calibration_json(ui_state.calib_json_path.strip())
+                            ui_state.calib_status = "Loaded calibration JSON"
+                        except Exception as exc:
+                            ui_state.calib_status = f"Load err: {exc}"
+                    imgui.same_line()
+                    if imgui.button("Save Calib"):
+                        try:
+                            fisheye.save_calibration_json(ui_state.calib_json_path.strip(), rig.out_width, rig.out_height)
+                            ui_state.calib_status = "Saved calibration JSON"
+                        except Exception as exc:
+                            ui_state.calib_status = f"Save err: {exc}"
+                    _, ui_state.calib_board_dir = imgui.input_text("Board Dir##cal", ui_state.calib_board_dir)
+                    _, ui_state.calib_cols = imgui.slider_int("Cols##cal", ui_state.calib_cols, 4, 15)
+                    _, ui_state.calib_rows = imgui.slider_int("Rows##cal", ui_state.calib_rows, 3, 12)
+                    _, ui_state.calib_square_mm = imgui.slider_float("Square##cal", ui_state.calib_square_mm, 5.0, 60.0, "%.1f mm")
+                    if imgui.button("Calibrate from Checkerboards", (-1, 0)):
+                        try:
+                            res = calibrate_fisheye_from_checkerboards(
+                                Path(ui_state.calib_board_dir.strip()),
+                                ui_state.calib_cols,
+                                ui_state.calib_rows,
+                                ui_state.calib_square_mm * 0.001,
+                                fisheye,
+                            )
+                            ui_state.calib_status = f"RMS={res['rms']:.3f} ({res['used']}/{res['total']} imgs)"
+                        except Exception as exc:
+                            ui_state.calib_status = f"Calib err: {exc}"
+                    if ui_state.calib_status:
+                        imgui.text_wrapped(ui_state.calib_status)
                     imgui.end_tab_item()
 
                 imgui.end_tab_bar()
