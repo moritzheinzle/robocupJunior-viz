@@ -1,0 +1,1395 @@
+"""Node-based OpenCV Vision Pipeline engine for RCJ Rescue Maze smiley ROI detection."""
+
+from __future__ import annotations
+from dataclasses import dataclass, field
+import json
+import math
+from pathlib import Path
+import time
+from typing import Any
+
+import cv2
+import moderngl
+import numpy as np
+
+
+@dataclass
+class PinDef:
+    id: int
+    name: str
+    kind: str  # "in" | "out"
+    pin_type: str  # "image" | "mask" | "contours"
+
+
+@dataclass
+class VisionNode:
+    id: int
+    op: str
+    title: str
+    pos: list[float]  # [x, y]
+    params: dict[str, Any] = field(default_factory=dict)
+    inputs: list[PinDef] = field(default_factory=list)
+    outputs: list[PinDef] = field(default_factory=list)
+    bypass: bool = False
+    last_ms: float = 0.0
+    last_info: str = ""
+
+
+@dataclass
+class VisionLink:
+    id: int
+    src_node: int
+    src_pin: int
+    dst_node: int
+    dst_pin: int
+
+
+# (category, op, title, [(in_name, in_type)], [(out_name, out_type)], default_params)
+NODE_CATALOG: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, str]], dict[str, Any]]] = [
+    ("I/O", "source", "Source", [], [("Image", "image")], {"source_mode": 0}),
+    ("I/O", "output", "Output", [("Image", "image")], [], {}),
+    (
+        "Color",
+        "grayscale",
+        "Grayscale",
+        [("In", "image")],
+        [("Gray", "image")],
+        {"mode": 0},  # 0=BGR->Gray, 1=LAB L, 2=HSV V, 3=Sat, 4=Max-Min
+    ),
+    (
+        "Color",
+        "color_convert",
+        "Color Convert",
+        [("In", "image")],
+        [("Out", "image")],
+        {"space": 0},  # 0=HSV, 1=LAB, 2=YCrCb
+    ),
+    (
+        "Color",
+        "channel_split",
+        "Channel Split",
+        [("In", "image")],
+        [("Ch", "image")],
+        {"channel": 0},
+    ),
+    (
+        "Preprocess",
+        "clahe",
+        "CLAHE",
+        [("In", "image")],
+        [("Out", "image")],
+        {"clip_limit": 2.5, "tile_grid": 8},
+    ),
+    (
+        "Preprocess",
+        "blur",
+        "Blur",
+        [("In", "image")],
+        [("Out", "image")],
+        {"method": 0, "ksize": 5, "sigma": 1.2},  # 0=Gaussian, 1=Median, 2=Bilateral
+    ),
+    (
+        "Preprocess",
+        "sharpen",
+        "Sharpen",
+        [("In", "image")],
+        [("Out", "image")],
+        {"amount": 1.2, "radius": 3},
+    ),
+    (
+        "Preprocess",
+        "normalize",
+        "Contrast Stretch",
+        [("In", "image")],
+        [("Out", "image")],
+        {"alpha": 1.2, "beta": 0.0, "minmax": True},
+    ),
+    (
+        "Threshold",
+        "threshold",
+        "Threshold / Otsu",
+        [("In", "image")],
+        [("Mask", "mask")],
+        {"mode": 3, "thresh": 120},  # 0=Bin, 1=BinInv, 2=Otsu, 3=OtsuInv, 4=Triangle, 5=TriangleInv
+    ),
+    (
+        "Threshold",
+        "adaptive_thresh",
+        "Adaptive Thresh",
+        [("In", "image")],
+        [("Mask", "mask")],
+        {"method": 1, "block_size": 21, "c_val": 6, "invert": True},
+    ),
+    (
+        "Threshold",
+        "hsv_range",
+        "HSV Range",
+        [("In", "image")],
+        [("Mask", "mask")],
+        {"h_min": 0, "h_max": 179, "s_min": 0, "s_max": 255, "v_min": 0, "v_max": 255, "invert": False},
+    ),
+    (
+        "Morphology",
+        "morphology",
+        "Morphology",
+        [("Mask", "mask")],
+        [("Mask", "mask")],
+        {"op": 1, "shape": 1, "ksize": 3, "iterations": 1},  # 0=Open,1=Close,2=Erode,3=Dilate,4=Grad,5=TopHat,6=BlackHat
+    ),
+    (
+        "Edges",
+        "canny",
+        "Canny Edges",
+        [("In", "image")],
+        [("Edges", "mask")],
+        {"t1": 50, "t2": 150, "aperture": 3},
+    ),
+    (
+        "Edges",
+        "sobel_laplacian",
+        "Sobel / Laplacian",
+        [("In", "image")],
+        [("Out", "image")],
+        {"method": 0, "ksize": 3},  # 0=Sobel Mag, 1=Laplacian
+    ),
+    (
+        "Combine",
+        "bitwise",
+        "Bitwise / Mask",
+        [("A", "image"), ("B", "mask")],
+        [("Out", "image")],
+        {"op": 0},  # 0=Mask Image, 1=AND, 2=OR, 3=XOR, 4=Subtract
+    ),
+    (
+        "Combine",
+        "overlay",
+        "Overlay Mask",
+        [("Base", "image"), ("Mask", "mask")],
+        [("Out", "image")],
+        {"alpha": 0.45, "color_idx": 0},  # 0=Green, 1=Cyan, 2=Yellow, 3=Red
+    ),
+    (
+        "Logic",
+        "and_gate",
+        "AND Gate",
+        [("A", "mask"), ("B", "mask")],
+        [("Out", "mask")],
+        {},
+    ),
+    (
+        "Logic",
+        "or_gate",
+        "OR Gate",
+        [("A", "mask"), ("B", "mask")],
+        [("Out", "mask")],
+        {},
+    ),
+    (
+        "Logic",
+        "not_gate",
+        "NOT Gate",
+        [("In", "mask")],
+        [("Out", "mask")],
+        {},
+    ),
+    (
+        "ROI / Smiley",
+        "find_contours",
+        "Find Contours",
+        [("Mask", "mask")],
+        [("Contours", "contours")],
+        {"mode": 0, "min_area": 120, "max_area": 80000},  # 0=External, 1=Tree, 2=List
+    ),
+    (
+        "ROI / Smiley",
+        "ellipse_filter",
+        "Smiley Ellipse Filter",
+        [("Contours", "contours"), ("Base", "image")],
+        [("Overlay", "image"), ("Contours", "contours"), ("Mask", "mask")],
+        {
+            "min_area": 180,
+            "max_area": 45000,
+            "min_aspect": 0.55,
+            "max_aspect": 1.80,
+            "min_circularity": 0.45,
+            "min_solidity": 0.65,
+            "draw_ellipse": True,
+            "draw_bbox": True,
+            "draw_center": True,
+        },
+    ),
+    (
+        "ROI / Smiley",
+        "hough_circles",
+        "Hough Circles",
+        [("In", "image")],
+        [("Overlay", "image")],
+        {"dp": 1.2, "min_dist": 28, "param1": 100, "param2": 32, "min_radius": 8, "max_radius": 110},
+    ),
+    (
+        "Preprocess",
+        "gamma",
+        "Gamma / Exposure",
+        [("In", "image")],
+        [("Out", "image")],
+        {"gamma": 1.0, "gain": 1.0},
+    ),
+    (
+        "Preprocess",
+        "hist_eq",
+        "Hist Equalize",
+        [("In", "image")],
+        [("Out", "image")],
+        {"mode": 0},  # 0=LAB L, 1=Gray
+    ),
+    (
+        "Preprocess",
+        "invert",
+        "Invert",
+        [("In", "image")],
+        [("Out", "image")],
+        {},
+    ),
+    (
+        "Threshold",
+        "lab_range",
+        "LAB Color Range",
+        [("In", "image")],
+        [("Mask", "mask")],
+        {"l_min": 0, "l_max": 255, "a_min": 0, "a_max": 255, "b_min": 0, "b_max": 255, "invert": False},
+    ),
+    (
+        "Morphology",
+        "fill_holes",
+        "Fill Holes",
+        [("Mask", "mask")],
+        [("Mask", "mask")],
+        {},
+    ),
+    (
+        "Morphology",
+        "blob_filter",
+        "Blob Size Filter",
+        [("Mask", "mask")],
+        [("Mask", "mask")],
+        {"min_area": 80, "max_area": 60000},
+    ),
+    (
+        "ROI / Smiley",
+        "convex_hull",
+        "Convex Hull",
+        [("Contours", "contours")],
+        [("Contours", "contours"), ("Mask", "mask")],
+        {},
+    ),
+    (
+        "Edges",
+        "distance_transform",
+        "Distance Transform",
+        [("Mask", "mask")],
+        [("Out", "image")],
+        {"metric": 0},  # 0=L2, 1=L1
+    ),
+    (
+        "ROI / Smiley",
+        "symmetry_score",
+        "Smiley Ring / Symmetry",
+        [("Contours", "contours"), ("Base", "image")],
+        [("Overlay", "image"), ("Contours", "contours")],
+        {"min_area": 180, "max_area": 45000, "min_aspect": 0.55, "min_inner_contrast": 14.0, "min_circ": 0.45},
+    ),
+    (
+        "ROI / Smiley",
+        "roi_crop",
+        "ROI Crop Preview",
+        [("Contours", "contours"), ("Base", "image")],
+        [("Crop", "image")],
+        {"index": 0, "pad": 12},
+    ),
+    (
+        "ROI / Smiley",
+        "smiley_32x32",
+        "Smiley 32x32 Output",
+        [("Contours", "contours"), ("Img/Mask", "image")],
+        [("32x32", "image")],
+        {"mode": 1, "index": 0, "pad": 4, "square_pad": True, "invert": False},  # 0=Gray,1=Otsu,2=Adaptive,3=As-Is
+    ),
+]
+
+NODE_CATALOG_MAP = {item[1]: item for item in NODE_CATALOG}
+
+
+class VisionGraph:
+    """Directed acyclic graph of OpenCV processing blocks."""
+
+    def __init__(self) -> None:
+        self.nodes: dict[int, VisionNode] = {}
+        self.links: dict[int, VisionLink] = {}
+        self._next_node_id: int = 1
+        self._next_pin_id: int = 100
+        self._next_link_id: int = 10000
+        self.node_previews: dict[int, np.ndarray] = {}
+        self.last_roi_count: int = 0
+        self.last_rois: list[dict[str, Any]] = []
+        self.last_total_ms: float = 0.0
+        self.needs_pos_init: bool = True
+        self.graph_version: int = 1
+        self._last_eval_key: tuple[int, int] | None = None
+        self._last_output_bgr: np.ndarray | None = None
+
+    def mark_dirty(self) -> None:
+        self.graph_version += 1
+        self._last_eval_key = None
+
+    def add_node(self, op: str, pos: tuple[float, float] = (0.0, 0.0)) -> VisionNode:
+        spec = NODE_CATALOG_MAP[op]
+        _, _, title, in_specs, out_specs, default_params = spec
+        nid = self._next_node_id
+        self._next_node_id += 1
+        inputs = []
+        for name, ptype in in_specs:
+            inputs.append(PinDef(self._next_pin_id, name, "in", ptype))
+            self._next_pin_id += 1
+        outputs = []
+        for name, ptype in out_specs:
+            outputs.append(PinDef(self._next_pin_id, name, "out", ptype))
+            self._next_pin_id += 1
+        node = VisionNode(
+            id=nid,
+            op=op,
+            title=title,
+            pos=[float(pos[0]), float(pos[1])],
+            params=dict(default_params),
+            inputs=inputs,
+            outputs=outputs,
+        )
+        self.nodes[nid] = node
+        self.needs_pos_init = True
+        self.mark_dirty()
+        return node
+
+    def remove_node(self, node_id: int) -> None:
+        if node_id not in self.nodes:
+            return
+        del self.nodes[node_id]
+        to_del = [lid for lid, lk in self.links.items() if lk.src_node == node_id or lk.dst_node == node_id]
+        for lid in to_del:
+            del self.links[lid]
+        self.node_previews.pop(node_id, None)
+        self.mark_dirty()
+
+    def find_pin(self, pin_id: int) -> tuple[VisionNode, PinDef] | None:
+        for node in self.nodes.values():
+            for p in node.inputs:
+                if p.id == pin_id:
+                    return node, p
+            for p in node.outputs:
+                if p.id == pin_id:
+                    return node, p
+        return None
+
+    def would_create_cycle(self, src_node_id: int, dst_node_id: int) -> bool:
+        """Return True if adding src_node_id -> dst_node_id would create a cycle."""
+        if src_node_id == dst_node_id:
+            return True
+        adj: dict[int, list[int]] = {}
+        for lk in self.links.values():
+            adj.setdefault(lk.src_node, []).append(lk.dst_node)
+        stack = [dst_node_id]
+        visited: set[int] = set()
+        while stack:
+            cur = stack.pop()
+            if cur == src_node_id:
+                return True
+            if cur in visited:
+                continue
+            visited.add(cur)
+            stack.extend(adj.get(cur, ()))
+        return False
+
+    def add_link(self, pin_a: int, pin_b: int) -> VisionLink | None:
+        found_a = self.find_pin(pin_a)
+        found_b = self.find_pin(pin_b)
+        if not found_a or not found_b:
+            return None
+        node_a, pa = found_a
+        node_b, pb = found_b
+        if pa.kind == pb.kind or node_a.id == node_b.id:
+            return None
+        if pa.kind == "in":
+            src_node, src_pin, dst_node, dst_pin = node_b, pb, node_a, pa
+        else:
+            src_node, src_pin, dst_node, dst_pin = node_a, pa, node_b, pb
+        if self.would_create_cycle(src_node.id, dst_node.id):
+            return None
+        # Replace any existing link into dst_pin (single-input pins)
+        for lid in [k for k, lk in self.links.items() if lk.dst_pin == dst_pin.id]:
+            del self.links[lid]
+        lid = self._next_link_id
+        self._next_link_id += 1
+        lk = VisionLink(lid, src_node.id, src_pin.id, dst_node.id, dst_pin.id)
+        self.links[lid] = lk
+        self.mark_dirty()
+        return lk
+
+    def remove_link(self, link_id: int) -> None:
+        if self.links.pop(link_id, None) is not None:
+            self.mark_dirty()
+
+    def get_source_mode(self) -> int:
+        for n in self.nodes.values():
+            if n.op == "source":
+                return int(n.params.get("source_mode", 0))
+        return 0
+
+    def set_source_mode(self, mode: int) -> None:
+        for n in self.nodes.values():
+            if n.op == "source":
+                n.params["source_mode"] = int(mode)
+
+    def _topo_order(self) -> list[int]:
+        adj: dict[int, list[int]] = {nid: [] for nid in self.nodes}
+        indeg: dict[int, int] = {nid: 0 for nid in self.nodes}
+        for lk in self.links.values():
+            if lk.src_node in self.nodes and lk.dst_node in self.nodes:
+                adj[lk.src_node].append(lk.dst_node)
+                indeg[lk.dst_node] += 1
+        q = [nid for nid, d in indeg.items() if d == 0]
+        order: list[int] = []
+        while q:
+            u = q.pop(0)
+            order.append(u)
+            for v in adj[u]:
+                indeg[v] -= 1
+                if indeg[v] == 0:
+                    q.append(v)
+        return order
+
+    def evaluate(self, src_bgr: np.ndarray) -> np.ndarray:
+        """Evaluate the graph on src_bgr (H,W,3 uint8) and return output BGR image."""
+        t0_all = time.perf_counter()
+        pin_values: dict[int, Any] = {}
+        self.node_previews.clear()
+        self.last_roi_count = 0
+        self.last_rois.clear()
+
+        # Map dst_pin -> src_pin
+        in_map: dict[int, int] = {lk.dst_pin: lk.src_pin for lk in self.links.values()}
+
+        def get_in(node: VisionNode, idx: int) -> Any:
+            if idx >= len(node.inputs):
+                return None
+            sp = in_map.get(node.inputs[idx].id)
+            return pin_values.get(sp) if sp is not None else None
+
+        output_img: np.ndarray | None = None
+        for nid in self._topo_order():
+            node = self.nodes[nid]
+            t0 = time.perf_counter()
+            preview: np.ndarray | None = None
+            node.last_info = ""
+            try:
+                if node.bypass and node.inputs and node.outputs:
+                    passthru = get_in(node, 0)
+                    if passthru is not None:
+                        pin_values[node.outputs[0].id] = passthru
+                        if isinstance(passthru, np.ndarray):
+                            preview = passthru
+                        node.last_info = "BYPASS"
+                else:
+                    preview = self._eval_node(node, src_bgr, get_in, pin_values)
+                if node.op == "output" and preview is not None:
+                    output_img = preview
+            except Exception as exc:
+                node.last_info = f"Err: {str(exc)[:28]}"
+            node.last_ms = (time.perf_counter() - t0) * 1000.0
+            if preview is not None:
+                self.node_previews[nid] = _ensure_bgr(preview)
+
+        if output_img is None:
+            # Fallback to last preview or source
+            for nid in reversed(self._topo_order()):
+                if nid in self.node_previews:
+                    output_img = self.node_previews[nid]
+                    break
+        if output_img is None:
+            output_img = src_bgr
+        self.last_total_ms = (time.perf_counter() - t0_all) * 1000.0
+        out_bgr = _ensure_bgr(output_img)
+        self._last_output_bgr = out_bgr
+        return out_bgr
+
+    def is_cache_valid(self, frame_key: int) -> bool:
+        return self._last_eval_key == (frame_key, self.graph_version) and self._last_output_bgr is not None
+
+    def evaluate_cached(self, src_bgr: np.ndarray, frame_key: int) -> tuple[np.ndarray, bool]:
+        """Evaluate only if frame_key or graph_version changed. Returns (output_bgr, was_recomputed)."""
+        if self.is_cache_valid(frame_key) and self._last_output_bgr is not None:
+            return self._last_output_bgr, False
+        out = self.evaluate(src_bgr)
+        self._last_eval_key = (frame_key, self.graph_version)
+        return out, True
+
+    def _eval_node(
+        self,
+        node: VisionNode,
+        src_bgr: np.ndarray,
+        get_in: Any,
+        pin_values: dict[int, Any],
+    ) -> np.ndarray | None:
+        op = node.op
+        p = node.params
+
+        if op == "source":
+            img = src_bgr.copy()
+            pin_values[node.outputs[0].id] = img
+            return img
+
+        if op == "output":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            out = _ensure_bgr(img)
+            return out
+
+        if op == "grayscale":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            if img.ndim == 2:
+                out = img
+            else:
+                m = int(p.get("mode", 0))
+                if m == 1:
+                    out = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)[:, :, 0]
+                elif m == 2:
+                    out = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[:, :, 2]
+                elif m == 3:
+                    out = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[:, :, 1]
+                elif m == 4:
+                    out = (img.max(axis=2).astype(np.int16) - img.min(axis=2).astype(np.int16)).astype(np.uint8)
+                else:
+                    out = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "color_convert":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            bgr = _ensure_bgr(img)
+            sp = int(p.get("space", 0))
+            code = [cv2.COLOR_BGR2HSV, cv2.COLOR_BGR2LAB, cv2.COLOR_BGR2YCrCb][sp % 3]
+            out = cv2.cvtColor(bgr, code)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "channel_split":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            ch = int(p.get("channel", 0))
+            out = img if img.ndim == 2 else img[:, :, min(ch, img.shape[2] - 1)]
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "clahe":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            clip = max(0.1, float(p.get("clip_limit", 2.5)))
+            grid = max(2, int(p.get("tile_grid", 8)))
+            clahe = cv2.createCLAHE(clipLimit=clip, tileGridSize=(grid, grid))
+            if img.ndim == 2:
+                out = clahe.apply(img)
+            else:
+                lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+                lab[:, :, 0] = clahe.apply(lab[:, :, 0])
+                out = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "blur":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            k = max(1, int(p.get("ksize", 5)) | 1)
+            method = int(p.get("method", 0))
+            if method == 1:
+                out = cv2.medianBlur(img, k)
+            elif method == 2:
+                sig = max(1.0, float(p.get("sigma", 1.2)) * 25.0)
+                out = cv2.bilateralFilter(img, k, sig, sig)
+            else:
+                sig = float(p.get("sigma", 1.2))
+                out = cv2.GaussianBlur(img, (k, k), sig)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "sharpen":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            k = max(3, int(p.get("radius", 3)) | 1)
+            amt = float(p.get("amount", 1.2))
+            blurred = cv2.GaussianBlur(img, (k, k), 0)
+            out = cv2.addWeighted(img, 1.0 + amt, blurred, -amt, 0)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "normalize":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            if bool(p.get("minmax", True)):
+                out = cv2.normalize(img, None, 0, 255, cv2.NORM_MINMAX)
+            else:
+                out = cv2.convertScaleAbs(img, alpha=float(p.get("alpha", 1.2)), beta=float(p.get("beta", 0.0)))
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "threshold":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            gray = _ensure_gray(img)
+            mode = int(p.get("mode", 3))
+            th = int(p.get("thresh", 120))
+            flags = [
+                cv2.THRESH_BINARY,
+                cv2.THRESH_BINARY_INV,
+                cv2.THRESH_BINARY | cv2.THRESH_OTSU,
+                cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU,
+                cv2.THRESH_BINARY | cv2.THRESH_TRIANGLE,
+                cv2.THRESH_BINARY_INV | cv2.THRESH_TRIANGLE,
+            ][mode % 6]
+            val, out = cv2.threshold(gray, th, 255, flags)
+            node.last_info = f"T={int(val)}"
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "adaptive_thresh":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            gray = _ensure_gray(img)
+            method = cv2.ADAPTIVE_THRESH_GAUSSIAN_C if int(p.get("method", 1)) == 1 else cv2.ADAPTIVE_THRESH_MEAN_C
+            bsize = max(3, int(p.get("block_size", 21)) | 1)
+            cval = int(p.get("c_val", 6))
+            ttype = cv2.THRESH_BINARY_INV if bool(p.get("invert", True)) else cv2.THRESH_BINARY
+            out = cv2.adaptiveThreshold(gray, 255, method, ttype, bsize, cval)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "hsv_range":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            hsv = cv2.cvtColor(_ensure_bgr(img), cv2.COLOR_BGR2HSV)
+            lo = np.array([int(p.get("h_min", 0)), int(p.get("s_min", 0)), int(p.get("v_min", 0))], dtype=np.uint8)
+            hi = np.array([int(p.get("h_max", 179)), int(p.get("s_max", 255)), int(p.get("v_max", 255))], dtype=np.uint8)
+            out = cv2.inRange(hsv, lo, hi)
+            if bool(p.get("invert", False)):
+                out = cv2.bitwise_not(out)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "morphology":
+            mask = get_in(node, 0)
+            if mask is None:
+                return None
+            m = _ensure_gray(mask)
+            op_idx = int(p.get("op", 1))
+            mop = [
+                cv2.MORPH_OPEN,
+                cv2.MORPH_CLOSE,
+                cv2.MORPH_ERODE,
+                cv2.MORPH_DILATE,
+                cv2.MORPH_GRADIENT,
+                cv2.MORPH_TOPHAT,
+                cv2.MORPH_BLACKHAT,
+            ][op_idx % 7]
+            shape = cv2.MORPH_ELLIPSE if int(p.get("shape", 1)) == 1 else cv2.MORPH_RECT
+            k = max(1, int(p.get("ksize", 3)) | 1)
+            iters = max(1, int(p.get("iterations", 1)))
+            ker = cv2.getStructuringElement(shape, (k, k))
+            out = cv2.morphologyEx(m, mop, ker, iterations=iters)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "canny":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            gray = _ensure_gray(img)
+            t1 = int(p.get("t1", 50))
+            t2 = int(p.get("t2", 150))
+            ap = int(p.get("aperture", 3))
+            if ap not in (3, 5, 7):
+                ap = 3
+            out = cv2.Canny(gray, t1, t2, apertureSize=ap)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "sobel_laplacian":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            gray = _ensure_gray(img)
+            k = max(1, int(p.get("ksize", 3)) | 1)
+            if int(p.get("method", 0)) == 1:
+                lap = cv2.Laplacian(gray, cv2.CV_16S, ksize=min(k, 7))
+                out = cv2.convertScaleAbs(lap)
+            else:
+                gx = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=min(k, 7))
+                gy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=min(k, 7))
+                mag = cv2.magnitude(gx, gy)
+                out = np.clip(mag, 0, 255).astype(np.uint8)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "bitwise":
+            a = get_in(node, 0)
+            b = get_in(node, 1)
+            if a is None:
+                return None
+            if b is None:
+                pin_values[node.outputs[0].id] = a
+                return a
+            op_idx = int(p.get("op", 0))
+            if op_idx == 0:
+                abgr = _ensure_bgr(a)
+                m = _ensure_gray(b)
+                out = cv2.bitwise_and(abgr, abgr, mask=m)
+            else:
+                ag = _ensure_bgr(a)
+                bg = _ensure_bgr(b)
+                if op_idx == 1:
+                    out = cv2.bitwise_and(ag, bg)
+                elif op_idx == 2:
+                    out = cv2.bitwise_or(ag, bg)
+                elif op_idx == 3:
+                    out = cv2.bitwise_xor(ag, bg)
+                else:
+                    out = cv2.subtract(ag, bg)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "and_gate":
+            a = get_in(node, 0)
+            b = get_in(node, 1)
+            if a is None and b is None:
+                return None
+            if a is None or b is None:
+                out = _ensure_gray(a if a is not None else b)
+            else:
+                out = cv2.bitwise_and(_ensure_gray(a), _ensure_gray(b))
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "or_gate":
+            a = get_in(node, 0)
+            b = get_in(node, 1)
+            if a is None and b is None:
+                return None
+            if a is None or b is None:
+                out = _ensure_gray(a if a is not None else b)
+            else:
+                out = cv2.bitwise_or(_ensure_gray(a), _ensure_gray(b))
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "not_gate":
+            a = get_in(node, 0)
+            if a is None:
+                return None
+            out = cv2.bitwise_not(_ensure_gray(a))
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "overlay":
+            base = get_in(node, 0)
+            mask = get_in(node, 1)
+            if base is None:
+                return None
+            out = _ensure_bgr(base).copy()
+            if mask is not None:
+                m = _ensure_gray(mask) > 0
+                colors = [(40, 220, 80), (220, 220, 40), (40, 220, 240), (60, 60, 240)]
+                col = np.array(colors[int(p.get("color_idx", 0)) % 4], dtype=np.float32)
+                alpha = float(p.get("alpha", 0.45))
+                out[m] = (out[m].astype(np.float32) * (1.0 - alpha) + col * alpha).astype(np.uint8)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "find_contours":
+            mask = get_in(node, 0)
+            if mask is None:
+                return None
+            m = _ensure_gray(mask)
+            mode_idx = int(p.get("mode", 0))
+            rmode = [cv2.RETR_EXTERNAL, cv2.RETR_TREE, cv2.RETR_LIST][mode_idx % 3]
+            contours, _ = cv2.findContours(m, rmode, cv2.CHAIN_APPROX_SIMPLE)
+            min_a = float(p.get("min_area", 120))
+            max_a = float(p.get("max_area", 80000))
+            kept = [c for c in contours if min_a <= cv2.contourArea(c) <= max_a]
+            node.last_info = f"C={len(kept)}"
+            pin_values[node.outputs[0].id] = kept
+            vis = cv2.cvtColor(m, cv2.COLOR_GRAY2BGR)
+            cv2.drawContours(vis, kept, -1, (0, 220, 255), 2)
+            return vis
+
+        if op == "ellipse_filter":
+            contours = get_in(node, 0)
+            base = get_in(node, 1)
+            vis = _ensure_bgr(base).copy() if base is not None else src_bgr.copy()
+            mask_out = np.zeros(vis.shape[:2], dtype=np.uint8)
+            if contours is None:
+                contours = []
+            min_a = float(p.get("min_area", 180))
+            max_a = float(p.get("max_area", 45000))
+            min_asp = float(p.get("min_aspect", 0.55))
+            max_asp = float(p.get("max_aspect", 1.80))
+            min_circ = float(p.get("min_circularity", 0.45))
+            min_sol = float(p.get("min_solidity", 0.65))
+
+            kept: list[np.ndarray] = []
+            for c in contours:
+                if len(c) < 5:
+                    continue
+                area = cv2.contourArea(c)
+                if not (min_a <= area <= max_a):
+                    continue
+                perim = cv2.arcLength(c, True)
+                if perim <= 1e-3:
+                    continue
+                circ = 4.0 * math.pi * area / (perim * perim)
+                if circ < min_circ:
+                    continue
+                hull = cv2.convexHull(c)
+                hull_area = cv2.contourArea(hull)
+                solidity = area / hull_area if hull_area > 1e-3 else 0.0
+                if solidity < min_sol:
+                    continue
+                ellipse = cv2.fitEllipse(c)
+                (cx, cy), (w, h), angle = ellipse
+                if w <= 1.0 or h <= 1.0:
+                    continue
+                asp = min(w, h) / max(w, h)
+                if not (min_asp <= asp <= max_asp):
+                    continue
+                kept.append(c)
+                cv2.ellipse(mask_out, ellipse, 255, -1)
+                x, y, bw, bh = cv2.boundingRect(c)
+                if len(self.last_rois) < 6:
+                    pad = 6
+                    y0, y1 = max(0, y - pad), min(src_bgr.shape[0], y + bh + pad)
+                    x0, x1 = max(0, x - pad), min(src_bgr.shape[1], x + bw + pad)
+                    self.last_rois.append({
+                        "cx": float(cx), "cy": float(cy), "area": float(area),
+                        "aspect": float(asp), "circ": float(circ), "sol": float(solidity),
+                        "crop": src_bgr[y0:y1, x0:x1].copy(),
+                    })
+                if bool(p.get("draw_ellipse", True)):
+                    cv2.ellipse(vis, ellipse, (60, 255, 110), 2)
+                if bool(p.get("draw_bbox", True)):
+                    cv2.rectangle(vis, (x, y), (x + bw, y + bh), (255, 200, 40), 1)
+                if bool(p.get("draw_center", True)):
+                    cv2.circle(vis, (int(cx), int(cy)), 3, (40, 80, 255), -1)
+
+            self.last_roi_count = len(kept)
+            node.last_info = f"ROI={len(kept)}"
+            pin_values[node.outputs[0].id] = vis
+            pin_values[node.outputs[1].id] = kept
+            pin_values[node.outputs[2].id] = mask_out
+            return vis
+
+        if op == "hough_circles":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            gray = _ensure_gray(img)
+            vis = _ensure_bgr(img).copy()
+            circles = cv2.HoughCircles(
+                gray,
+                cv2.HOUGH_GRADIENT,
+                dp=max(1.0, float(p.get("dp", 1.2))),
+                minDist=max(4, int(p.get("min_dist", 28))),
+                param1=max(10, float(p.get("param1", 100))),
+                param2=max(5, float(p.get("param2", 32))),
+                minRadius=max(2, int(p.get("min_radius", 8))),
+                maxRadius=max(4, int(p.get("max_radius", 110))),
+            )
+            cnt = 0
+            if circles is not None:
+                pts = np.round(circles[0, :]).astype(int)
+                cnt = len(pts)
+                for cx, cy, r in pts:
+                    cv2.circle(vis, (cx, cy), r, (60, 255, 110), 2)
+                    cv2.circle(vis, (cx, cy), 2, (40, 80, 255), -1)
+            self.last_roi_count = cnt
+            node.last_info = f"Circ={cnt}"
+            pin_values[node.outputs[0].id] = vis
+            return vis
+
+        if op == "gamma":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            gam = max(0.1, float(p.get("gamma", 1.0)))
+            gain = max(0.1, float(p.get("gain", 1.0)))
+            lut = np.clip(((np.arange(256, dtype=np.float32) / 255.0) ** (1.0 / gam)) * 255.0 * gain, 0, 255).astype(np.uint8)
+            out = cv2.LUT(img, lut)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "hist_eq":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            if img.ndim == 2:
+                out = cv2.equalizeHist(img)
+            elif int(p.get("mode", 0)) == 0:
+                lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+                lab[:, :, 0] = cv2.equalizeHist(lab[:, :, 0])
+                out = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+            else:
+                out = cv2.equalizeHist(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "invert":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            out = cv2.bitwise_not(img)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "lab_range":
+            img = get_in(node, 0)
+            if img is None:
+                return None
+            lab = cv2.cvtColor(_ensure_bgr(img), cv2.COLOR_BGR2LAB)
+            lo = np.array([int(p.get("l_min", 0)), int(p.get("a_min", 0)), int(p.get("b_min", 0))], dtype=np.uint8)
+            hi = np.array([int(p.get("l_max", 255)), int(p.get("a_max", 255)), int(p.get("b_max", 255))], dtype=np.uint8)
+            out = cv2.inRange(lab, lo, hi)
+            if bool(p.get("invert", False)):
+                out = cv2.bitwise_not(out)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "fill_holes":
+            mask = get_in(node, 0)
+            if mask is None:
+                return None
+            m = _ensure_gray(mask).copy()
+            h_m, w_m = m.shape
+            ff = np.zeros((h_m + 2, w_m + 2), np.uint8)
+            flood = m.copy()
+            cv2.floodFill(flood, ff, (0, 0), 255)
+            out = m | cv2.bitwise_not(flood)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "blob_filter":
+            mask = get_in(node, 0)
+            if mask is None:
+                return None
+            m = _ensure_gray(mask)
+            n_lbl, labels, stats, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+            min_a = int(p.get("min_area", 80))
+            max_a = int(p.get("max_area", 60000))
+            out = np.zeros_like(m)
+            kept_b = 0
+            for lbl in range(1, n_lbl):
+                area = int(stats[lbl, cv2.CC_STAT_AREA])
+                if min_a <= area <= max_a:
+                    out[labels == lbl] = 255
+                    kept_b += 1
+            node.last_info = f"B={kept_b}"
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "convex_hull":
+            contours = get_in(node, 0)
+            if contours is None:
+                return None
+            hulls = [cv2.convexHull(c) for c in contours]
+            vis = np.zeros((src_bgr.shape[0], src_bgr.shape[1]), dtype=np.uint8)
+            cv2.drawContours(vis, hulls, -1, 255, -1)
+            node.last_info = f"H={len(hulls)}"
+            pin_values[node.outputs[0].id] = hulls
+            pin_values[node.outputs[1].id] = vis
+            return vis
+
+        if op == "distance_transform":
+            mask = get_in(node, 0)
+            if mask is None:
+                return None
+            m = _ensure_gray(mask)
+            dist_type = cv2.DIST_L2 if int(p.get("metric", 0)) == 0 else cv2.DIST_L1
+            dt = cv2.distanceTransform(m, dist_type, 5)
+            out = cv2.normalize(dt, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "symmetry_score":
+            contours = get_in(node, 0)
+            base = get_in(node, 1)
+            vis = _ensure_bgr(base).copy() if base is not None else src_bgr.copy()
+            gray_src = _ensure_gray(src_bgr)
+            if contours is None:
+                contours = []
+            min_a = float(p.get("min_area", 180))
+            max_a = float(p.get("max_area", 45000))
+            min_asp = float(p.get("min_aspect", 0.55))
+            min_circ = float(p.get("min_circ", 0.45))
+            min_c = float(p.get("min_inner_contrast", 14.0))
+            kept_s: list[np.ndarray] = []
+            for c in contours:
+                if len(c) < 5:
+                    continue
+                area = cv2.contourArea(c)
+                if not (min_a <= area <= max_a):
+                    continue
+                perim = cv2.arcLength(c, True)
+                circ = 4.0 * math.pi * area / (perim * perim) if perim > 1e-3 else 0.0
+                if circ < min_circ:
+                    continue
+                ellipse = cv2.fitEllipse(c)
+                (cx, cy), (w, h), _ = ellipse
+                if w <= 2.0 or h <= 2.0:
+                    continue
+                asp = min(w, h) / max(w, h)
+                if asp < min_asp:
+                    continue
+                x, y, bw, bh = cv2.boundingRect(c)
+                patch = gray_src[max(0, y):min(gray_src.shape[0], y + bh), max(0, x):min(gray_src.shape[1], x + bw)]
+                if patch.size == 0 or float(np.std(patch)) < min_c:
+                    continue
+                kept_s.append(c)
+                if len(self.last_rois) < 6:
+                    self.last_rois.append({
+                        "cx": float(cx), "cy": float(cy), "area": float(area),
+                        "aspect": float(asp), "circ": float(circ), "sol": float(np.std(patch)),
+                        "crop": src_bgr[max(0, y - 4):min(src_bgr.shape[0], y + bh + 4), max(0, x - 4):min(src_bgr.shape[1], x + bw + 4)].copy(),
+                    })
+                cv2.ellipse(vis, ellipse, (60, 255, 110), 2)
+                cv2.putText(vis, f"{circ:.2f}", (x, max(12, y - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (60, 255, 110), 1)
+            self.last_roi_count = len(kept_s)
+            node.last_info = f"Sym={len(kept_s)}"
+            pin_values[node.outputs[0].id] = vis
+            pin_values[node.outputs[1].id] = kept_s
+            return vis
+
+        if op == "roi_crop":
+            contours = get_in(node, 0)
+            base = get_in(node, 1)
+            img_ref = _ensure_bgr(base) if base is not None else src_bgr
+            if not contours:
+                pin_values[node.outputs[0].id] = img_ref
+                return img_ref
+            idx = min(int(p.get("index", 0)), len(contours) - 1)
+            pad = int(p.get("pad", 12))
+            x, y, bw, bh = cv2.boundingRect(contours[idx])
+            y0, y1 = max(0, y - pad), min(img_ref.shape[0], y + bh + pad)
+            x0, x1 = max(0, x - pad), min(img_ref.shape[1], x + bw + pad)
+            crop = img_ref[y0:y1, x0:x1]
+            out = cv2.resize(crop, (img_ref.shape[1], img_ref.shape[0]), interpolation=cv2.INTER_NEAREST) if crop.size > 0 else img_ref
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        if op == "smiley_32x32":
+            contours = get_in(node, 0)
+            img_in = get_in(node, 1)
+            gray_ref = _ensure_gray(img_in) if img_in is not None else _ensure_gray(src_bgr)
+            if not contours:
+                node.last_info = "No ROI"
+                out = np.zeros((32, 32), dtype=np.uint8)
+                pin_values[node.outputs[0].id] = out
+                return out
+
+            # Sort contours by area descending so index=0 picks the primary smiley
+            sorted_c = sorted(contours, key=cv2.contourArea, reverse=True)
+            idx = min(max(0, int(p.get("index", 0))), len(sorted_c) - 1)
+            pad = max(0, int(p.get("pad", 4)))
+            x, y, bw, bh = cv2.boundingRect(sorted_c[idx])
+            if bool(p.get("square_pad", True)):
+                side = max(bw, bh) + 2 * pad
+                cx_r, cy_r = x + bw * 0.5, y + bh * 0.5
+                x0 = max(0, int(round(cx_r - side * 0.5)))
+                y0 = max(0, int(round(cy_r - side * 0.5)))
+                x1 = min(gray_ref.shape[1], int(round(cx_r + side * 0.5)))
+                y1 = min(gray_ref.shape[0], int(round(cy_r + side * 0.5)))
+            else:
+                x0, y0 = max(0, x - pad), max(0, y - pad)
+                x1, y1 = min(gray_ref.shape[1], x + bw + pad), min(gray_ref.shape[0], y + bh + pad)
+
+            crop = gray_ref[y0:y1, x0:x1]
+            if crop.size == 0:
+                out = np.zeros((32, 32), dtype=np.uint8)
+                node.last_info = "Empty"
+                pin_values[node.outputs[0].id] = out
+                return out
+
+            interp = cv2.INTER_AREA if min(crop.shape[:2]) >= 32 else cv2.INTER_LINEAR
+            scaled = cv2.resize(crop, (32, 32), interpolation=interp)
+            mode = int(p.get("mode", 1))
+            if mode == 1:
+                _, out = cv2.threshold(scaled, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+            elif mode == 2:
+                out = cv2.adaptiveThreshold(scaled, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 9, 3)
+            else:
+                out = scaled
+            if bool(p.get("invert", False)):
+                out = cv2.bitwise_not(out)
+            node.last_info = "32x32 OK"
+            pin_values[node.outputs[0].id] = out
+            return out
+
+        return None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "nodes": [
+                {
+                    "id": n.id,
+                    "op": n.op,
+                    "title": n.title,
+                    "pos": n.pos,
+                    "params": n.params,
+                    "bypass": n.bypass,
+                    "inputs": [{"id": p.id, "name": p.name, "kind": p.kind, "pin_type": p.pin_type} for p in n.inputs],
+                    "outputs": [{"id": p.id, "name": p.name, "kind": p.kind, "pin_type": p.pin_type} for p in n.outputs],
+                }
+                for n in self.nodes.values()
+            ],
+            "links": [
+                {
+                    "id": lk.id,
+                    "src_node": lk.src_node,
+                    "src_pin": lk.src_pin,
+                    "dst_node": lk.dst_node,
+                    "dst_pin": lk.dst_pin,
+                }
+                for lk in self.links.values()
+            ],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> VisionGraph:
+        g = cls()
+        max_nid, max_pid, max_lid = 0, 99, 9999
+        for nd in data.get("nodes", []):
+            ins = [PinDef(**p) for p in nd.get("inputs", [])]
+            outs = [PinDef(**p) for p in nd.get("outputs", [])]
+            for p in ins + outs:
+                max_pid = max(max_pid, p.id)
+            n = VisionNode(
+                id=int(nd["id"]),
+                op=nd["op"],
+                title=nd.get("title", nd["op"]),
+                pos=[float(nd["pos"][0]), float(nd["pos"][1])],
+                params=dict(nd.get("params", {})),
+                bypass=bool(nd.get("bypass", False)),
+                inputs=ins,
+                outputs=outs,
+            )
+            g.nodes[n.id] = n
+            max_nid = max(max_nid, n.id)
+        for lk in data.get("links", []):
+            l_obj = VisionLink(
+                id=int(lk["id"]),
+                src_node=int(lk["src_node"]),
+                src_pin=int(lk["src_pin"]),
+                dst_node=int(lk["dst_node"]),
+                dst_pin=int(lk["dst_pin"]),
+            )
+            g.links[l_obj.id] = l_obj
+            max_lid = max(max_lid, l_obj.id)
+        g._next_node_id = max_nid + 1
+        g._next_pin_id = max_pid + 1
+        g._next_link_id = max_lid + 1
+        g.needs_pos_init = True
+        return g
+
+
+def build_default_smiley_graph() -> VisionGraph:
+    """Create a ready-to-run smiley ROI detection pipeline ending in a 32x32 output."""
+    g = VisionGraph()
+    src = g.add_node("source", (20, 60))
+    clahe = g.add_node("clahe", (230, 60))
+    blur = g.add_node("blur", (440, 60))
+    ath = g.add_node("adaptive_thresh", (650, 60))
+    morph = g.add_node("morphology", (230, 290))
+    cnts = g.add_node("find_contours", (440, 290))
+    ell = g.add_node("ellipse_filter", (650, 290))
+    s32 = g.add_node("smiley_32x32", (890, 290))
+    out = g.add_node("output", (1120, 290))
+
+    g.add_link(src.outputs[0].id, clahe.inputs[0].id)
+    g.add_link(clahe.outputs[0].id, blur.inputs[0].id)
+    g.add_link(blur.outputs[0].id, ath.inputs[0].id)
+    g.add_link(ath.outputs[0].id, morph.inputs[0].id)
+    g.add_link(morph.outputs[0].id, cnts.inputs[0].id)
+    g.add_link(cnts.outputs[0].id, ell.inputs[0].id)
+    g.add_link(src.outputs[0].id, ell.inputs[1].id)
+    g.add_link(ell.outputs[1].id, s32.inputs[0].id)
+    g.add_link(clahe.outputs[0].id, s32.inputs[1].id)
+    g.add_link(s32.outputs[0].id, out.inputs[0].id)
+    return g
+
+
+VISION_PRESETS = [
+    "Smiley Adaptive + Ellipse",
+    "Smiley Otsu + Fill Holes",
+    "Color-Invariant Contrast (LAB)",
+    "Hough Circle Detector",
+    "Canny Edge + Convex Hull",
+]
+
+
+def build_preset_graph(preset_idx: int) -> VisionGraph:
+    """Build one of the 5 built-in smiley ROI detection presets."""
+    if preset_idx == 1:
+        g = VisionGraph()
+        src = g.add_node("source", (20, 60))
+        gray = g.add_node("grayscale", (230, 60))
+        gray.params["mode"] = 1  # LAB L
+        gam = g.add_node("gamma", (440, 60))
+        clahe = g.add_node("clahe", (650, 60))
+        th = g.add_node("threshold", (230, 290))
+        fill = g.add_node("fill_holes", (440, 290))
+        blob = g.add_node("blob_filter", (650, 290))
+        cnts = g.add_node("find_contours", (860, 290))
+        ell = g.add_node("ellipse_filter", (860, 60))
+        out = g.add_node("output", (1090, 60))
+        g.add_link(src.outputs[0].id, gray.inputs[0].id)
+        g.add_link(gray.outputs[0].id, gam.inputs[0].id)
+        g.add_link(gam.outputs[0].id, clahe.inputs[0].id)
+        g.add_link(clahe.outputs[0].id, th.inputs[0].id)
+        g.add_link(th.outputs[0].id, fill.inputs[0].id)
+        g.add_link(fill.outputs[0].id, blob.inputs[0].id)
+        g.add_link(blob.outputs[0].id, cnts.inputs[0].id)
+        g.add_link(cnts.outputs[0].id, ell.inputs[0].id)
+        g.add_link(src.outputs[0].id, ell.inputs[1].id)
+        g.add_link(ell.outputs[0].id, out.inputs[0].id)
+        return g
+
+    if preset_idx == 2:
+        g = VisionGraph()
+        src = g.add_node("source", (20, 60))
+        gray = g.add_node("grayscale", (230, 60))
+        gray.params["mode"] = 4  # RGB Max-Min Contrast
+        norm = g.add_node("normalize", (440, 60))
+        blur = g.add_node("blur", (650, 60))
+        ath = g.add_node("adaptive_thresh", (230, 290))
+        morph = g.add_node("morphology", (440, 290))
+        cnts = g.add_node("find_contours", (650, 290))
+        sym = g.add_node("symmetry_score", (870, 290))
+        out = g.add_node("output", (1100, 290))
+        g.add_link(src.outputs[0].id, gray.inputs[0].id)
+        g.add_link(gray.outputs[0].id, norm.inputs[0].id)
+        g.add_link(norm.outputs[0].id, blur.inputs[0].id)
+        g.add_link(blur.outputs[0].id, ath.inputs[0].id)
+        g.add_link(ath.outputs[0].id, morph.inputs[0].id)
+        g.add_link(morph.outputs[0].id, cnts.inputs[0].id)
+        g.add_link(cnts.outputs[0].id, sym.inputs[0].id)
+        g.add_link(src.outputs[0].id, sym.inputs[1].id)
+        g.add_link(sym.outputs[0].id, out.inputs[0].id)
+        return g
+
+    if preset_idx == 3:
+        g = VisionGraph()
+        src = g.add_node("source", (30, 140))
+        clahe = g.add_node("clahe", (250, 140))
+        blur = g.add_node("blur", (470, 140))
+        blur.params["method"] = 1  # Median
+        hc = g.add_node("hough_circles", (690, 140))
+        out = g.add_node("output", (920, 140))
+        g.add_link(src.outputs[0].id, clahe.inputs[0].id)
+        g.add_link(clahe.outputs[0].id, blur.inputs[0].id)
+        g.add_link(blur.outputs[0].id, hc.inputs[0].id)
+        g.add_link(hc.outputs[0].id, out.inputs[0].id)
+        return g
+
+    if preset_idx == 4:
+        g = VisionGraph()
+        src = g.add_node("source", (20, 60))
+        clahe = g.add_node("clahe", (230, 60))
+        blur = g.add_node("blur", (440, 60))
+        canny = g.add_node("canny", (650, 60))
+        morph = g.add_node("morphology", (230, 290))
+        cnts = g.add_node("find_contours", (440, 290))
+        hull = g.add_node("convex_hull", (650, 290))
+        ell = g.add_node("ellipse_filter", (870, 290))
+        out = g.add_node("output", (1090, 290))
+        g.add_link(src.outputs[0].id, clahe.inputs[0].id)
+        g.add_link(clahe.outputs[0].id, blur.inputs[0].id)
+        g.add_link(blur.outputs[0].id, canny.inputs[0].id)
+        g.add_link(canny.outputs[0].id, morph.inputs[0].id)
+        g.add_link(morph.outputs[0].id, cnts.inputs[0].id)
+        g.add_link(cnts.outputs[0].id, hull.inputs[0].id)
+        g.add_link(hull.outputs[0].id, ell.inputs[0].id)
+        g.add_link(src.outputs[0].id, ell.inputs[1].id)
+        g.add_link(ell.outputs[0].id, out.inputs[0].id)
+        return g
+
+    return build_default_smiley_graph()
+
+
+def save_vision_graph(graph: VisionGraph, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(graph.to_dict(), indent=2), encoding="utf-8")
+
+
+def load_vision_graph(path: Path) -> VisionGraph:
+    return VisionGraph.from_dict(json.loads(path.read_text(encoding="utf-8")))
+
+
+def _ensure_bgr(img: np.ndarray) -> np.ndarray:
+    if img.ndim == 2:
+        return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+    if img.shape[2] == 4:
+        return cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
+    return img
+
+
+def _ensure_gray(img: np.ndarray) -> np.ndarray:
+    if img.ndim == 2:
+        return img
+    return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+
+
+def read_gl_texture_bgr(tex: moderngl.Texture) -> np.ndarray:
+    """Read a ModernGL RGBA texture into a top-down BGR uint8 numpy array."""
+    w, h = tex.size
+    raw = np.frombuffer(tex.read(), dtype=np.uint8).reshape((h, w, 4))
+    # Flip vertically (OpenGL bottom-up -> OpenCV top-down) and RGBA -> BGR
+    return raw[::-1, :, [2, 1, 0]].copy()
+
+
+def upload_bgr_to_gl_texture(
+    ctx: moderngl.Context,
+    tex: moderngl.Texture | None,
+    bgr: np.ndarray,
+) -> moderngl.Texture:
+    """Upload a top-down BGR/Gray uint8 array into a reusable RGBA ModernGL texture."""
+    img_bgr = _ensure_bgr(bgr)
+    h, w = img_bgr.shape[:2]
+    rgba = np.empty((h, w, 4), dtype=np.uint8)
+    rgba[:, :, 0] = img_bgr[::-1, :, 2]
+    rgba[:, :, 1] = img_bgr[::-1, :, 1]
+    rgba[:, :, 2] = img_bgr[::-1, :, 0]
+    rgba[:, :, 3] = 255
+    filt = (moderngl.NEAREST, moderngl.NEAREST) if (w <= 64 and h <= 64) else (moderngl.LINEAR, moderngl.LINEAR)
+    if tex is None or tex.size != (w, h):
+        if tex is not None:
+            tex.release()
+        tex = ctx.texture((w, h), 4, rgba.tobytes())
+        tex.filter = filt
+    else:
+        tex.filter = filt
+        tex.write(rgba.tobytes())
+    return tex
