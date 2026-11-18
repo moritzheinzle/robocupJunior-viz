@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 import numpy as np
 
+from rcj_sim.dataset_exporter import randomize_victim_in_place
 from rcj_sim.maze_generator import GeneratorConfig, generate_rcjmaze_2027, save_rcjmaze_json
 from rcj_sim.maze_schema import SmileyStyle, VictimSpec, load_maze
 from rcj_sim.mesh_builder import build_robot_meshes
@@ -35,6 +36,16 @@ def test_valid_smiley_circle_only_background() -> None:
     pbr = generate_victim_pbr(v, size=128)
     assert tuple(int(c) for c in pbr.albedo[10, 10, :3]) == (245, 245, 245)
     assert tuple(int(c) for c in pbr.albedo[64, 64, :3]) == (255, 204, 0)
+
+    # Verify in-place randomization works for both smiley and cognitive victims (named ring colors)
+    randomize_victim_in_place(v, vary_subtype=True)
+    pbr2 = generate_victim_pbr(v, size=96)
+    assert pbr2.albedo.shape == (96, 96, 4)
+
+    vc = VictimSpec(id="vc_test", col=0, row=0, wall_side="north", type="cognitive", subtype="harmed")
+    randomize_victim_in_place(vc, vary_subtype=True)
+    pbr_c = generate_victim_pbr(vc, size=96)
+    assert pbr_c.albedo.shape == (96, 96, 4)
 
 
 def test_step_robot_bounds_and_outward_winding() -> None:

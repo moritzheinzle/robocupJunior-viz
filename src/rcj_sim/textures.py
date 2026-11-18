@@ -31,8 +31,21 @@ def _height_to_normal(height: np.ndarray, strength: float = 2.0) -> np.ndarray:
     return np.clip(rgb * 255.0, 0, 255).astype(np.uint8)
 
 
+_NAMED_COLORS: dict[str, tuple[int, int, int]] = {
+    "black": (30, 30, 30),
+    "red": (211, 47, 47),
+    "yellow": (251, 192, 45),
+    "green": (56, 142, 60),
+    "blue": (25, 118, 210),
+    "white": (245, 245, 245),
+}
+
+
 def _hex_to_rgb(hex_str: str) -> tuple[int, int, int]:
-    h = hex_str.lstrip("#")
+    key = hex_str.strip().lower()
+    if key in _NAMED_COLORS:
+        return _NAMED_COLORS[key]
+    h = key.lstrip("#")
     if len(h) == 3:
         h = "".join(c * 2 for c in h)
     return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))

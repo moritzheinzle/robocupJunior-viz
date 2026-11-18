@@ -259,6 +259,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 victim_items[v.id] = v_item
 
         maze = new_maze
+        globals()["_last_sim_sig"] = None
         white_floor_item = new_white_item
         wall_item = new_wall_item
         posts_item = new_posts_item
@@ -343,22 +344,38 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
         win_w, win_h = glfw.get_window_size(window)
 
         if ui_state.active_workspace == 0:
-            # 1. Shadow passes (overhead diffuser + robot side LEDs)
-            renderer.render_shadow_map(robot_model, led_pos=led_pos, led_dir=led_dir, lighting=lighting)
-
-            # 2. Dual 160-deg Fisheye offscreen passes
-            rig.render(
-                renderer=renderer,
-                left_pos=l_pos,
-                left_rot=l_rot,
-                right_pos=r_pos,
-                right_rot=r_rot,
-                robot_model=robot_model,
-                led_pos=led_pos,
-                led_dir=led_dir,
-                lighting=lighting,
-                params=fisheye,
+            # 1. Shadow & Fisheye passes (skip when robot, lights, lens & maze are unchanged)
+            ol0 = lighting.overhead_lights[0] if lighting.overhead_lights else None
+            scene_sig = (
+                round(robot.x, 4), round(robot.z, 4), round(robot.yaw_rad, 4),
+                len(renderer.static_items),
+                round(lighting.shadow_softness, 2), round(lighting.led_left_brightness, 2),
+                round(lighting.led_right_brightness, 2), round(lighting.exposure, 2),
+                round(lighting.surface_noise, 2),
+                len(lighting.overhead_lights),
+                round(ol0.offset_x, 3) if ol0 else 0.0,
+                round(ol0.offset_z, 3) if ol0 else 0.0,
+                round(ol0.height, 3) if ol0 else 0.0,
+                round(ol0.intensity, 2) if ol0 else 0.0,
+                round(fisheye.fov_deg, 1), round(fisheye.k1, 4), round(fisheye.k2, 4),
             )
+            if globals().get("_last_sim_sig") != scene_sig:
+                globals()["_last_sim_sig"] = scene_sig
+                renderer.render_shadow_map(robot_model, led_pos=led_pos, led_dir=led_dir, lighting=lighting)
+
+                # 2. Dual 160-deg Fisheye offscreen passes
+                rig.render(
+                    renderer=renderer,
+                    left_pos=l_pos,
+                    left_rot=l_rot,
+                    right_pos=r_pos,
+                    right_rot=r_rot,
+                    robot_model=robot_model,
+                    led_pos=led_pos,
+                    led_dir=led_dir,
+                    lighting=lighting,
+                    params=fisheye,
+                )
 
             # 3. Main 3rd-person viewport pass into resizable dockable 3D Viewport FBO
             if ui_state.follow_robot:
@@ -651,6 +668,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                         randomize_victim_in_place(v, vary_subtype=(ui_state.victim_view_idx == 0))
                         if v.id in victim_items:
                             refresh_victim_gpu_material(renderer, victim_items[v.id], v)  # type: ignore[arg-type]
+                            globals()["_last_sim_sig"] = None
 
                 globals()["_last_victim_grain"] = sp.grain_sigma
                 globals()["_last_victim_jpeg"] = sp.jpeg_quality

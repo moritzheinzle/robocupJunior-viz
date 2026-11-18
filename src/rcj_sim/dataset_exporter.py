@@ -457,7 +457,7 @@ def randomize_victim_in_place(
 def refresh_victim_gpu_material(renderer: PBRRenderer, v_item: GPUDrawItem, v: VictimSpec) -> None:
     """Re-upload a victim's PBR texture set and release its previous GPU textures."""
     old_mat = v_item.material
-    v_item.material = renderer.upload_material(generate_victim_pbr(v, size=128), metallic=0.0, repeat=False)
+    v_item.material = renderer.upload_material(generate_victim_pbr(v, size=96), metallic=0.0, repeat=False)
     old_mat.albedo.release()
     old_mat.roughness.release()
     old_mat.normal.release()
