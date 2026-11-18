@@ -203,3 +203,21 @@ def test_undistort_calib_node() -> None:
     assert res.shape == grid.shape
     assert not np.array_equal(res, grid)
     assert "FOV=160" in ud.last_info
+
+
+def test_vision_state_multitab_prototyping() -> None:
+    from rcj_sim.vision_ui import VisionState
+
+    vs = VisionState()
+    assert len(vs.tabs) == 1
+    vs.source_mode = 4
+    t2 = vs.add_tab(clone_current=True)
+    assert len(vs.tabs) == 2
+    assert vs.active_tab_idx == 1
+    assert t2.source_mode == 4
+    assert t2.graph is not vs.tabs[0].graph
+    vs.source_mode = 0
+    assert vs.tabs[0].source_mode == 4
+    vs.close_tab(1)
+    assert len(vs.tabs) == 1
+    assert vs.source_mode == 4

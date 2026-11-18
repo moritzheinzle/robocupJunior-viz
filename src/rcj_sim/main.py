@@ -302,7 +302,10 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
     space_was_down = False
 
     while not glfw.window_should_close(window):
-        glfw.poll_events()
+        if ui_state.active_workspace == 0 or robot.auto_explore:
+            glfw.poll_events()
+        else:
+            glfw.wait_events_timeout(0.016)
         impl.process_inputs()
 
         now = time.perf_counter()
@@ -311,37 +314,48 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
         fps_smooth = fps_smooth * 0.9 + (1.0 / dt) * 0.1
 
         io = imgui.get_io()
-        orbit.handle_mouse(window, io.want_capture_mouse and not ui_state.sim_view_hovered)
+        need_3d_sim = (
+            ui_state.active_workspace == 0
+            or robot.auto_explore
+            or (ui_state.active_workspace == 3 and ui_state.vision.source_mode in (1, 2, 3))
+        )
+        if ui_state.active_workspace == 0:
+            orbit.handle_mouse(window, io.want_capture_mouse and not ui_state.sim_view_hovered)
 
         # Keyboard controls (WASD / Arrows + Space for Auto-Explore)
         fwd_in = 0.0
         turn_in = 0.0
         if not io.want_capture_keyboard:
-            if glfw.get_key(window, glfw.KEY_W) == glfw.PRESS or glfw.get_key(window, glfw.KEY_UP) == glfw.PRESS:
-                fwd_in += 1.0
-            if glfw.get_key(window, glfw.KEY_S) == glfw.PRESS or glfw.get_key(window, glfw.KEY_DOWN) == glfw.PRESS:
-                fwd_in -= 1.0
-            if glfw.get_key(window, glfw.KEY_A) == glfw.PRESS or glfw.get_key(window, glfw.KEY_LEFT) == glfw.PRESS:
-                turn_in += 1.0
-            if glfw.get_key(window, glfw.KEY_D) == glfw.PRESS or glfw.get_key(window, glfw.KEY_RIGHT) == glfw.PRESS:
-                turn_in -= 1.0
+            if ui_state.active_workspace == 0:
+                if glfw.get_key(window, glfw.KEY_W) == glfw.PRESS or glfw.get_key(window, glfw.KEY_UP) == glfw.PRESS:
+                    fwd_in += 1.0
+                if glfw.get_key(window, glfw.KEY_S) == glfw.PRESS or glfw.get_key(window, glfw.KEY_DOWN) == glfw.PRESS:
+                    fwd_in -= 1.0
+                if glfw.get_key(window, glfw.KEY_A) == glfw.PRESS or glfw.get_key(window, glfw.KEY_LEFT) == glfw.PRESS:
+                    turn_in += 1.0
+                if glfw.get_key(window, glfw.KEY_D) == glfw.PRESS or glfw.get_key(window, glfw.KEY_RIGHT) == glfw.PRESS:
+                    turn_in -= 1.0
 
             space_down = glfw.get_key(window, glfw.KEY_SPACE) == glfw.PRESS
             if space_down and not space_was_down:
                 robot.auto_explore = not robot.auto_explore
             space_was_down = space_down
 
-        robot.update(dt, fwd_in, turn_in)
-        if ui_state.live_server.running and not robot.auto_explore:
-            with ui_state.live_server.state.lock:
-                ext_pose = ui_state.live_server.state.pose
-                if ext_pose is not None:
-                    robot.x = float(ext_pose.get("x", robot.x))
-                    robot.z = float(ext_pose.get("z", robot.z))
-                    if "yaw_deg" in ext_pose:
-                        robot.yaw_rad = math.radians(float(ext_pose["yaw_deg"]))
-        robot_model = robot.model_matrix()
-        l_pos, l_rot, r_pos, r_rot, led_pos, led_dir = robot.side_cameras_and_leds()
+        if need_3d_sim:
+            robot.update(dt, fwd_in, turn_in)
+            if ui_state.live_server.running and not robot.auto_explore:
+                with ui_state.live_server.state.lock:
+                    ext_pose = ui_state.live_server.state.pose
+                    if ext_pose is not None:
+                        robot.x = float(ext_pose.get("x", robot.x))
+                        robot.z = float(ext_pose.get("z", robot.z))
+                        if "yaw_deg" in ext_pose:
+                            robot.yaw_rad = math.radians(float(ext_pose["yaw_deg"]))
+            robot_model = robot.model_matrix()
+            l_pos, l_rot, r_pos, r_rot, led_pos, led_dir = robot.side_cameras_and_leds()
+        else:
+            robot_model = robot.model_matrix()
+            l_pos = l_rot = r_pos = r_rot = led_pos = led_dir = None  # type: ignore[assignment]
 
         fb_w, fb_h = glfw.get_framebuffer_size(window)
         win_w, win_h = glfw.get_window_size(window)
@@ -361,6 +375,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 round(ol0.height, 3) if ol0 else 0.0,
                 round(ol0.intensity, 2) if ol0 else 0.0,
                 round(fisheye.fov_deg, 1), round(fisheye.k1, 4), round(fisheye.k2, 4),
+                fisheye.circular_mask,
             )
             if globals().get("_last_sim_sig") != scene_sig:
                 globals()["_last_sim_sig"] = scene_sig
@@ -479,35 +494,57 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                         vs.left_label, vs.right_label = "Ext Left (Processed)", "Ext Right (Processed)"
                 elif sm == 4:
                     cm5_bgr, cm5_seq = ui_state.pi_calib.latest_bgr()
-                    src_bgr = cm5_bgr if cm5_bgr is not None else np.zeros((480, 640, 3), dtype=np.uint8)
-                    out_bgr, _ = vs.graph.evaluate_cached(src_bgr, (cm5_seq << 3) | 4)
-                    disp_l = src_bgr
-                    raw_r = (
-                        vs.graph.node_previews[vs.selected_node_id]
-                        if (vs.inspect_selected_node and vs.selected_node_id in vs.graph.node_previews)
-                        else out_bgr
-                    )
-                    disp_r = (
-                        cv2.resize(raw_r, (256, 256), interpolation=cv2.INTER_NEAREST)
-                        if max(raw_r.shape[:2]) <= 64
-                        else raw_r
-                    )
-                    vs.left_label = "CM5 Cam Left (Raw)"
-                    vs.right_label = f"CM5 Output ({raw_r.shape[1]}x{raw_r.shape[0]})"
+                    frame_key = (cm5_seq << 3) | 4
+                    inspect_key = (vs.inspect_selected_node, vs.selected_node_id, vs.active_tab_idx)
+                    if (
+                        vs.graph.is_cache_valid(frame_key)
+                        and globals().get("_vision_inspect_key") == inspect_key
+                        and globals().get("_vision_tex_l") is not None
+                        and globals().get("_vision_tex_r") is not None
+                    ):
+                        disp_l = disp_r = None
+                    else:
+                        globals()["_vision_inspect_key"] = inspect_key
+                        src_bgr = cm5_bgr if cm5_bgr is not None else np.zeros((480, 640, 3), dtype=np.uint8)
+                        out_bgr, _ = vs.graph.evaluate_cached(src_bgr, frame_key)
+                        disp_l = src_bgr
+                        raw_r = (
+                            vs.graph.node_previews[vs.selected_node_id]
+                            if (vs.inspect_selected_node and vs.selected_node_id in vs.graph.node_previews)
+                            else out_bgr
+                        )
+                        disp_r = (
+                            cv2.resize(raw_r, (256, 256), interpolation=cv2.INTER_NEAREST)
+                            if max(raw_r.shape[:2]) <= 64
+                            else raw_r
+                        )
+                        vs.left_label = "CM5 Cam Left (Raw)"
+                        vs.right_label = f"CM5 Output ({raw_r.shape[1]}x{raw_r.shape[0]})"
                 elif sm == 5:
                     with ui_state.live_server.state.lock:
                         ext = ui_state.live_server.state.right_cam_bgr
                         seq = ui_state.live_server.state.right_cam_seq
                         src_bgr = ext.copy() if ext is not None else np.zeros((240, 320, 3), dtype=np.uint8)
-                    out_bgr, _ = vs.graph.evaluate_cached(src_bgr, (seq << 3) | sm)
-                    disp_l = src_bgr
-                    disp_r = (
-                        vs.graph.node_previews[vs.selected_node_id]
-                        if (vs.inspect_selected_node and vs.selected_node_id in vs.graph.node_previews)
-                        else out_bgr
-                    )
-                    vs.left_label = "Ext Right (Raw)"
-                    vs.right_label = "Pipeline Output"
+                    frame_key = (seq << 3) | sm
+                    inspect_key = (vs.inspect_selected_node, vs.selected_node_id, vs.active_tab_idx)
+                    if (
+                        vs.graph.is_cache_valid(frame_key)
+                        and globals().get("_vision_inspect_key") == inspect_key
+                        and globals().get("_vision_tex_l") is not None
+                        and globals().get("_vision_tex_r") is not None
+                    ):
+                        disp_l = disp_r = None
+                    else:
+                        globals()["_vision_inspect_key"] = inspect_key
+                        out_bgr, _ = vs.graph.evaluate_cached(src_bgr, frame_key)
+                        disp_l = src_bgr
+                        disp_r = (
+                            vs.graph.node_previews[vs.selected_node_id]
+                            if (vs.inspect_selected_node and vs.selected_node_id in vs.graph.node_previews)
+                            else out_bgr
+                        )
+                        vs.left_label = "Ext Right (Raw)"
+                        vs.right_label = "Pipeline Output"
                 elif sm == 1:
                     l_bgr = read_gl_texture_bgr(rig.left.out_tex)
                     r_bgr = read_gl_texture_bgr(rig.right.out_tex)

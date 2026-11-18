@@ -152,6 +152,7 @@ class _PiCalibServerState:
         self.camera: int = int(args.camera)
         self.width: int = int(args.width)
         self.height: int = int(args.height)
+        self.fps: int = max(1, min(60, int(getattr(args, "fps", 15))))
         self.cols: int = int(args.cols)
         self.rows: int = int(args.rows)
         self.square_mm: float = float(args.square_mm)
@@ -287,13 +288,15 @@ class _PiCalibServerState:
                         self._publish_jpeg(buf.tobytes())
             else:
                 self._publish_jpeg(p.read_bytes())
-            time.sleep(0.08)
+            with self.lock:
+                fps = max(1, min(60, self.fps))
+            time.sleep(1.0 / fps)
 
     def _run_mjpeg_vid_loop(self) -> None:
         assert self._vid_cli is not None
         while self.running:
             with self.lock:
-                cam, w, h = self.camera, self.width, self.height
+                cam, w, h, fps = self.camera, self.width, self.height, max(1, min(60, self.fps))
                 self._cfg_dirty = False
             cmd = [
                 self._vid_cli,
@@ -304,7 +307,7 @@ class _PiCalibServerState:
                 "--height",
                 str(h),
                 "--framerate",
-                "15",
+                str(fps),
                 "--codec",
                 "mjpeg",
                 "-t",
@@ -414,6 +417,7 @@ def _make_calib_handler(state: _PiCalibServerState):
                         "camera": state.camera,
                         "width": state.width,
                         "height": state.height,
+                        "fps": state.fps,
                         "cols": state.cols,
                         "rows": state.rows,
                         "square_mm": state.square_mm,
@@ -481,6 +485,9 @@ def _make_calib_handler(state: _PiCalibServerState):
                         cam_changed = True
                     if "height" in data and max(120, int(data["height"])) != state.height:
                         state.height = max(120, int(data["height"]))
+                        cam_changed = True
+                    if "fps" in data and max(1, min(60, int(data["fps"]))) != state.fps:
+                        state.fps = max(1, min(60, int(data["fps"])))
                         cam_changed = True
                     if "cols" in data:
                         state.cols = max(3, int(data["cols"]))
@@ -660,6 +667,7 @@ def main() -> None:
     ap.add_argument("--serve", action="store_true", help="Run HTTP livestream & remote calibration server")
     ap.add_argument("--bind", default="0.0.0.0", help="Server bind address")
     ap.add_argument("--port", type=int, default=8766, help="Server HTTP port")
+    ap.add_argument("--fps", type=int, default=15, help="Target stream framerate (1..60)")
     args = ap.parse_args()
     if args.serve:
         run_calib_server(args)

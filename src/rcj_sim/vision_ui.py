@@ -40,30 +40,115 @@ CAT_COLORS: dict[str, tuple[float, float, float, float]] = {
     "Edges": (0.36, 0.54, 0.86, 1.0),
     "Combine": (0.45, 0.55, 0.65, 1.0),
     "Logic": (0.82, 0.42, 0.22, 1.0),
+    "Enhance": (0.14, 0.62, 0.68, 1.0),
     "ROI / Smiley": (0.16, 0.68, 0.42, 1.0),
 }
 
 
 @dataclass
-class VisionState:
+class VisionTab:
+    name: str = "Proto 1"
     graph: VisionGraph = field(default_factory=build_default_smiley_graph)
     source_mode: int = 0
     preset_idx: int = 0
+    selected_node_id: int | None = None
+    editor_ctx: Any = None
+    pending_fit: bool = True
+
+
+@dataclass
+class VisionState:
+    tabs: list[VisionTab] = field(default_factory=lambda: [VisionTab(name="Proto 1")])
+    active_tab_idx: int = 0
     dual_show_raw: bool = False
     inspect_selected_node: bool = True
-    selected_node_id: int | None = None
     preset_name: str = "smiley_default.json"
     status_msg: str = ""
-    editor_ctx: Any = None
     left_tex_glo: int = 0
     right_tex_glo: int = 0
     roi_crop_glos: list[int] = field(default_factory=list)
     left_label: str = "Raw Source"
     right_label: str = "Pipeline Output"
     right_aspect: float = 4.0 / 3.0
-    pending_fit: bool = True
     context_spawn_pos: tuple[float, float] = (280.0, 180.0)
     context_link_id: int = 0
+    _tab_seq: int = 1
+
+    @property
+    def active_tab(self) -> VisionTab:
+        if not self.tabs:
+            self.tabs.append(VisionTab(name="Proto 1"))
+        self.active_tab_idx = max(0, min(self.active_tab_idx, len(self.tabs) - 1))
+        return self.tabs[self.active_tab_idx]
+
+    @property
+    def graph(self) -> VisionGraph:
+        return self.active_tab.graph
+
+    @graph.setter
+    def graph(self, g: VisionGraph) -> None:
+        self.active_tab.graph = g
+
+    @property
+    def source_mode(self) -> int:
+        return self.active_tab.source_mode
+
+    @source_mode.setter
+    def source_mode(self, val: int) -> None:
+        self.active_tab.source_mode = int(val)
+
+    @property
+    def preset_idx(self) -> int:
+        return self.active_tab.preset_idx
+
+    @preset_idx.setter
+    def preset_idx(self, val: int) -> None:
+        self.active_tab.preset_idx = int(val)
+
+    @property
+    def selected_node_id(self) -> int | None:
+        return self.active_tab.selected_node_id
+
+    @selected_node_id.setter
+    def selected_node_id(self, val: int | None) -> None:
+        self.active_tab.selected_node_id = val
+
+    @property
+    def editor_ctx(self) -> Any:
+        return self.active_tab.editor_ctx
+
+    @editor_ctx.setter
+    def editor_ctx(self, ctx: Any) -> None:
+        self.active_tab.editor_ctx = ctx
+
+    @property
+    def pending_fit(self) -> bool:
+        return self.active_tab.pending_fit
+
+    @pending_fit.setter
+    def pending_fit(self, val: bool) -> None:
+        self.active_tab.pending_fit = bool(val)
+
+    def add_tab(self, clone_current: bool = False) -> VisionTab:
+        self._tab_seq += 1
+        cur = self.active_tab
+        g = VisionGraph.from_dict(cur.graph.to_dict()) if clone_current else build_default_smiley_graph()
+        g.set_source_mode(cur.source_mode)
+        tab = VisionTab(
+            name=f"Proto {self._tab_seq}",
+            graph=g,
+            source_mode=cur.source_mode,
+            preset_idx=cur.preset_idx if clone_current else 0,
+        )
+        self.tabs.append(tab)
+        self.active_tab_idx = len(self.tabs) - 1
+        return tab
+
+    def close_tab(self, idx: int) -> None:
+        if len(self.tabs) <= 1 or not (0 <= idx < len(self.tabs)):
+            return
+        self.tabs.pop(idx)
+        self.active_tab_idx = max(0, min(self.active_tab_idx, len(self.tabs) - 1))
 
 
 def _pin_color(pin_type: str) -> tuple[float, float, float, float]:
@@ -331,6 +416,33 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
 
     # ---- WINDOW 2: 2D OpenCV Node Graph ----
     if imgui.begin("Vision Node Graph"):
+        # Prototyping Tab Bar
+        close_idx: int | None = None
+        for idx, tab in enumerate(state.tabs):
+            if idx > 0:
+                imgui.same_line()
+            is_act = idx == state.active_tab_idx
+            if is_act:
+                imgui.push_style_color(imgui.Col_.button, (0.01, 0.52, 0.78, 1.0))
+                imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
+            if imgui.button(f"{tab.name}##vtab{idx}"):
+                state.active_tab_idx = idx
+            if is_act:
+                imgui.pop_style_color(2)
+            if len(state.tabs) > 1:
+                imgui.same_line(spacing=2.0)
+                if imgui.small_button(f"x##vtabc{idx}"):
+                    close_idx = idx
+        if close_idx is not None:
+            state.close_tab(close_idx)
+        imgui.same_line()
+        if imgui.small_button("+ Tab"):
+            state.add_tab(clone_current=False)
+        imgui.same_line()
+        if imgui.small_button("Clone"):
+            state.add_tab(clone_current=True)
+        imgui.separator()
+
         if imgui.button("+ Add Node"):
             imgui.open_popup("##AddVisionNodePopup")
         if imgui.begin_popup("##AddVisionNodePopup"):

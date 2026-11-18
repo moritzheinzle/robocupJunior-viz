@@ -49,7 +49,8 @@ class PiCalibState:
     port: int = 8766
     remote_dir: str = "~/rcj-calib"
     camera: int = 0
-    res_idx: int = 0  # 0=640x480, 1=800x600, 2=1280x720
+    res_idx: int = 0  # 0=640x480, 1=1296x972, 2=2592x1944
+    target_fps: int = 15
     cols: int = 9
     rows: int = 6
     square_mm: float = 25.0
@@ -146,6 +147,7 @@ def push_pi_config(state: PiCalibState) -> None:
         "camera": int(state.camera),
         "width": w,
         "height": h,
+        "fps": max(1, min(60, int(state.target_fps))),
         "cols": int(state.cols),
         "rows": int(state.rows),
         "square_mm": float(state.square_mm),
@@ -333,7 +335,7 @@ def start_pi_stream_polling(state: PiCalibState, root_dir: Path | None = None) -
                         state.stream_aspect = rgb.shape[1] / max(float(rgb.shape[0]), 1.0)
             except Exception:
                 pass
-            time.sleep(0.04)
+            time.sleep(1.0 / max(1, min(60, int(state.target_fps))))
 
     t = threading.Thread(target=_poll, daemon=True)
     state._poll_thread = t
@@ -390,7 +392,7 @@ def deploy_and_start_on_pi(state: PiCalibState, root_dir: Path) -> None:
                 f"if [ -f {rdir}/calib_server.pid ]; then kill $(cat {rdir}/calib_server.pid) 2>/dev/null || true; fi; "
                 f"sleep 0.2; "
                 f"setsid python3 {rdir}/pi_libcamera_calib.py --serve --port {port} "
-                f"--camera {state.camera} --width {w} --height {h} "
+                f"--camera {state.camera} --width {w} --height {h} --fps {max(1, min(60, int(state.target_fps)))} "
                 f"--cols {state.cols} --rows {state.rows} --square-mm {state.square_mm} "
                 f"--model {state.model_name} --board-dir {rdir}/calib_boards "
                 f"--out {rdir}/fisheye_calib.json > {rdir}/calib_server.log 2>&1 < /dev/null & "
@@ -493,6 +495,8 @@ def draw_cm5_tab(state: PiCalibState, root_dir: Path) -> None:
         ["640 x 480 (4:3 Full)", "1296 x 972 (4:3 Full)", "2592 x 1944 (4:3 Max)"],
     )
     changed |= c_res
+    c_fps, state.target_fps = imgui.slider_int("Target FPS##cm5", int(state.target_fps), 1, 60, "%d fps")
+    changed |= c_fps
     c_ov, state.detect_overlay = imgui.checkbox("Corner Overlay##cm5", state.detect_overlay)
     changed |= c_ov
 
