@@ -127,3 +127,32 @@ def test_algorithmic_smiley_classifier_node() -> None:
             cv2.line(img, (10, 21), (22, 21), (20, 20, 20), 2)
         g.evaluate(img)
         assert sa.last_info == expected
+
+
+def test_multiple_independent_channel_split_nodes() -> None:
+    g = VisionGraph()
+    src = g.add_node("source", (0, 0))
+    cs0 = g.add_node("channel_split", (160, 0))
+    cs1 = g.add_node("channel_split", (160, 120))
+    cs2 = g.add_node("channel_split", (160, 240))
+    cs0.params["channel"] = 0
+    cs1.params["channel"] = 1
+    cs2.params["channel"] = 2
+    assert cs0.params is not cs1.params and cs1.params is not cs2.params
+
+    bw = g.add_node("bitwise", (340, 60))
+    bw.params["op"] = 2  # OR
+    out = g.add_node("output", (500, 60))
+    g.add_link(src.outputs[0].id, cs0.inputs[0].id)
+    g.add_link(src.outputs[0].id, cs1.inputs[0].id)
+    g.add_link(src.outputs[0].id, cs2.inputs[0].id)
+    g.add_link(cs0.outputs[0].id, bw.inputs[0].id)
+    g.add_link(cs2.outputs[0].id, bw.inputs[1].id)
+    g.add_link(bw.outputs[0].id, out.inputs[0].id)
+
+    img = np.zeros((16, 16, 3), dtype=np.uint8)
+    img[:, :, 0] = 10
+    img[:, :, 1] = 50
+    img[:, :, 2] = 200
+    res = g.evaluate(img)
+    assert int(res.mean()) == (10 | 200)

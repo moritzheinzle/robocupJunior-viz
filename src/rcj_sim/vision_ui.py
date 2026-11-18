@@ -87,7 +87,8 @@ def _draw_node_params(node: VisionNode) -> None:
     elif op == "color_convert":
         _, p["space"] = imgui.combo("Space##cc", int(p.get("space", 0)), ["HSV", "LAB", "YCrCb"])
     elif op == "channel_split":
-        _, p["channel"] = imgui.slider_int("Ch##cs", int(p.get("channel", 0)), 0, 2)
+        ch = max(0, min(2, int(p.get("channel", 0))))
+        _, p["channel"] = imgui.combo("Ch##cs", ch, ["0 (B / H / L / Y)", "1 (G / S / A / Cr)", "2 (R / V / B / Cb)"])
     elif op == "clahe":
         _, p["clip_limit"] = imgui.slider_float("Clip##cl", float(p.get("clip_limit", 2.5)), 0.5, 12.0, "%.1f")
         _, p["tile_grid"] = imgui.slider_int("Grid##cl", int(p.get("tile_grid", 8)), 2, 24)
@@ -483,7 +484,9 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
                     ed.end_pin()
 
             params_before = dict(node.params)
+            imgui.push_id(node.id)
             _draw_node_params(node)
+            imgui.pop_id()
             if node.params != params_before:
                 state.graph.mark_dirty()
             ed.end_node()
