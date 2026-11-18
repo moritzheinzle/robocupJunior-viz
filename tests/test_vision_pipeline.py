@@ -351,3 +351,20 @@ def test_preset8_topo_order_runs_onnx_before_cognitive_rings(tmp_path) -> None:
     g.evaluate(bgr)
     cog_node = next(n for n in g.nodes.values() if n.op == "cognitive_rings")
     assert "UNHARMED (0)" in cog_node.last_info, f"Expected UNHARMED (0), got {cog_node.last_info}"
+
+
+def test_cpp_export_full_cognitive_and_cm5_streamer_present():
+    from pathlib import Path
+    from rcj_sim.vision_cpp_export import export_graph_to_cpp
+
+    g = build_preset_graph(8)
+    cpp = export_graph_to_cpp(g)
+    for token in ("PipelineResult", "run_vision_pipeline_ex", "cv::dnn::readNetFromONNX", "cv::Canny", "cv::floodFill", "CNN: "):
+        assert token in cpp, f"Missing {token} in exported C++"
+
+    root = Path(__file__).resolve().parent.parent
+    streamer = root / "cm5" / "rcj_vision_stream.cpp"
+    build_sh = root / "cm5" / "build_and_run.sh"
+    assert streamer.exists() and build_sh.exists()
+    s_txt = streamer.read_text(encoding="utf-8")
+    assert "/result.json" in s_txt and "/stream.mjpg" in s_txt and "/config?mode=" in s_txt

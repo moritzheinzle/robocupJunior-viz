@@ -3,12 +3,13 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
+import threading
 from typing import Any
 
 from imgui_bundle import imgui, imgui_node_editor as ed
 
 from .file_browser import FileBrowserState, draw_file_browser_modal, open_file_browser
-from .vision_cpp_export import export_graph_to_cpp
+from .vision_cpp_export import deploy_vision_cpp_to_cm5, export_graph_to_cpp
 from .vision_pipeline import (
     NODE_CATALOG,
     NODE_CATALOG_MAP,
@@ -530,6 +531,15 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
                 state.status_msg = f"Exported {cpp_name}"
             except Exception as exc:
                 state.status_msg = f"C++ err: {exc}"
+        imgui.same_line()
+        if imgui.button("Deploy C++ -> CM5"):
+            state.status_msg = "Deploying C++ to CM5..."
+            def _bg_deploy(g=state.graph, rp=root_p):
+                try:
+                    state.status_msg = deploy_vision_cpp_to_cm5(g, rp)
+                except Exception as exc:
+                    state.status_msg = f"CM5 deploy err: {exc}"
+            threading.Thread(target=_bg_deploy, daemon=True).start()
 
         if state.status_msg:
             imgui.same_line()
