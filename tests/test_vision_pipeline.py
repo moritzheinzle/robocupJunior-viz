@@ -1,0 +1,94 @@
+"""Tests for the OpenCV Vision Node Graph, logic gates, 32x32 output, caching, and C++ export."""
+
+from __future__ import annotations
+import cv2
+import numpy as np
+
+from rcj_sim.vision_cpp_export import export_graph_to_cpp
+from rcj_sim.vision_pipeline import (
+    VISION_PRESETS,
+    VisionGraph,
+    apply_sensor_noise,
+    build_default_smiley_graph,
+    build_preset_graph,
+)
+
+
+def _synthetic_smiley() -> np.ndarray:
+    syn = np.full((240, 320, 3), 215, dtype=np.uint8)
+    cv2.circle(syn, (160, 120), 42, (25, 25, 25), 4)
+    cv2.circle(syn, (145, 108), 5, (25, 25, 25), -1)
+    cv2.circle(syn, (175, 108), 5, (25, 25, 25), -1)
+    cv2.ellipse(syn, (160, 125), (20, 14), 0, 15, 165, (25, 25, 25), 3)
+    return syn
+
+
+def test_all_presets_evaluate() -> None:
+    syn = _synthetic_smiley()
+    for idx in range(len(VISION_PRESETS)):
+        g = build_preset_graph(idx)
+        out = g.evaluate(syn)
+        assert out.ndim == 3 and out.shape[2] == 3
+
+
+def test_default_pipeline_outputs_32x32_binary_and_grayscale() -> None:
+    syn = _synthetic_smiley()
+    g = build_default_smiley_graph()
+    out_bin = g.evaluate(syn)
+    assert out_bin.shape == (32, 32, 3)
+    assert set(np.unique(out_bin)).issubset({0, 255})
+    assert g.last_roi_count >= 1
+
+    for n in g.nodes.values():
+        if n.op == "smiley_32x32":
+            n.params["mode"] = 0
+    g.mark_dirty()
+    out_gray = g.evaluate(syn)
+    assert out_gray.shape == (32, 32, 3)
+    assert len(np.unique(out_gray)) > 2
+
+
+def test_logic_gates_and_cycle_rejection() -> None:
+    g = VisionGraph()
+    src = g.add_node("source", (0, 0))
+    t1 = g.add_node("threshold", (100, 0))
+    t2 = g.add_node("threshold", (100, 100))
+    t2.params["mode"] = 2
+    ag = g.add_node("and_gate", (250, 0))
+    ng = g.add_node("not_gate", (380, 0))
+    out = g.add_node("output", (500, 0))
+
+    g.add_link(src.outputs[0].id, t1.inputs[0].id)
+    g.add_link(src.outputs[0].id, t2.inputs[0].id)
+    g.add_link(t1.outputs[0].id, ag.inputs[0].id)
+    g.add_link(t2.outputs[0].id, ag.inputs[1].id)
+    g.add_link(ag.outputs[0].id, ng.inputs[0].id)
+    g.add_link(ng.outputs[0].id, out.inputs[0].id)
+
+    assert g.would_create_cycle(out.id, src.id)
+    assert g.add_link(src.inputs[0].id if src.inputs else out.outputs[0].id if out.outputs else t1.outputs[0].id, src.outputs[0].id) is None
+
+    img = np.zeros((100, 100, 3), dtype=np.uint8)
+    img[20:80, 20:80] = 255
+    res = g.evaluate(img)
+    assert int(res.min()) == 255
+
+
+def test_dirty_cache_and_cpp_export_and_sensor_noise() -> None:
+    syn = _synthetic_smiley()
+    noisy = apply_sensor_noise(syn, grain_sigma=6.0, jpeg_quality=80)
+    assert noisy.shape == syn.shape
+
+    g = build_default_smiley_graph()
+    out1, r1 = g.evaluate_cached(noisy, frame_key=10)
+    out2, r2 = g.evaluate_cached(noisy, frame_key=10)
+    assert r1 is True and r2 is False and out1 is out2
+
+    g.mark_dirty()
+    _, r3 = g.evaluate_cached(noisy, frame_key=10)
+    assert r3 is True
+
+    cpp = export_graph_to_cpp(g)
+    assert "cv::Mat run_vision_pipeline(const cv::Mat& src_bgr)" in cpp
+    assert "cv::fitEllipse" in cpp
+    assert "cv::Size(32, 32)" in cpp
