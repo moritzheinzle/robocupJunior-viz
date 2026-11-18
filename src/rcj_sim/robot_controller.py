@@ -216,11 +216,11 @@ class RobotController:
         self.z += vz * dt
         self._resolve_collisions()
 
-        self.y = self.maze.elevation_at(self.x, self.z)
+        self.y = self.maze.elevation_at(self.x, self.z, ref_y=self.y)
         fwd_x = math.sin(self.yaw_rad) * 0.04
         fwd_z = math.cos(self.yaw_rad) * 0.04
-        y_ahead = self.maze.elevation_at(self.x + fwd_x, self.z + fwd_z)
-        y_behind = self.maze.elevation_at(self.x - fwd_x, self.z - fwd_z)
+        y_ahead = self.maze.elevation_at(self.x + fwd_x, self.z + fwd_z, ref_y=self.y)
+        y_behind = self.maze.elevation_at(self.x - fwd_x, self.z - fwd_z, ref_y=self.y)
         self.pitch_rad = -math.atan2(y_ahead - y_behind, 0.08)
 
     def _resolve_collisions(self) -> None:

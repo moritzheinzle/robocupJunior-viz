@@ -94,6 +94,7 @@ uniform float u_diff_intensity[MAX_DIFFUSERS];
 uniform float u_shadow_softness;
 uniform int u_shadow_taps;
 uniform float u_bounce_intensity;
+uniform float u_exposure;
 
 // Robot side-mounted LEDs (0 = left, 1 = right)
 uniform vec3 u_led_pos[2];
@@ -283,8 +284,8 @@ void main() {
         vec3 to_diff = diff_pt - v_world_pos;
         float diff_dist = length(to_diff);
         vec3 L_diff = to_diff / max(diff_dist, 0.0001);
-        float emitter_cos = max(dot(-L_diff, vec3(0.0, -1.0, 0.0)), 0.08);
-        float diff_atten = emitter_cos / (1.0 + 0.38 * diff_dist * diff_dist);
+        float emitter_cos = max(dot(-L_diff, vec3(0.0, -1.0, 0.0)), 0.14);
+        float diff_atten = emitter_cos / (1.0 + 0.14 * diff_dist * diff_dist);
         float vis = (i == 0) ? ShadowPCF(v_light_space, N_geom, normalize(d_pos - v_world_pos)) : 1.0;
 
         float t_plane = (d_pos.y - v_world_pos.y) / (abs(R.y) > 0.01 ? R.y : 0.01);
@@ -330,12 +331,12 @@ void main() {
     vec3 env_spec = SampleArenaEnv(R, roughness, prim_col) * F_ibl * (1.0 - 0.65 * roughness);
 
     float hemi = 0.5 + 0.5 * N.y;
-    float center_falloff = 1.0 / (1.0 + 0.22 * dot(v_world_pos - prim_pos, v_world_pos - prim_pos));
-    vec3 bounce = mix(vec3(0.22, 0.22, 0.21), prim_col * 0.42, hemi) * albedo * (1.0 - u_metallic);
-    float contact_ao = mix(0.72, 1.0, smoothstep(0.0, 0.025, v_world_pos.y));
+    float center_falloff = 1.0 / (1.0 + 0.08 * dot(v_world_pos - prim_pos, v_world_pos - prim_pos));
+    vec3 bounce = mix(vec3(0.42, 0.42, 0.41), prim_col * 0.65, hemi) * albedo * (1.0 - u_metallic);
+    float contact_ao = mix(0.76, 1.0, smoothstep(0.0, 0.025, v_world_pos.y));
     vec3 ambient = (bounce * u_bounce_intensity * center_falloff + env_spec * u_bounce_intensity) * contact_ao;
 
-    vec3 color = ambient + Lo;
+    vec3 color = (ambient + Lo) * u_exposure;
     // ACES Filmic tone mapping
     color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
     color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
@@ -393,7 +394,8 @@ class LightingSettings:
     overhead_lights: list[OverheadLight] = field(default_factory=lambda: [OverheadLight()])
     show_light_fixtures: bool = True
     shadow_softness: float = 1.6
-    bounce_intensity: float = 0.35
+    bounce_intensity: float = 0.55
+    exposure: float = 1.15
     led_left_brightness: float = 1.35
     led_right_brightness: float = 1.35
     led_falloff: float = 1.0
@@ -656,6 +658,7 @@ class PBRRenderer:
         p["u_shadow_softness"].value = float(lighting.shadow_softness)
         p["u_shadow_taps"].value = int(shadow_taps)
         p["u_bounce_intensity"].value = float(lighting.bounce_intensity)
+        p["u_exposure"].value = float(lighting.exposure)
 
         p["u_led_pos"].write(
             np.asarray([led_pos[0], led_pos[1]], dtype=np.float32).tobytes()

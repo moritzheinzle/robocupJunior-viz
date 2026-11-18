@@ -189,6 +189,7 @@ class DualFisheyeRig:
         self.out_height = out_height
         self.left = _SingleFisheyeCam(ctx, cube_size, out_width, out_height)
         self.right = _SingleFisheyeCam(ctx, cube_size, out_width, out_height)
+        self.victim_cam = _SingleFisheyeCam(ctx, cube_size, out_width, out_height)
         self.cube_proj = mat4_perspective(90.0, 1.0, 0.008, 8.0)
 
         self.prog = ctx.program(vertex_shader=FISHEYE_VERT, fragment_shader=FISHEYE_FRAG)
@@ -259,6 +260,7 @@ class DualFisheyeRig:
         sensor_aspect = cam.out_width / max(float(cam.out_height), 1.0)
         self.prog["u_aspect_scale"].value = (sensor_aspect * float(params.aspect_ratio), 1.0)
         self.quad_vao.render()
+        self.ctx.screen.use()
 
     def render(
         self,
@@ -278,4 +280,19 @@ class DualFisheyeRig:
         )
         self._render_one(
             self.right, renderer, right_pos, right_rot, robot_model, led_pos, led_dir, lighting, params
+        )
+
+    def render_victim_pose(
+        self,
+        renderer: PBRRenderer,
+        cam_pos: np.ndarray,
+        cam_rot: np.ndarray,
+        robot_model: np.ndarray,
+        led_pos: tuple[np.ndarray, np.ndarray],
+        led_dir: tuple[np.ndarray, np.ndarray],
+        lighting: LightingSettings,
+        params: FisheyeParams,
+    ) -> None:
+        self._render_one(
+            self.victim_cam, renderer, cam_pos, cam_rot, robot_model, led_pos, led_dir, lighting, params
         )

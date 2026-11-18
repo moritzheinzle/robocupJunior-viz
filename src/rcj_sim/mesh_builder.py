@@ -108,7 +108,8 @@ def build_floor_meshes(maze: MazeData) -> dict[str, MeshData]:
         k: ([], []) for k in ("white", "silver", "blue", "red", "black", "ramp")
     }
 
-    for (col, row), tile in maze.tiles.items():
+    for tile in maze.tiles.values():
+        col, row = tile.col, tile.row
         verts, inds = grouped.get(tile.floor, grouped["white"])
         x0, x1 = col * s, (col + 1) * s
         z0, z1 = row * s, (row + 1) * s
@@ -148,11 +149,17 @@ def build_floor_meshes(maze: MazeData) -> dict[str, MeshData]:
                 (x0, y_sw, z1), (x1, y_se, z1), (x1, y_ne, z0), (x0, y_nw, z0),
                 n_unit, t_unit,
             )
-            y_bot = -0.02
-            _append_quad(verts, inds, (x0, y_bot, z1), (x1, y_bot, z1), (x1, y_se, z1), (x0, y_sw, z1), (0, 0, 1), (1, 0, 0))
-            _append_quad(verts, inds, (x1, y_bot, z0), (x0, y_bot, z0), (x0, y_nw, z0), (x1, y_ne, z0), (0, 0, -1), (-1, 0, 0))
-            _append_quad(verts, inds, (x1, y_bot, z1), (x1, y_bot, z0), (x1, y_ne, z0), (x1, y_se, z1), (1, 0, 0), (0, 0, -1))
-            _append_quad(verts, inds, (x0, y_bot, z0), (x0, y_bot, z1), (x0, y_sw, z1), (x0, y_nw, z0), (-1, 0, 0), (0, 0, 1))
+            # Thin 12 mm sloped ramp plank (no deep triangular skirt)
+            plank = 0.012
+            _append_quad(
+                verts, inds,
+                (x0, y_nw - plank, z0), (x1, y_ne - plank, z0), (x1, y_se - plank, z1), (x0, y_sw - plank, z1),
+                (-n_unit[0], -n_unit[1], -n_unit[2]), t_unit,
+            )
+            _append_quad(verts, inds, (x0, y_sw - plank, z1), (x1, y_se - plank, z1), (x1, y_se, z1), (x0, y_sw, z1), (0, 0, 1), (1, 0, 0))
+            _append_quad(verts, inds, (x1, y_ne - plank, z0), (x0, y_nw - plank, z0), (x0, y_nw, z0), (x1, y_ne, z0), (0, 0, -1), (-1, 0, 0))
+            _append_quad(verts, inds, (x1, y_se - plank, z1), (x1, y_ne - plank, z0), (x1, y_ne, z0), (x1, y_se, z1), (1, 0, 0), (0, 0, -1))
+            _append_quad(verts, inds, (x0, y_nw - plank, z0), (x0, y_sw - plank, z1), (x0, y_sw, z1), (x0, y_nw, z0), (-1, 0, 0), (0, 0, 1))
         else:
             _append_quad(
                 verts, inds,
@@ -249,26 +256,26 @@ def build_walls_mesh(maze: MazeData) -> tuple[MeshData, list[WallAABB]]:
             _append_box(verts, inds, cx, cy, cz, sx, h, sz, uv_scale=(0.45, 0.45), uv_offset=u_off)
             aabbs.append(WallAABB(cx - sx * 0.5, cz - sz * 0.5, cx + sx * 0.5, cz + sz * 0.5, base_y))
 
-    for (col, row), tile in maze.tiles.items():
-        if tile.floor == "ramp" and tile.ramp_direction is not None:
-            e0 = tile.elevation_m
-            e1 = tile.ramp_end_elevation_m
-            mid_y = (e0 + e1) * 0.5
-            x0 = col * s + post_size * 0.5
-            x1 = (col + 1) * s - post_size * 0.5
-            z0 = row * s + post_size * 0.5
-            z1 = (row + 1) * s - post_size * 0.5
-            if tile.ramp_direction in ("east", "west"):
-                ys, ye = (e0, e1) if tile.ramp_direction == "east" else (e1, e0)
-                for edge_z in (row * s, (row + 1) * s):
-                    _append_sloped_wall(verts, inds, x0, x1, edge_z, edge_z, ys, ye, h, True, t)
-                    aabbs.append(WallAABB(x0, edge_z - t * 0.5, x1, edge_z + t * 0.5, mid_y))
-            else:
-                # north: high at z0 (row*s), low at z1 ((row+1)*s)
-                ys, ye = (e0, e1) if tile.ramp_direction == "north" else (e1, e0)
-                for edge_x in (col * s, (col + 1) * s):
-                    _append_sloped_wall(verts, inds, edge_x, edge_x, z0, z1, ys, ye, h, False, t)
-                    aabbs.append(WallAABB(edge_x - t * 0.5, z0, edge_x + t * 0.5, z1, mid_y))
+    for tile in maze.tiles.values():
+        col, row = tile.col, tile.row
+        if tile.floor == "ramp":
+            if tile.ramp_direction is not None:
+                e0, e1 = tile.elevation_m, tile.ramp_end_elevation_m
+                mid_y = (e0 + e1) * 0.5
+                x0 = col * s + post_size * 0.5
+                x1 = (col + 1) * s - post_size * 0.5
+                z0 = row * s + post_size * 0.5
+                z1 = (row + 1) * s - post_size * 0.5
+                if tile.ramp_direction in ("east", "west"):
+                    ys, ye = (e0, e1) if tile.ramp_direction == "east" else (e1, e0)
+                    for ez in (row * s, (row + 1) * s):
+                        _append_sloped_wall(verts, inds, x0, x1, ez, ez, ys, ye, h, True, t)
+                        aabbs.append(WallAABB(x0, ez - t * 0.5, x1, ez + t * 0.5, mid_y))
+                else:
+                    ys, ye = (e0, e1) if tile.ramp_direction == "north" else (e1, e0)
+                    for ex in (col * s, (col + 1) * s):
+                        _append_sloped_wall(verts, inds, ex, ex, z0, z1, ys, ye, h, False, t)
+                        aabbs.append(WallAABB(ex - t * 0.5, z0, ex + t * 0.5, z1, mid_y))
             continue
         elev_mm = int(round(tile.elevation_m * 1000.0))
         if tile.walls.get("north"):
@@ -401,8 +408,40 @@ def build_alu_posts_mesh(maze: MazeData) -> tuple[MeshData, list[WallAABB]]:
         v_offset = 0
 
         seen_legs: set[tuple[int, int, int]] = set()
-        for (col, row), tile in maze.tiles.items():
-            if tile.floor == "ramp":
+        for tile in maze.tiles.values():
+            col, row = tile.col, tile.row
+            if tile.floor == "ramp" and tile.ramp_direction is not None:
+                e0, e1 = tile.elevation_m, tile.ramp_end_elevation_m
+                for dc in (0, 1):
+                    for dr in (0, 1):
+                        if tile.ramp_direction == "east":
+                            cy_top = e1 if dc == 1 else e0
+                        elif tile.ramp_direction == "west":
+                            cy_top = e0 if dc == 1 else e1
+                        elif tile.ramp_direction == "south":
+                            cy_top = e1 if dr == 1 else e0
+                        else:
+                            cy_top = e0 if dr == 1 else e1
+                        top_mm = int(round(cy_top * 1000.0))
+                        cx, cz = (col + dc) * s, (row + dr) * s
+                        if (col + dc, row + dr, top_mm) not in seen_corners:
+                            seen_corners.add((col + dc, row + dr, top_mm))
+                            post_v = tpl_v.copy()
+                            post_v[:, 0] += cx
+                            post_v[:, 1] += cy_top
+                            post_v[:, 2] += cz
+                            all_v.append(post_v)
+                            all_i.append(tpl_i + v_offset)
+                            v_offset += len(tpl_v)
+                        if cy_top > 0.015 and (col + dc, row + dr, top_mm) not in seen_legs:
+                            seen_legs.add((col + dc, row + dr, top_mm))
+                            leg_v = tpl_v.copy()
+                            leg_v[:, 0] += cx
+                            leg_v[:, 1] *= cy_top / max(h, 1e-4)
+                            leg_v[:, 2] += cz
+                            all_v.append(leg_v)
+                            all_i.append(tpl_i + v_offset)
+                            v_offset += len(tpl_v)
                 continue
             elev_mm = int(round(tile.elevation_m * 1000.0))
             base_y = tile.elevation_m
@@ -443,26 +482,26 @@ def build_alu_posts_mesh(maze: MazeData) -> tuple[MeshData, list[WallAABB]]:
     aabbs = []
     seen_corners = set()
 
-    for (col, row), tile in maze.tiles.items():
-        if tile.floor == "ramp" and tile.ramp_direction is not None:
-            e0 = tile.elevation_m
-            e1 = tile.ramp_end_elevation_m
-            mid_y = (e0 + e1) * 0.5
-            x0 = col * s + post_size * 0.5
-            x1 = (col + 1) * s - post_size * 0.5
-            z0 = row * s + post_size * 0.5
-            z1 = (row + 1) * s - post_size * 0.5
-            if tile.ramp_direction in ("east", "west"):
-                ys, ye = (e0, e1) if tile.ramp_direction == "east" else (e1, e0)
-                for edge_z in (row * s, (row + 1) * s):
-                    _append_sloped_wall(verts, inds, x0, x1, edge_z, edge_z, ys, ye, h, True, t)
-                    aabbs.append(WallAABB(x0, edge_z - t * 0.5, x1, edge_z + t * 0.5, mid_y))
-            else:
-                # north: high at z0 (row*s), low at z1 ((row+1)*s)
-                ys, ye = (e0, e1) if tile.ramp_direction == "north" else (e1, e0)
-                for edge_x in (col * s, (col + 1) * s):
-                    _append_sloped_wall(verts, inds, edge_x, edge_x, z0, z1, ys, ye, h, False, t)
-                    aabbs.append(WallAABB(edge_x - t * 0.5, z0, edge_x + t * 0.5, z1, mid_y))
+    for tile in maze.tiles.values():
+        col, row = tile.col, tile.row
+        if tile.floor == "ramp":
+            if tile.ramp_direction is not None:
+                e0, e1 = tile.elevation_m, tile.ramp_end_elevation_m
+                mid_y = (e0 + e1) * 0.5
+                x0 = col * s + post_size * 0.5
+                x1 = (col + 1) * s - post_size * 0.5
+                z0 = row * s + post_size * 0.5
+                z1 = (row + 1) * s - post_size * 0.5
+                if tile.ramp_direction in ("east", "west"):
+                    ys, ye = (e0, e1) if tile.ramp_direction == "east" else (e1, e0)
+                    for ez in (row * s, (row + 1) * s):
+                        _append_sloped_wall(verts, inds, x0, x1, ez, ez, ys, ye, h, True, t)
+                        aabbs.append(WallAABB(x0, ez - t * 0.5, x1, ez + t * 0.5, mid_y))
+                else:
+                    ys, ye = (e0, e1) if tile.ramp_direction == "north" else (e1, e0)
+                    for ex in (col * s, (col + 1) * s):
+                        _append_sloped_wall(verts, inds, ex, ex, z0, z1, ys, ye, h, False, t)
+                        aabbs.append(WallAABB(ex - t * 0.5, z0, ex + t * 0.5, z1, mid_y))
             continue
         elev_mm = int(round(tile.elevation_m * 1000.0))
         base_y = tile.elevation_m
@@ -485,7 +524,9 @@ def build_victim_mesh(maze: MazeData, victim: VictimSpec) -> MeshData:
     """Build a wall-mounted victim card quad (proud by 1.2 mm of the wall inner face)."""
     s = maze.settings.tile_size_m
     half_t = maze.settings.wall_thickness_m * 0.5
-    tile: TileSpec | None = maze.tiles.get((victim.col, victim.row))
+    tile: TileSpec | None = maze.tiles.get((victim.col, victim.row, victim.elevation_level))
+    if tile is None:
+        tile = next((t for t in maze.tiles.values() if t.col == victim.col and t.row == victim.row), None)
     base_y = tile.elevation_m if tile else 0.0
 
     card_half = (victim.diameter_m * 0.5) * victim.scale
@@ -538,35 +579,151 @@ def build_victim_mesh(maze: MazeData, victim: VictimSpec) -> MeshData:
     return _finalize_mesh(verts, inds)
 
 
-def build_robot_meshes() -> dict[str, MeshData]:
-    """Build compact 16x16x10 cm CM5 robot chassis, wheels, camera pods, and LED bars."""
+def _load_step_robot(root_dir: Path) -> list[tuple[MeshData, tuple[int, int, int], float]] | None:
+    """Tessellate assets/models/robot.step via cascadio and group primitives by CAD material."""
+    step_path = root_dir / "assets" / "models" / "robot.step"
+    if not step_path.exists():
+        return None
+    cache_dir = root_dir / ".cache"
+    cache_dir.mkdir(exist_ok=True)
+    cached_glb = cache_dir / "robot_step.glb"
+    if not cached_glb.exists() or step_path.stat().st_mtime > cached_glb.stat().st_mtime:
+        import cascadio
+        cascadio.step_to_glb(str(step_path), str(cached_glb), tol_linear=0.01, tol_angular=0.5)
+
+    with open(cached_glb, "rb") as f:
+        magic, _, _ = struct.unpack("<III", f.read(12))
+        if magic != 0x46546C67:
+            return None
+        json_len, _ = struct.unpack("<II", f.read(8))
+        gltf = json.loads(f.read(json_len))
+        _, _ = struct.unpack("<II", f.read(8))
+        bin_data = f.read()
+
+    def read_acc(acc_idx: int) -> np.ndarray:
+        acc = gltf["accessors"][acc_idx]
+        bv = gltf["bufferViews"][acc["bufferView"]]
+        offset = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+        count = acc["count"]
+        comp = acc["componentType"]
+        atype = acc["type"]
+        dtype = {5123: np.uint16, 5125: np.uint32, 5126: np.float32}[comp]
+        n_comp = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[atype]
+        stride = bv.get("byteStride", 0)
+        if stride and stride != np.dtype(dtype).itemsize * n_comp:
+            arr = np.empty((count, n_comp), dtype=dtype)
+            for i in range(count):
+                arr[i] = np.frombuffer(bin_data, dtype=dtype, count=n_comp, offset=offset + i * stride)
+            return arr
+        arr = np.frombuffer(bin_data, dtype=dtype, count=count * n_comp, offset=offset)
+        return arr.reshape((count, n_comp)) if n_comp > 1 else arr
+
+    # First pass: collect all positions to find global min_z (wheel bottom) and center Y_step
+    grouped_v: dict[int, list[np.ndarray]] = {}
+    grouped_i: dict[int, list[np.ndarray]] = {}
+    grouped_off: dict[int, int] = {}
+    all_mins: list[np.ndarray] = []
+    all_maxs: list[np.ndarray] = []
+
+    raw_prims: list[tuple[int, np.ndarray, np.ndarray, np.ndarray]] = []
+    for mesh in gltf.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            pos_raw = read_acc(prim["attributes"]["POSITION"]).astype(np.float32)
+            nrm_raw = read_acc(prim["attributes"]["NORMAL"]).astype(np.float32)
+            inds = read_acc(prim["indices"]).astype(np.uint32).ravel()
+            mat_idx = int(prim.get("material", 0))
+            all_mins.append(pos_raw.min(axis=0))
+            all_maxs.append(pos_raw.max(axis=0))
+            raw_prims.append((mat_idx, pos_raw, nrm_raw, inds))
+
+    if not raw_prims:
+        return None
+
+    g_min = np.min(all_mins, axis=0)
+    g_max = np.max(all_maxs, axis=0)
+    cx_step = float((g_min[0] + g_max[0]) * 0.5)
+    cy_step = float((g_min[1] + g_max[1]) * 0.5)
+    min_z_step = float(g_min[2])
+
+    up = np.array([0.0, 1.0, 0.0], dtype=np.float32)
+    fallback = np.array([1.0, 0.0, 0.0], dtype=np.float32)
+
+    for mat_idx, pos_raw, nrm_raw, inds in raw_prims:
+        # STEP (+X left when facing -Y, -Y forward, +Z up) -> Robot Y-up (+X left, +Y up, +Z forward)
+        # Determinant = +1 (proper rotation, preserves CCW outward triangle winding).
+        pos = np.empty_like(pos_raw)
+        pos[:, 0] = pos_raw[:, 0] - cx_step
+        pos[:, 1] = pos_raw[:, 2] - min_z_step
+        pos[:, 2] = -(pos_raw[:, 1] - cy_step)
+
+        nrm = np.empty_like(nrm_raw)
+        nrm[:, 0] = nrm_raw[:, 0]
+        nrm[:, 1] = nrm_raw[:, 2]
+        nrm[:, 2] = -nrm_raw[:, 1]
+        nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-6)
+
+        uv = np.zeros((len(pos), 2), dtype=np.float32)
+        tan = np.cross(nrm, up)
+        t_len = np.linalg.norm(tan, axis=1, keepdims=True)
+        tan = np.where(t_len > 1e-4, tan / np.maximum(t_len, 1e-6), fallback)
+        verts = np.hstack([pos, nrm, uv, tan]).astype(np.float32)
+
+        off = grouped_off.get(mat_idx, 0)
+        grouped_v.setdefault(mat_idx, []).append(verts)
+        grouped_i.setdefault(mat_idx, []).append(inds + off)
+        grouped_off[mat_idx] = off + len(verts)
+
+    mats = gltf.get("materials", [])
+    out: list[tuple[MeshData, tuple[int, int, int], float]] = []
+    # Material overrides for STEP CAD export: military green chassis + black rubber wheels
+    mat_overrides: dict[int, tuple[tuple[int, int, int], float]] = {
+        5: ((74, 90, 56), 0.55),   # Main chassis / bumper -> military green
+        7: ((56, 70, 42), 0.55),   # Structural mounts / holders -> dark military green
+        8: ((24, 26, 28), 0.85),   # Wheels (Part 60..63) -> matte black rubber
+    }
+    for mat_idx, v_list in grouped_v.items():
+        if mat_idx in mat_overrides:
+            rgb, rough = mat_overrides[mat_idx]
+        else:
+            base_col = [0.6, 0.6, 0.6, 1.0]
+            if 0 <= mat_idx < len(mats):
+                base_col = mats[mat_idx].get("pbrMetallicRoughness", {}).get("baseColorFactor", base_col)
+            # Convert linear GLTF baseColorFactor -> sRGB uint8
+            rgb = tuple(int(round((max(0.0, min(1.0, c)) ** (1.0 / 2.2)) * 255.0)) for c in base_col[:3])
+            rough = 0.42 if max(rgb) > 90 else 0.72
+        mesh_data = MeshData(vertices=np.vstack(v_list), indices=np.concatenate(grouped_i[mat_idx]))
+        out.append((mesh_data, rgb, rough))
+    return out
+
+
+def build_robot_meshes() -> list[tuple[MeshData, tuple[int, int, int], float]]:
+    """Build robot meshes from assets/models/robot.step (fallback to compact box chassis)."""
+    root_dir = Path(__file__).resolve().parents[2]
+    step_parts = _load_step_robot(root_dir)
+    if step_parts is not None:
+        return step_parts
+
     chassis_v: list[list[float]] = []
     chassis_i: list[int] = []
-    # Main body (16cm x 7.5cm x 16cm, raised 1.8cm off floor)
     _append_box(chassis_v, chassis_i, 0.0, 0.055, 0.0, 0.155, 0.072, 0.155)
-    # Top CM5 heatsink / plate
     _append_box(chassis_v, chassis_i, 0.0, 0.095, -0.01, 0.10, 0.010, 0.09)
 
     dark_v: list[list[float]] = []
     dark_i: list[int] = []
-    # 4 wheels
     for wx in (-0.082, 0.082):
         for wz in (-0.048, 0.048):
             _append_box(dark_v, dark_i, wx, 0.026, wz, 0.016, 0.052, 0.052)
-    # Left & Right 160-deg fisheye camera pods at x = +-0.075, y = 0.070
     _append_box(dark_v, dark_i, -0.078, 0.070, 0.0, 0.014, 0.022, 0.024)
     _append_box(dark_v, dark_i, 0.078, 0.070, 0.0, 0.014, 0.022, 0.024)
 
     accent_v: list[list[float]] = []
     accent_i: list[int] = []
-    # Front direction indicator bar (+Z is forward in robot local frame)
     _append_box(accent_v, accent_i, 0.0, 0.093, 0.062, 0.09, 0.008, 0.016)
-    # Left & Right LED emitter strips next to cameras
     _append_box(accent_v, accent_i, -0.080, 0.052, 0.0, 0.006, 0.008, 0.045)
     _append_box(accent_v, accent_i, 0.080, 0.052, 0.0, 0.006, 0.008, 0.045)
 
-    return {
-        "chassis": _finalize_mesh(chassis_v, chassis_i),
-        "dark": _finalize_mesh(dark_v, dark_i),
-        "accent": _finalize_mesh(accent_v, accent_i),
-    }
+    return [
+        (_finalize_mesh(chassis_v, chassis_i), (45, 118, 210), 0.38),
+        (_finalize_mesh(dark_v, dark_i), (28, 30, 34), 0.72),
+        (_finalize_mesh(accent_v, accent_i), (245, 248, 255), 0.20),
+    ]
