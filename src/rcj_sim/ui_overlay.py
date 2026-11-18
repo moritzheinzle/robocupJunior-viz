@@ -9,6 +9,7 @@ from imgui_bundle import imgui
 from .dataset_explorer import DatasetExplorerState, draw_dataset_explorer_tab
 from .dataset_exporter import SYNTH_CLASS_PRESETS
 from .fisheye_rig import DualFisheyeRig, FisheyeParams, calibrate_fisheye_from_checkerboards
+from .live_api import LiveRunServer
 from .maze_2d_view import Editor2DState, draw_2d_maze_canvas
 from .maze_generator import GeneratorConfig
 from .maze_schema import MazeData
@@ -114,6 +115,7 @@ class UIState:
     calib_rows: int = 6
     calib_square_mm: float = 25.0
     calib_status: str = ""
+    live_server: LiveRunServer = field(default_factory=LiveRunServer)
     dataset_explorer: DatasetExplorerState = field(default_factory=DatasetExplorerState)
     vision: VisionState = field(default_factory=VisionState)
     dark_theme: bool = False
@@ -613,6 +615,26 @@ def draw_hud(
                             ui_state.calib_status = f"Calib err: {exc}"
                     if ui_state.calib_status:
                         imgui.text_wrapped(ui_state.calib_status)
+                    imgui.end_tab_item()
+
+                if imgui.begin_tab_item("Live API")[0]:
+                    srv = ui_state.live_server
+                    if srv.running:
+                        imgui.text_colored((0.18, 0.78, 0.45, 1.0), f"Listening: http://{srv.host}:{srv.port}")
+                        if imgui.button("Stop Live API", (-1, 0)):
+                            srv.stop()
+                    else:
+                        if imgui.button("Start Live API (Port 8765)", (-1, 0)):
+                            srv.start()
+                    with srv.state.lock:
+                        pkts = srv.state.packet_count
+                        tiles_n = len(srv.state.discovered_tiles)
+                        has_l = srv.state.left_cam_bgr is not None
+                        has_r = srv.state.right_cam_bgr is not None
+                    imgui.separator()
+                    imgui.text(f"Packets: {pkts}  |  Discovered Tiles: {tiles_n}")
+                    imgui.text(f"External Cams: L={'OK' if has_l else 'None'} | R={'OK' if has_r else 'None'}")
+                    imgui.text_disabled("POST /api/run/pose, /api/run/tiles, /api/run/cam/{left|right}")
                     imgui.end_tab_item()
 
                 imgui.end_tab_bar()

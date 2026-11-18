@@ -316,6 +316,14 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             space_was_down = space_down
 
         robot.update(dt, fwd_in, turn_in)
+        if ui_state.live_server.running and not robot.auto_explore:
+            with ui_state.live_server.state.lock:
+                ext_pose = ui_state.live_server.state.pose
+                if ext_pose is not None:
+                    robot.x = float(ext_pose.get("x", robot.x))
+                    robot.z = float(ext_pose.get("z", robot.z))
+                    if "yaw_deg" in ext_pose:
+                        robot.yaw_rad = math.radians(float(ext_pose["yaw_deg"]))
         robot_model = robot.model_matrix()
         l_pos, l_rot, r_pos, r_rot, led_pos, led_dir = robot.side_cameras_and_leds()
 
@@ -423,7 +431,34 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             if ui_state.active_workspace == 3:
                 vs = ui_state.vision
                 sm = vs.source_mode
-                if sm == 1:
+                if sm == 6:
+                    with ui_state.live_server.state.lock:
+                        el = ui_state.live_server.state.left_cam_bgr
+                        er = ui_state.live_server.state.right_cam_bgr
+                        l_bgr = el.copy() if el is not None else np.zeros((240, 320, 3), dtype=np.uint8)
+                        r_bgr = er.copy() if er is not None else np.zeros((240, 320, 3), dtype=np.uint8)
+                    if vs.dual_show_raw:
+                        disp_l, disp_r = l_bgr, r_bgr
+                        vs.left_label, vs.right_label = "Ext Left (Raw)", "Ext Right (Raw)"
+                    else:
+                        disp_l = vs.graph.evaluate(l_bgr)
+                        disp_r = vs.graph.evaluate(r_bgr)
+                        vs.left_label, vs.right_label = "Ext Left (Processed)", "Ext Right (Processed)"
+                elif sm in (4, 5):
+                    with ui_state.live_server.state.lock:
+                        ext = ui_state.live_server.state.left_cam_bgr if sm == 4 else ui_state.live_server.state.right_cam_bgr
+                        seq = ui_state.live_server.state.left_cam_seq if sm == 4 else ui_state.live_server.state.right_cam_seq
+                        src_bgr = ext.copy() if ext is not None else np.zeros((240, 320, 3), dtype=np.uint8)
+                    out_bgr, _ = vs.graph.evaluate_cached(src_bgr, (seq << 3) | sm)
+                    disp_l = src_bgr
+                    disp_r = (
+                        vs.graph.node_previews[vs.selected_node_id]
+                        if (vs.inspect_selected_node and vs.selected_node_id in vs.graph.node_previews)
+                        else out_bgr
+                    )
+                    vs.left_label = "Ext Left (Raw)" if sm == 4 else "Ext Right (Raw)"
+                    vs.right_label = "Pipeline Output"
+                elif sm == 1:
                     l_bgr = read_gl_texture_bgr(rig.left.out_tex)
                     r_bgr = read_gl_texture_bgr(rig.right.out_tex)
                     if vs.dual_show_raw:
@@ -632,6 +667,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
 
         glfw.swap_buffers(window)
 
+    ui_state.live_server.stop()
     impl.shutdown()
     glfw.terminate()
 
