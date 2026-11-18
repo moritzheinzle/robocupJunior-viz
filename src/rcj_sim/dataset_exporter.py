@@ -339,7 +339,7 @@ def victim_label(v: VictimSpec, group_unknown: bool = False) -> str:
     if v.subtype.startswith("fake"):
         return "unknown" if group_unknown else v.subtype
     if v.type == "cognitive":
-        return f"cognitive_{v.subtype}"
+        return "cognitive" if group_unknown else f"cognitive_{v.subtype}"
     return v.subtype
 
 
@@ -455,6 +455,27 @@ def _build_synthetic_victim(
 ) -> VictimSpec:
     """Create a rule-compliant randomized VictimSpec on any solid maze wall."""
     rot_deg, style = _sample_smiley_style(rng, smiley_var)
+    if subtype == "__cognitive__" or subtype.startswith("cognitive"):
+        diam = 0.050
+        max_lat = max(0.02, tile_size_m * 0.34 - diam * 0.5)
+        mount_y = rng.uniform(0.038 + diam * 0.5, max(0.045 + diam * 0.5, wall_height_m - 0.028 - diam * 0.5))
+        n_rings = rng.randint(1, 5)
+        rings = [rng.choice(["#212121", "#388e3c", "#1976d2", "#fbc02d", "#d32f2f"]) for _ in range(n_rings)]
+        return VictimSpec(
+            id=f"synth_cognitive_{rng.randint(0, 999999)}",
+            col=col,
+            row=row,
+            wall_side=wall_side,
+            type="cognitive",
+            subtype=rng.choice(["harmed", "stable", "unharmed"]),
+            elevation_level=level,
+            offset_xy=(rng.uniform(-max_lat, max_lat), 0.0),
+            mount_y_m=mount_y,
+            diameter_m=diam,
+            protrusion_m=0.0028,
+            rotation_deg=rot_deg,
+            rings=rings,
+        )
     diam = rng.uniform(0.035, 0.050)
     # Rule-compliant wall placement: keep inside tile margins & above floor/below wall top
     max_lat = max(0.02, tile_size_m * 0.34 - diam * 0.5)

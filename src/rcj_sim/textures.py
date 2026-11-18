@@ -341,13 +341,14 @@ def generate_victim_pbr(victim: VictimSpec, size: int = 256) -> PBRTextureSet:
         draw = ImageDraw.Draw(img)
         cx, cy = ss // 2, ss // 2
         max_r = int(ss * 0.44)
-        n_rings = 4 if victim.subtype == "fake_4ring" else 5
-        rings = victim.rings[:n_rings] if len(victim.rings) >= n_rings else [
+        n_rings = 4 if victim.subtype == "fake_4ring" else (max(1, min(5, len(victim.rings))) if victim.rings else 5)
+        rings = victim.rings[:n_rings] if victim.rings else [
             "#d32f2f", "#fbc02d", "#388e3c", "#1976d2", "#212121"
         ][:n_rings]
+        step = max_r / max(n_rings, 1)
         # Draw outer-to-inner concentric rings
         for i, hex_col in enumerate(rings):
-            r = int(max_r * (1.0 - i * (0.22 if n_rings == 4 else 0.18)))
+            r = max(3, int(round(max_r - i * step)))
             col = _hex_to_rgb(hex_col)
             draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=col + (255,))
             draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(20, 20, 20, 255), width=2)
