@@ -251,8 +251,10 @@ class RobotController:
         dx = math.sin(ang)
         dz = math.cos(ang)
         best = max_range
+        y_tof = self.y + 0.068
+        wh = self.maze.settings.wall_height_m
         for w in self.wall_aabbs:
-            if abs(w.elevation_y - self.y) > self.maze.settings.wall_height_m:
+            if y_tof < w.elevation_y - 0.01 or y_tof > w.elevation_y + wh - 0.01:
                 continue
             d = _ray_aabb_2d(ox, oz, dx, dz, w, best)
             if d < best:
@@ -294,6 +296,7 @@ class RobotController:
         side_mount = 0.072
 
         if self._turning:
+            self._stall_timer_s = 0.0
             self.nav_state = "TURN"
             self.desired_yaw = self._turn_target_yaw
             err = _wrap_angle(self._turn_target_yaw - self.yaw_rad)
@@ -413,12 +416,24 @@ class RobotController:
             return "east" if dx >= 0.0 else "west"
         return "south" if dz >= 0.0 else "north"
 
+    def _canonical_tile_key(self, col: int, row: int, ref_y: float) -> tuple[int, int, int]:
+        """Return the canonical (col, row, elev) key matching maze.tiles without splitting ramps."""
+        cands = [k for k in self.maze.tiles if k[0] == col and k[1] == row]
+        for k in cands:
+            if self.maze.tiles[k].floor == "ramp":
+                return k
+        if len(cands) == 1:
+            return cands[0]
+        if len(cands) > 1:
+            return min(cands, key=lambda k: abs(self.maze.tiles[k].elevation_m - ref_y))
+        flr = 0 if ref_y < 0.05 else (1 if ref_y < 0.35 else 2)
+        return (col, row, flr)
+
     def current_tile(self) -> tuple[int, int, int]:
         s = self.maze.settings.tile_size_m
         col = max(0, min(self.maze.cols - 1, int(self.x // s)))
         row = max(0, min(self.maze.rows - 1, int(self.z // s)))
-        flr = int(round(self.y / max(self.maze.settings.wall_height_m, 0.05)))
-        return (col, row, flr)
+        return self._canonical_tile_key(col, row, self.y)
 
     _SIDE_DELTA = {
         "north": (0, -1, math.pi, "south"),
@@ -468,25 +483,30 @@ class RobotController:
                     self.discovered_open.setdefault((nc, nr, ne), set()).discard(opp_side)
             else:
                 if side not in w_set:
-                    # Only mark open if neighbor actually exists at a reachable elevation
                     nx_c, nz_c = self.maze.tile_center_xz(nc, nr)
-                    ny_e = self.maze.elevation_at(nx_c, nz_c, ref_y=self.y)
-                    if abs(ny_e - self.y) <= self.maze.settings.ramp_elevation_m + 0.03:
-                        ne_real = int(round(ny_e / max(self.maze.settings.wall_height_m, 0.05)))
-                        o_set.add(side)
-                        self.discovered_open.setdefault((nc, nr, ne_real), set()).add(opp_side)
+                    cur_t = self.maze.tiles.get(tile)
+                    if cur_t is not None and cur_t.floor == "ramp" and cur_t.ramp_direction is not None:
+                        ref_y = cur_t.ramp_end_elevation_m if side == cur_t.ramp_direction else cur_t.elevation_m
+                    else:
+                        ref_y = self.y
+                    ny_e = self.maze.elevation_at(nx_c, nz_c, ref_y=ref_y)
+                    nb_key = self._canonical_tile_key(nc, nr, ny_e)
+                    o_set.add(side)
+                    self.discovered_open.setdefault(nb_key, set()).add(opp_side)
 
     def _resolve_open_neighbor(self, u: tuple[int, int, int], side: str) -> tuple[int, int, int]:
         dc, dr, _, _ = self._SIDE_DELTA[side]
         nc, nr = u[0] + dc, u[1] + dr
-        for e in (u[2], u[2] - 1, u[2] + 1):
-            cand = (nc, nr, e)
-            if cand in self.visited_tiles:
-                return cand
+        u_tile = self.maze.tiles.get(u)
+        if u_tile is not None and u_tile.floor == "ramp" and u_tile.ramp_direction is not None:
+            ref_y = u_tile.ramp_end_elevation_m if side == u_tile.ramp_direction else u_tile.elevation_m
+        elif u_tile is not None:
+            ref_y = u_tile.elevation_m
+        else:
+            ref_y = 0.0 if u[2] == 0 else self.maze.settings.ramp_elevation_m
         nx_c, nz_c = self.maze.tile_center_xz(nc, nr)
-        ny_e = self.maze.elevation_at(nx_c, nz_c, ref_y=u[2] * self.maze.settings.wall_height_m)
-        ne_real = int(round(ny_e / max(self.maze.settings.wall_height_m, 0.05)))
-        return (nc, nr, ne_real)
+        ny_e = self.maze.elevation_at(nx_c, nz_c, ref_y=ref_y)
+        return self._canonical_tile_key(nc, nr, ny_e)
 
     def _bfs_path(
         self,
@@ -549,8 +569,6 @@ class RobotController:
         if len(path) >= 2:
             self._nav_path = path
             return path[1]
-        # Fallback if spawn is unreachable (e.g. teleported): finish cleanly
-        self.run_finished = True
         return None
 
     def _compute_frontier_drive(self, dt: float) -> tuple[float, float]:
@@ -560,6 +578,7 @@ class RobotController:
             return 0.0, 0.0
 
         if self._turning:
+            self._stall_timer_s = 0.0
             self.nav_state = "TURN"
             self.desired_yaw = self._turn_target_yaw
             err = _wrap_angle(self._turn_target_yaw - self.yaw_rad)
@@ -584,7 +603,7 @@ class RobotController:
             self._stall_timer_s = 0.0
         else:
             self._stall_timer_s += dt
-            if self._stall_timer_s > 0.65:
+            if self._stall_timer_s > 1.1:
                 stalled = True
                 self._stall_timer_s = 0.0
 
@@ -592,21 +611,22 @@ class RobotController:
             tx, tz = self.maze.tile_center_xz(self._nav_target_tile[0], self._nav_target_tile[1])
             if math.hypot(self.x - tx, self.z - tz) < 0.052:
                 need_replan = True
-        if self.tof_front < 0.085 or stalled:
-            if self.tof_front < 0.085 or (stalled and cur_tile != self._nav_target_tile):
-                # Unexpected obstacle/wall ahead: record wall in heading direction & replan
-                card = self._vec_to_cardinal(math.sin(self.yaw_rad), math.cos(self.yaw_rad))
+        if self.tof_front < 0.085 and not self._turning:
+            # Wall ahead: record wall only if we haven't already traversed that passage
+            card = self._vec_to_cardinal(math.sin(self.yaw_rad), math.cos(self.yaw_rad))
+            if card not in self.discovered_open.get(cur_tile, set()):
                 self.discovered_walls.setdefault(cur_tile, set()).add(card)
-                self.discovered_open.setdefault(cur_tile, set()).discard(card)
             need_replan = True
 
         if need_replan and (at_cur_center or self._nav_target_tile is None or self.tof_front < 0.085 or stalled):
             self._update_map(force_scan=True)
             next_t = self._plan_frontier_step(cur_tile)
-            if self.run_finished or next_t is None:
-                self.run_finished = True
+            if self.run_finished:
                 self.nav_state = "FINISHED"
                 return 0.0, 0.0
+            if next_t is None:
+                # Re-center if temporarily boxed in
+                return -self.pid.target_speed * 0.5, 0.8
             self._nav_target_tile = next_t
             dx_t = next_t[0] - cur_tile[0]
             dz_t = next_t[1] - cur_tile[1]
@@ -783,8 +803,9 @@ class RobotController:
 
     def _resolve_collisions(self) -> None:
         r = self.radius
+        wh = self.maze.settings.wall_height_m
         for w in self.wall_aabbs:
-            if abs(w.elevation_y - self.y) > self.maze.settings.wall_height_m:
+            if self.y + 0.04 >= w.elevation_y + wh or self.y + 0.10 <= w.elevation_y:
                 continue
             closest_x = max(w.min_x, min(self.x, w.max_x))
             closest_z = max(w.min_z, min(self.z, w.max_z))
