@@ -1539,7 +1539,7 @@ class VisionGraph:
 
                 ray_codes: list[str] = []
                 for si in range(n_steps):
-                    t = 0.96 - si * (0.94 / (n_steps - 1))  # 0.96 (outer) -> 0.02 (inner center)
+                    t = 0.96 - si * (0.96 / (n_steps - 1))  # 0.96 (outer) -> 0.00 (inner center)
                     px = int(round(cx_in + (bx - cx_in) * t))
                     py = int(round(cy_in + (by - cy_in) * t))
                     if not (0 <= px < iw and 0 <= py < ih):
@@ -1576,6 +1576,8 @@ class VisionGraph:
                     sig_runs = runs
                 if len(sig_runs) == 1:
                     seq = (sig_runs[0][0],)
+                elif len(sig_runs) >= 5:
+                    seq = tuple(cc for cc, _ in sig_runs[:5])
                 else:
                     unit_w = max(2, min(cnt for _, cnt in sig_runs))
                     expanded: list[str] = []

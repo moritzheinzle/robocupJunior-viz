@@ -449,3 +449,22 @@ def test_audit_regressions_cognitive_64x64_cpp_and_live_api(tmp_path):
             assert e.code == 400
     finally:
         srv.stop()
+
+    # 6. Cognitive ray-sampler preserves 5 distinct rings (KRYBG) without duplicating R
+    from rcj_sim.maze_schema import VictimSpec
+    from rcj_sim.textures import generate_victim_pbr
+    v5 = VictimSpec(
+        id="krybg", col=0, row=0, wall_side="north",
+        type="cognitive", subtype="stable",
+        rings=["black", "red", "yellow", "blue", "green"],
+    )
+    bgr5 = cv2.cvtColor(generate_victim_pbr(v5, size=256).albedo, cv2.COLOR_RGBA2BGR)
+    g5 = VisionGraph()
+    src5 = g5.add_node("source", (0, 0))
+    cog5 = g5.add_node("cognitive_rings", (220, 120))
+    cog5.params["only_when_cognitive"] = False
+    out5 = g5.add_node("output", (440, 120))
+    g5.add_link(src5.outputs[0].id, cog5.inputs[0].id)
+    g5.add_link(cog5.outputs[0].id, out5.inputs[0].id)
+    g5.evaluate(bgr5)
+    assert "[KRYBG]" in cog5.last_info, f"Expected [KRYBG], got {cog5.last_info}"
