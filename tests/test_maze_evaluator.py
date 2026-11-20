@@ -115,3 +115,25 @@ def test_frontier_explorer_visits_all_and_returns_to_start() -> None:
     visited_xy = {(c, r) for (c, r, _) in robot.visited_tiles}
     assert expected_xy.issubset(visited_xy)
     assert robot.current_tile()[:2] == (maze.spawn.col, maze.spawn.row)
+
+
+def test_score_victims_matches_smiley_subtypes_and_cognitive() -> None:
+    from rcj_sim.maze_evaluator import _score_victims
+    from rcj_sim.maze_schema import VictimSpec
+
+    gts = [
+        VictimSpec(id="v1", col=1, row=0, wall_side="north", type="smiley", subtype="happy"),
+        VictimSpec(id="v2", col=0, row=1, wall_side="west", type="smiley", subtype="sad"),
+        VictimSpec(id="v3", col=2, row=2, wall_side="north", type="smiley", subtype="neutral"),
+        VictimSpec(id="v4", col=3, row=0, wall_side="east", type="cognitive", subtype="unharmed", rings=["#fbc02d"] * 5),
+    ]
+    mapped = [
+        {"col": 1, "row": 0, "wall_side": "north", "label": "happy", "sub_label": "", "conf": 0.95},
+        {"col": 0, "row": 1, "wall_side": "west", "label": "sad", "sub_label": "", "conf": 0.92},
+        {"col": 2, "row": 2, "wall_side": "north", "label": "neutral", "sub_label": "", "conf": 0.90},
+        {"col": 3, "row": 0, "wall_side": "east", "label": "cognitive", "sub_label": "UNHARMED (0) [YYYYY]", "conf": 0.98},
+    ]
+    tp, fp, fn, sub_ok, sub_tot, matches = _score_victims(gts, mapped)
+    assert tp == 4 and fp == 0 and fn == 0
+    assert sub_ok == 1 and sub_tot == 1
+    assert all(m["status"] == "MATCH" for m in matches)

@@ -150,7 +150,7 @@ class UIState:
     dataset_fast2d_rim_pad_min: float = 1.01
     sim_speed: float = 1.0
     show_3d_map: bool = True
-    eval_max_sim_s: float = 45.0
+    eval_max_sim_s: float = 120.0
     eval_cam_hz: float = 12.0
     eval_speed: float = 0.28
     eval_file_input: str = ""
@@ -1175,7 +1175,7 @@ def draw_hud(
             if imgui.begin_child("##EvalLeft", (left_w, avail.y), True):
                 imgui.text_colored((0.20, 0.72, 0.95, 1.0), "Maze Evaluation")
                 imgui.separator()
-                _, ui_state.eval_max_sim_s = imgui.slider_float("Max Time##ev", ui_state.eval_max_sim_s, 10.0, 120.0, "%.0f s")
+                _, ui_state.eval_max_sim_s = imgui.slider_float("Max Time##ev", ui_state.eval_max_sim_s, 10.0, 240.0, "%.0f s")
                 _, ui_state.eval_speed = imgui.slider_float("Speed##ev", ui_state.eval_speed, 0.14, 0.40, "%.2f m/s")
                 imgui.spacing()
                 if is_running:

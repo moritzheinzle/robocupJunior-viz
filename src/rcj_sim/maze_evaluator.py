@@ -170,10 +170,15 @@ def _score_victims(
         if best_idx >= 0:
             used_det.add(best_idx)
             det = mapped_victims[best_idx]
-            det_lbl = str(det.get("label", ""))
+            det_lbl = str(det.get("label", "")).lower()
             det_sub = str(det.get("sub_label", ""))
-            # For algorithmic presets without CNN, cognitive_rings produces a ring readout even if label is "cognitive"
-            lbl_match = (det_lbl == gt.type) or (gt.type == "cognitive" and ("(" in det_sub or "SUM=" in det_sub))
+            # CNN outputs "happy"/"sad"/"neutral" directly while GT has type="smiley", subtype="happy"/"sad"/"neutral"
+            if gt.type == "smiley":
+                lbl_match = det_lbl in (gt.subtype.lower(), "smiley")
+            elif gt.type == "cognitive":
+                lbl_match = (det_lbl == "cognitive") or ("(" in det_sub or "SUM=" in det_sub)
+            else:
+                lbl_match = det_lbl == gt.type.lower()
             if lbl_match:
                 tp += 1
             if gt.type == "cognitive":
