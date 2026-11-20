@@ -453,6 +453,68 @@ class RobotController:
             "sim_time_s": round(self._sim_time, 2),
         })
 
+    def clear_map(self) -> None:
+        self.visited_tiles.clear()
+        self.discovered_walls.clear()
+        self.mapped_victims.clear()
+
+    def debug_map_lines(self) -> list[tuple[np.ndarray, np.ndarray, tuple[float, float, float]]]:
+        """Return 3D line segments visualizing visited tiles, ToF-discovered walls, and mapped victims."""
+        segs: list[tuple[np.ndarray, np.ndarray, tuple[float, float, float]]] = []
+        s = self.maze.settings.tile_size_m
+        wh = self.maze.settings.wall_height_m
+        vis_col = (0.20, 0.85, 0.45)
+        wall_col = (0.10, 0.90, 1.00)
+        vic_col = (0.95, 0.25, 0.80)
+
+        for col, row, elev in self.visited_tiles:
+            tile = self.maze.tiles.get((col, row, elev))
+            y0 = (tile.elevation_m if tile is not None else elev * wh) + 0.004
+            x0, x1 = col * s + 0.02, (col + 1) * s - 0.02
+            z0, z1 = row * s + 0.02, (row + 1) * s - 0.02
+            p_nw = np.array([x0, y0, z0], dtype=np.float32)
+            p_ne = np.array([x1, y0, z0], dtype=np.float32)
+            p_se = np.array([x1, y0, z1], dtype=np.float32)
+            p_sw = np.array([x0, y0, z1], dtype=np.float32)
+            segs.extend([(p_nw, p_ne, vis_col), (p_ne, p_se, vis_col), (p_se, p_sw, vis_col), (p_sw, p_nw, vis_col)])
+
+        for (col, row, elev), sides in self.discovered_walls.items():
+            tile = self.maze.tiles.get((col, row, elev))
+            yw = (tile.elevation_m if tile is not None else elev * wh) + 0.028
+            x0, x1 = col * s + 0.015, (col + 1) * s - 0.015
+            z0, z1 = row * s + 0.015, (row + 1) * s - 0.015
+            if "north" in sides:
+                segs.append((np.array([x0, yw, z0], dtype=np.float32), np.array([x1, yw, z0], dtype=np.float32), wall_col))
+            if "south" in sides:
+                segs.append((np.array([x0, yw, z1], dtype=np.float32), np.array([x1, yw, z1], dtype=np.float32), wall_col))
+            if "west" in sides:
+                segs.append((np.array([x0, yw, z0], dtype=np.float32), np.array([x0, yw, z1], dtype=np.float32), wall_col))
+            if "east" in sides:
+                segs.append((np.array([x1, yw, z0], dtype=np.float32), np.array([x1, yw, z1], dtype=np.float32), wall_col))
+
+        for mv in self.mapped_victims:
+            col, row, elev = int(mv["col"]), int(mv["row"]), int(mv.get("floor", 0))
+            tile = self.maze.tiles.get((col, row, elev))
+            yb = (tile.elevation_m if tile is not None else elev * wh) + 0.01
+            cx = (col + 0.5) * s
+            cz = (row + 0.5) * s
+            side = str(mv.get("wall_side", "north"))
+            off = s * 0.40
+            if side == "north":
+                cz -= off
+            elif side == "south":
+                cz += off
+            elif side == "east":
+                cx += off
+            elif side == "west":
+                cx -= off
+            p_lo = np.array([cx, yb, cz], dtype=np.float32)
+            p_hi = np.array([cx, yb + 0.20, cz], dtype=np.float32)
+            segs.append((p_lo, p_hi, vic_col))
+            segs.append((p_hi + np.array([-0.03, 0.0, 0.0], dtype=np.float32), p_hi + np.array([0.03, 0.0, 0.0], dtype=np.float32), vic_col))
+            segs.append((p_hi + np.array([0.0, 0.0, -0.03], dtype=np.float32), p_hi + np.array([0.0, 0.0, 0.03], dtype=np.float32), vic_col))
+        return segs
+
     def map_stats(self) -> dict[str, float | int]:
         total_tiles = max(1, len(self.maze.tiles))
         visited = len(self.visited_tiles)

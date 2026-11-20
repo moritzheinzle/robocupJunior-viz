@@ -85,6 +85,7 @@ def draw_2d_maze_canvas(
     robot_z: float,
     robot_yaw: float,
     editor: Editor2DState,
+    slam_robot: Any = None,
 ) -> bool:
     """Render the clean interactive 2D maze canvas (no cluttered text on tiles)."""
     edited = False
@@ -208,6 +209,46 @@ def draw_2d_maze_canvas(
         for px, py in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
             dl.add_rect_filled((px - post_r, py - post_r), (px + post_r, py + post_r), post_col)
             dl.add_rect((px - post_r, py - post_r), (px + post_r, py + post_r), wall_outer, rounding=0.0, thickness=1.0)
+
+    # 2b. Optional Live SLAM Overlay (visited tiles, ToF-discovered walls, mapped victims)
+    if slam_robot is not None and getattr(editor, "show_slam_overlay", True):
+        for vc, vr, ve in getattr(slam_robot, "visited_tiles", ()):
+            if editor.layer_filter != -1 and ve != editor.layer_filter:
+                continue
+            vx0, vy0 = ox + vc * cell_px, oy + vr * cell_px
+            dl.add_rect_filled((vx0 + 3, vy0 + 3), (vx0 + cell_px - 3, vy0 + cell_px - 3), imgui.IM_COL32(40, 200, 110, 55))
+        cyan_col = imgui.IM_COL32(30, 230, 255, 230)
+        for (wc, wr, we), wsides in getattr(slam_robot, "discovered_walls", {}).items():
+            if editor.layer_filter != -1 and we != editor.layer_filter:
+                continue
+            wx0, wy0 = ox + wc * cell_px, oy + wr * cell_px
+            wx1, wy1 = wx0 + cell_px, wy0 + cell_px
+            if "north" in wsides:
+                dl.add_line((wx0 + 4, wy0 + 4), (wx1 - 4, wy0 + 4), cyan_col, 2.5)
+            if "south" in wsides:
+                dl.add_line((wx0 + 4, wy1 - 4), (wx1 - 4, wy1 - 4), cyan_col, 2.5)
+            if "west" in wsides:
+                dl.add_line((wx0 + 4, wy0 + 4), (wx0 + 4, wy1 - 4), cyan_col, 2.5)
+            if "east" in wsides:
+                dl.add_line((wx1 - 4, wy0 + 4), (wx1 - 4, wy1 - 4), cyan_col, 2.5)
+        for mv in getattr(slam_robot, "mapped_victims", ()):
+            if editor.layer_filter != -1 and int(mv.get("floor", 0)) != editor.layer_filter:
+                continue
+            mx_v = ox + (mv["col"] + 0.5) * cell_px
+            my_v = oy + (mv["row"] + 0.5) * cell_px
+            side = mv.get("wall_side", "north")
+            off_m = cell_px * 0.30
+            if side == "north":
+                my_v -= off_m
+            elif side == "south":
+                my_v += off_m
+            elif side == "east":
+                mx_v += off_m
+            elif side == "west":
+                mx_v -= off_m
+            dl.add_circle_filled((mx_v, my_v), max(4.0, cell_px * 0.08), imgui.IM_COL32(245, 60, 195, 240))
+            if hovered and math.hypot(mx - mx_v, my - my_v) < 9.0:
+                imgui.set_tooltip(f"Mapped: {mv.get('label', '')} {mv.get('sub_label', '')} ({mv.get('conf', 0.0):.2f})")
 
     # 3. Draw victims (clean icons, details on hover)
     s_m = maze.settings.tile_size_m

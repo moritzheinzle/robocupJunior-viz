@@ -316,7 +316,8 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             or robot.victim_signal.signaling
             or (ui_state.active_workspace == 3 and ui_state.vision.source_mode in (1, 2, 3))
         )
-        if robot.auto_explore or robot.victim_signal.signaling or ui_state.dataset_exporting or ui_state.pi_calib._polling or ui_state.cm5_vision._polling or ui_state.dataset_explorer.train_state.training:
+        eval_active = ui_state.eval_session is not None and not getattr(ui_state.eval_session, "done", True)
+        if robot.auto_explore or robot.victim_signal.signaling or ui_state.dataset_exporting or ui_state.pi_calib._polling or ui_state.cm5_vision._polling or ui_state.dataset_explorer.train_state.training or eval_active:
             glfw.poll_events()
         else:
             glfw.wait_events_timeout(0.016)
@@ -452,6 +453,9 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 round(float(orbit.target[1]), 4),
                 round(float(orbit.target[2]), 4),
                 ui_state.show_debug_rays,
+                ui_state.show_3d_map,
+                len(robot.visited_tiles),
+                len(robot.mapped_victims),
                 lighting.show_light_fixtures,
                 robot.victim_signal.blink_on,
             )
@@ -474,39 +478,43 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     include_robot=True,
                 )
 
-                # 3b. Visual ToF rays & desired-direction arrow
-                if ui_state.show_debug_rays:
+                # 3b. Visual ToF rays, desired-direction arrow & 3D SLAM map overlay
+                if ui_state.show_debug_rays or ui_state.show_3d_map:
                     sim_fbo.use()
                     ctx.viewport = (0, 0, vp_w, vp_h)
-                    tof_segs, (arr_orig, arr_tip) = robot.debug_rays()
                     segs: list[tuple[np.ndarray, np.ndarray, tuple[float, float, float]]] = []
-                    for p0, p1, dist in tof_segs:
-                        col = (1.0, 0.25, 0.15) if dist < 0.16 else (0.15, 0.90, 1.0)
-                        segs.append((p0, p1, col))
-                        segs.append((p1 - np.array([0.0, 0.015, 0.0], dtype=np.float32), p1 + np.array([0.0, 0.015, 0.0], dtype=np.float32), col))
+                    if ui_state.show_3d_map:
+                        segs.extend(robot.debug_map_lines())
+                    if ui_state.show_debug_rays:
+                        tof_segs, (arr_orig, arr_tip) = robot.debug_rays()
+                        for p0, p1, dist in tof_segs:
+                            col = (1.0, 0.25, 0.15) if dist < 0.16 else (0.15, 0.90, 1.0)
+                            segs.append((p0, p1, col))
+                            segs.append((p1 - np.array([0.0, 0.015, 0.0], dtype=np.float32), p1 + np.array([0.0, 0.015, 0.0], dtype=np.float32), col))
 
-                    arrow_col = (0.25, 1.0, 0.25) if robot.nav_state != "TURN" else (1.0, 0.85, 0.15)
-                    segs.append((arr_orig, arr_tip, arrow_col))
-                    d_vec = arr_tip - arr_orig
-                    d_len = float(np.linalg.norm(d_vec))
-                    if d_len > 1e-4:
-                        d_unit = d_vec / d_len
-                        side = np.array([-d_unit[2], 0.0, d_unit[0]], dtype=np.float32)
-                        wing_a = arr_tip - d_unit * 0.045 + side * 0.025
-                        wing_b = arr_tip - d_unit * 0.045 - side * 0.025
-                        segs.append((arr_tip, wing_a, arrow_col))
-                        segs.append((arr_tip, wing_b, arrow_col))
-                    if robot.victim_signal.signaling and robot.victim_signal.blink_on:
-                        bc = np.array([robot.x, robot.y + 0.14, robot.z], dtype=np.float32)
-                        b_col = (1.0, 0.85, 0.10)
-                        for a_i in range(12):
-                            th0 = a_i * (math.tau / 12.0)
-                            th1 = (a_i + 1) * (math.tau / 12.0)
-                            p_a = bc + np.array([math.cos(th0) * 0.05, 0.0, math.sin(th0) * 0.05], dtype=np.float32)
-                            p_b = bc + np.array([math.cos(th1) * 0.05, 0.0, math.sin(th1) * 0.05], dtype=np.float32)
-                            segs.append((p_a, p_b, b_col))
-                        segs.append((bc - np.array([0.0, 0.03, 0.0], dtype=np.float32), bc + np.array([0.0, 0.03, 0.0], dtype=np.float32), b_col))
-                    debug_lines.render(vp_main, segs)
+                        arrow_col = (0.25, 1.0, 0.25) if robot.nav_state != "TURN" else (1.0, 0.85, 0.15)
+                        segs.append((arr_orig, arr_tip, arrow_col))
+                        d_vec = arr_tip - arr_orig
+                        d_len = float(np.linalg.norm(d_vec))
+                        if d_len > 1e-4:
+                            d_unit = d_vec / d_len
+                            side = np.array([-d_unit[2], 0.0, d_unit[0]], dtype=np.float32)
+                            wing_a = arr_tip - d_unit * 0.045 + side * 0.025
+                            wing_b = arr_tip - d_unit * 0.045 - side * 0.025
+                            segs.append((arr_tip, wing_a, arrow_col))
+                            segs.append((arr_tip, wing_b, arrow_col))
+                        if robot.victim_signal.signaling and robot.victim_signal.blink_on:
+                            bc = np.array([robot.x, robot.y + 0.14, robot.z], dtype=np.float32)
+                            b_col = (1.0, 0.85, 0.10)
+                            for a_i in range(12):
+                                th0 = a_i * (math.tau / 12.0)
+                                th1 = (a_i + 1) * (math.tau / 12.0)
+                                p_a = bc + np.array([math.cos(th0) * 0.05, 0.0, math.sin(th0) * 0.05], dtype=np.float32)
+                                p_b = bc + np.array([math.cos(th1) * 0.05, 0.0, math.sin(th1) * 0.05], dtype=np.float32)
+                                segs.append((p_a, p_b, b_col))
+                            segs.append((bc - np.array([0.0, 0.03, 0.0], dtype=np.float32), bc + np.array([0.0, 0.03, 0.0], dtype=np.float32), b_col))
+                    if segs:
+                        debug_lines.render(vp_main, segs)
         else:
             if ui_state.active_workspace == 3 and ui_state.vision.source_mode in (1, 2, 3):
                 ol0 = lighting.overhead_lights[0] if lighting.overhead_lights else None
@@ -813,7 +821,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
         if actions.rebuild_3d_from_maze:
             rebuild_scene_from_maze_data(maze, reset_robot=False)
         if actions.run_maze_eval:
-            from .maze_evaluator import evaluate_combinations
+            from .maze_evaluator import start_eval_session
 
             selected_combos = [
                 c for c, en in zip(ui_state.eval_combos, ui_state.eval_combo_enabled) if en
@@ -821,18 +829,27 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             for sc in selected_combos:
                 sc.target_speed = float(ui_state.eval_speed)
             if selected_combos:
-                ui_state.eval_results = evaluate_combinations(
+                ui_state.eval_results = []
+                ui_state.eval_selected_idx = 0
+                ui_state.eval_session = start_eval_session(
                     maze=maze,
                     combos=selected_combos,
-                    max_sim_s=float(ui_state.eval_max_sim_s),
-                    cam_hz=float(ui_state.eval_cam_hz),
                     renderer=renderer,
                     rig=rig,
                     wall_aabbs=robot.wall_aabbs,
                     lighting=lighting,
                     fisheye=fisheye,
+                    max_sim_s=float(ui_state.eval_max_sim_s),
+                    cam_hz=float(ui_state.eval_cam_hz),
                 )
-                ui_state.eval_selected_idx = 0
+        if actions.cancel_maze_eval and ui_state.eval_session is not None:
+            ui_state.eval_session.cancelled = True
+            ui_state.eval_session.done = True
+        if ui_state.eval_session is not None and not ui_state.eval_session.done:
+            from .maze_evaluator import step_eval_session
+
+            step_eval_session(ui_state.eval_session, budget_ms=14.0)
+            ui_state.eval_results = list(ui_state.eval_session.results)
         if actions.center_camera:
             orbit.target = np.array(
                 [

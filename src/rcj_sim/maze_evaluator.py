@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import math
+from pathlib import Path
 import time
 from typing import Any, Callable
 
@@ -24,7 +25,7 @@ from .textures import (
     generate_victim_pbr,
     generate_white_wall_pbr,
 )
-from .vision_pipeline import VISION_PRESETS, VisionGraph, build_preset_graph, read_gl_texture_bgr
+from .vision_pipeline import VISION_PRESETS, VisionGraph, build_preset_graph, load_vision_graph, read_gl_texture_bgr
 
 
 @dataclass
@@ -32,13 +33,14 @@ class EvalCombo:
     """Single vision + navigation configuration to benchmark on a maze."""
 
     name: str
-    preset_idx: int = 8  # 1-based index into VISION_PRESETS, or 0 for custom_graph
+    preset_idx: int = 8  # 1-based index into VISION_PRESETS, 0=custom_graph, -1=file_path
     num_rays: int = 16
     sat_thresh: int = 55
     val_black: int = 65
     onnx_path: str = ""
     target_speed: float = 0.28
     only_when_cognitive: bool | None = None
+    file_path: str = ""
     custom_graph: VisionGraph | None = None
 
 
@@ -84,9 +86,21 @@ def default_eval_combos() -> list[EvalCombo]:
     ]
 
 
+def discover_pipeline_combos(root_dir: Path) -> list[EvalCombo]:
+    """Discover saved .json vision pipeline files under assets/vision_pipelines."""
+    combos: list[EvalCombo] = []
+    pdir = root_dir / "assets" / "vision_pipelines"
+    if pdir.exists():
+        for jp in sorted(pdir.glob("*.json")):
+            combos.append(EvalCombo(name=f"File: {jp.stem}", preset_idx=-1, file_path=str(jp)))
+    return combos
+
+
 def build_combo_graph(combo: EvalCombo) -> VisionGraph:
     """Instantiate a VisionGraph for the given EvalCombo and apply parameter overrides."""
-    if combo.preset_idx == 0 and combo.custom_graph is not None:
+    if combo.file_path:
+        g = load_vision_graph(Path(combo.file_path))
+    elif combo.preset_idx == 0 and combo.custom_graph is not None:
         g = VisionGraph.from_dict(combo.custom_graph.to_dict())
     else:
         idx = max(1, min(len(VISION_PRESETS), int(combo.preset_idx)))
@@ -399,3 +413,210 @@ def evaluate_combinations(
 
     results.sort(key=lambda r: (r.f1, r.coverage_pct, -r.avg_vision_ms), reverse=True)
     return results
+
+
+@dataclass
+class MazeEvalSession:
+    """Incremental, non-blocking maze evaluation session stepped per render frame."""
+
+    maze: MazeData
+    combos: list[EvalCombo]
+    renderer: PBRRenderer
+    rig: DualFisheyeRig
+    wall_aabbs: list[WallAABB]
+    lighting: LightingSettings
+    fisheye: FisheyeParams
+    max_sim_s: float = 45.0
+    cam_hz: float = 12.0
+    dt: float = 0.025
+    combo_idx: int = 0
+    results: list[EvalResult] = field(default_factory=list)
+    active_robot: RobotController | None = None
+    active_graph: VisionGraph | None = None
+    active_step: int = 0
+    total_steps: int = 1
+    next_cam_t: float = 0.0
+    vis_ms_samples: list[float] = field(default_factory=list)
+    combo_wall_t0: float = 0.0
+    done: bool = False
+    cancelled: bool = False
+
+
+def start_eval_session(
+    maze: MazeData,
+    combos: list[EvalCombo],
+    renderer: PBRRenderer,
+    rig: DualFisheyeRig,
+    wall_aabbs: list[WallAABB],
+    lighting: LightingSettings | None = None,
+    fisheye: FisheyeParams | None = None,
+    max_sim_s: float = 45.0,
+    cam_hz: float = 12.0,
+    dt: float = 0.025,
+) -> MazeEvalSession:
+    """Initialize a non-blocking incremental MazeEvalSession."""
+    sess = MazeEvalSession(
+        maze=maze,
+        combos=list(combos),
+        renderer=renderer,
+        rig=rig,
+        wall_aabbs=wall_aabbs,
+        lighting=lighting or LightingSettings(),
+        fisheye=fisheye or FisheyeParams(),
+        max_sim_s=max_sim_s,
+        cam_hz=cam_hz,
+        dt=dt,
+        total_steps=max(1, int(math.ceil(max_sim_s / dt))),
+    )
+    if not sess.combos:
+        sess.done = True
+    else:
+        _init_session_combo(sess)
+    return sess
+
+
+def _init_session_combo(sess: MazeEvalSession) -> None:
+    combo = sess.combos[sess.combo_idx]
+    graph = build_combo_graph(combo)
+    graph.active_calib = sess.fisheye
+    robot = RobotController(sess.maze, sess.wall_aabbs)
+    robot.auto_explore = True
+    robot.mapping_enabled = True
+    robot.pid.target_speed = float(combo.target_speed)
+    robot.victim_signal.cfg = VictimSignalConfig(
+        enabled=True,
+        window_frames=4,
+        min_same_frames=2,
+        blink_duration_s=0.35,
+    )
+    sess.active_robot = robot
+    sess.active_graph = graph
+    sess.active_step = 0
+    sess.next_cam_t = 0.0
+    sess.vis_ms_samples = []
+    sess.combo_wall_t0 = time.perf_counter()
+
+
+def _finalize_session_combo(sess: MazeEvalSession) -> None:
+    robot = sess.active_robot
+    if robot is None:
+        return
+    combo = sess.combos[sess.combo_idx]
+    wall_time_s = max(1e-4, time.perf_counter() - sess.combo_wall_t0)
+    stats = robot.map_stats()
+    tp, fp, fn, sub_ok, sub_tot, matches = _score_victims(sess.maze.victims, robot.mapped_victims)
+    prec = tp / max(1, tp + fp) if (tp + fp) > 0 else (1.0 if not sess.maze.victims else 0.0)
+    rec = tp / max(1, tp + fn) if (tp + fn) > 0 else 1.0
+    f1 = (2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
+
+    sess.results.append(
+        EvalResult(
+            combo_name=combo.name,
+            sim_time_s=round(robot._sim_time, 2),
+            wall_time_s=round(wall_time_s, 3),
+            speedup=round(robot._sim_time / wall_time_s, 2),
+            tiles_visited=int(stats["visited_tiles"]),
+            total_tiles=int(stats["total_tiles"]),
+            coverage_pct=round(float(stats["coverage_pct"]), 1),
+            wall_accuracy_pct=round(float(stats["wall_accuracy_pct"]), 1),
+            victims_expected=len(sess.maze.victims),
+            tp=tp,
+            fp=fp,
+            fn=fn,
+            precision=round(prec, 3),
+            recall=round(rec, 3),
+            f1=round(f1, 3),
+            subtype_matches=sub_ok,
+            subtype_total=sub_tot,
+            avg_vision_ms=round(sum(sess.vis_ms_samples) / max(1, len(sess.vis_ms_samples)), 2),
+            victim_matches=matches,
+            visited_tiles=sorted(robot.visited_tiles),
+            discovered_walls={k: sorted(v) for k, v in robot.discovered_walls.items()},
+            mapped_victims=list(robot.mapped_victims),
+        )
+    )
+    sess.results.sort(key=lambda r: (r.f1, r.coverage_pct, -r.avg_vision_ms), reverse=True)
+
+
+def step_eval_session(sess: MazeEvalSession, budget_ms: float = 14.0) -> bool:
+    """Advance the evaluation session within a per-frame time budget; returns True when finished."""
+    if sess.done or sess.cancelled:
+        sess.done = True
+        return True
+
+    t_frame0 = time.perf_counter()
+    cam_interval = 1.0 / max(1.0, float(sess.cam_hz))
+    total_tiles = max(1, len(sess.maze.tiles))
+
+    while not sess.done and not sess.cancelled:
+        robot = sess.active_robot
+        graph = sess.active_graph
+        if robot is None or graph is None:
+            _init_session_combo(sess)
+            robot = sess.active_robot
+            graph = sess.active_graph
+            assert robot is not None and graph is not None
+
+        robot.update(sess.dt, 0.0, 0.0)
+        sess.active_step += 1
+
+        if robot._sim_time >= sess.next_cam_t:
+            sess.next_cam_t += cam_interval
+            robot_model = robot.model_matrix()
+            l_pos, l_rot, r_pos, r_rot, led_pos, led_dir = robot.side_cameras_and_leds()
+            sess.renderer.render_shadow_map(robot_model, led_pos=led_pos, led_dir=led_dir, lighting=sess.lighting)
+            sess.rig.render(
+                renderer=sess.renderer,
+                left_pos=l_pos,
+                left_rot=l_rot,
+                right_pos=r_pos,
+                right_rot=r_rot,
+                robot_model=robot_model,
+                led_pos=led_pos,
+                led_dir=led_dir,
+                lighting=sess.lighting,
+                params=sess.fisheye,
+            )
+
+            best_det: tuple[str, float] | None = None
+            best_cam = "right"
+            best_sub = ""
+            for cam_name, tex in (("left", sess.rig.left.out_tex), ("right", sess.rig.right.out_tex)):
+                t0_v = time.perf_counter()
+                graph.evaluate(read_gl_texture_bgr(tex))
+                sess.vis_ms_samples.append((time.perf_counter() - t0_v) * 1000.0)
+                det = graph.last_detection
+                sub = _extract_cog_sub_label(graph)
+                ring_len = (sub.rfind("]") - sub.find("[") - 1) if ("[" in sub and "]" in sub) else 0
+                if det is None and ring_len >= 3 and ("(" in sub or "SUM=" in sub):
+                    det = ("cognitive", 0.90)
+                if det is not None and (best_det is None or det[1] > best_det[1]):
+                    best_det = det
+                    best_cam = cam_name
+                    best_sub = sub
+
+            wall_ok = robot.has_left_wall() if best_cam == "left" else robot.has_right_wall()
+            if best_det is not None and wall_ok:
+                robot.record_mapped_victim(best_cam, best_det[0], sub_label=best_sub, conf=best_det[1])
+            robot.victim_signal.update(cam_interval, robot.current_tile(), best_det, wall_ok=wall_ok)
+
+        combo_finished = (
+            sess.active_step >= sess.total_steps
+            or (
+                len(robot.visited_tiles) >= total_tiles
+                and len(robot.mapped_victims) >= len(sess.maze.victims)
+                and robot._sim_time > 5.0
+            )
+        )
+        if combo_finished:
+            _finalize_session_combo(sess)
+            sess.combo_idx += 1
+            if sess.combo_idx >= len(sess.combos):
+                sess.done = True
+                return True
+            _init_session_combo(sess)
+
+        if (time.perf_counter() - t_frame0) * 1000.0 >= budget_ms:
+            break
+
+    return sess.done

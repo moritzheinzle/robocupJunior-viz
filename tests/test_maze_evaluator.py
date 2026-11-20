@@ -6,7 +6,14 @@ from pathlib import Path
 
 import moderngl
 
-from rcj_sim.maze_evaluator import EvalCombo, build_eval_scene, evaluate_combinations
+from rcj_sim.maze_evaluator import (
+    EvalCombo,
+    build_eval_scene,
+    evaluate_combinations,
+    start_eval_session,
+    step_eval_session,
+)
+from rcj_sim.vision_pipeline import build_preset_graph, save_vision_graph
 from rcj_sim.maze_schema import load_maze
 from rcj_sim.mesh_builder import build_alu_posts_mesh, build_walls_mesh
 from rcj_sim.robot_controller import RobotController
@@ -54,3 +61,35 @@ def test_evaluate_combinations_headless_mapping_and_victims(gl_ctx: moderngl.Con
         assert r.wall_accuracy_pct >= 85.0
         assert r.avg_vision_ms > 0.0
         assert len(r.victim_matches) >= len(maze.victims)
+
+
+def test_incremental_nonblocking_eval_and_file_combo(tmp_path: Path, gl_ctx: moderngl.Context) -> None:
+    maze = load_maze(Path("assets/practice-2027.rcjmaze.json"))
+    renderer, rig, w_aabbs = build_eval_scene(gl_ctx, maze)
+
+    pipe_file = tmp_path / "my_vision.json"
+    save_vision_graph(build_preset_graph(7), pipe_file)
+
+    combos = [EvalCombo(name="File: my_vision", preset_idx=-1, file_path=str(pipe_file))]
+    sess = start_eval_session(
+        maze=maze,
+        combos=combos,
+        renderer=renderer,
+        rig=rig,
+        wall_aabbs=w_aabbs,
+        max_sim_s=5.0,
+        cam_hz=10.0,
+    )
+    steps = 0
+    while not sess.done and steps < 200:
+        step_eval_session(sess, budget_ms=12.0)
+        steps += 1
+    assert sess.done
+    assert len(sess.results) == 1
+    assert sess.results[0].combo_name == "File: my_vision"
+    assert sess.results[0].tiles_visited >= 2
+
+    # Verify 3D SLAM debug lines are generated without error
+    robot = sess.active_robot
+    assert robot is not None
+    assert len(robot.debug_map_lines()) > 0
