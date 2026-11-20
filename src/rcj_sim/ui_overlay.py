@@ -1297,7 +1297,7 @@ def draw_hud(
                             bg_col = imgui.get_color_u32((0.18, 0.46, 0.30, 0.72) if is_vis else (0.16, 0.16, 0.18, 0.55))
                             dl.add_rect_filled((x0 + 1, y0 + 1), (x1 - 1, y1 - 1), bg_col)
                             if is_sel_t:
-                                dl.add_rect((x0 + 1, y0 + 1), (x1 - 1, y1 - 1), imgui.get_color_u32((1.0, 0.90, 0.25, 1.0)), 0.0, 0, 2.0)
+                                dl.add_rect((x0 + 1, y0 + 1), (x1 - 1, y1 - 1), imgui.get_color_u32((1.0, 0.90, 0.25, 1.0)), rounding=0.0, thickness=2.0)
                             gt_col = imgui.get_color_u32((0.45, 0.45, 0.48, 0.45))
                             if tile.walls.get("north"):
                                 dl.add_line((x0, y0), (x1, y0), gt_col, 1.0)
@@ -1320,7 +1320,7 @@ def draw_hud(
                         for gv in maze.victims:
                             gx = p0.x + (gv.col + 0.5) * cell_px
                             gy = p0.y + (gv.row + 0.5) * cell_px
-                            dl.add_rect((gx - 5, gy - 5), (gx + 5, gy + 5), imgui.get_color_u32((1.0, 0.85, 0.1, 1.0)), 0.0, 0, 2.0)
+                            dl.add_rect((gx - 5, gy - 5), (gx + 5, gy + 5), imgui.get_color_u32((1.0, 0.85, 0.1, 1.0)), rounding=0.0, thickness=2.0)
                         for mv in mv_list:
                             mx = p0.x + (mv["col"] + 0.5) * cell_px
                             my = p0.y + (mv["row"] + 0.5) * cell_px

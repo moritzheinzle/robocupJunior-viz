@@ -38,7 +38,36 @@ def test_offscreen_hud_all_workspaces_and_themes(gl_ctx: moderngl.Context) -> No
     lighting = LightingSettings()
     fisheye = FisheyeParams()
     rig = DualFisheyeRig(ctx, cube_size=128, out_width=320, out_height=240)
+    from rcj_sim.maze_evaluator import EvalResult
+
     ui_state = UIState()
+    ui_state.eval_selected_tile = (0, 0, 0)
+    ui_state.eval_results = [
+        EvalResult(
+            combo_name="smoke",
+            sim_time_s=5.0,
+            wall_time_s=0.5,
+            speedup=10.0,
+            tiles_visited=4,
+            total_tiles=25,
+            coverage_pct=16.0,
+            wall_accuracy_pct=100.0,
+            victims_expected=1,
+            tp=1,
+            fp=0,
+            fn=0,
+            precision=1.0,
+            recall=1.0,
+            f1=1.0,
+            subtype_matches=1,
+            subtype_total=1,
+            avg_vision_ms=2.0,
+            visited_tiles=[(0, 0, 0)],
+            discovered_walls={(0, 0, 0): ["north", "west"]},
+            mapped_victims=[{"col": 0, "row": 0, "wall_side": "north", "label": "smiley", "conf": 0.9}],
+            victim_matches=[{"gt": "(0,0)", "detected": "(0,0)", "status": "MATCH", "conf": 0.9}],
+        )
+    ]
 
     fbo = ctx.simple_framebuffer((1280, 720))
     fbo.use()
