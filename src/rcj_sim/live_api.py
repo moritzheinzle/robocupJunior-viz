@@ -58,57 +58,76 @@ class LiveRunServer:
             def do_GET(self) -> None:
                 if self.path == "/api/health":
                     with state.lock:
-                        self._send_json(200, {
+                        snap = {
                             "ok": True,
                             "packets": state.packet_count,
                             "tiles": len(state.discovered_tiles),
                             "has_left": state.left_cam_bgr is not None,
                             "has_right": state.right_cam_bgr is not None,
-                        })
+                        }
+                    self._send_json(200, snap)
                 else:
                     self._send_json(404, {"error": "not found"})
 
             def do_POST(self) -> None:
-                n_bytes = int(self.headers.get("Content-Length", "0"))
+                try:
+                    n_bytes = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    self._send_json(400, {"error": "invalid Content-Length"})
+                    return
+                if n_bytes < 0 or n_bytes > 16 * 1024 * 1024:
+                    self._send_json(413, {"error": "payload too large"})
+                    return
                 raw = self.rfile.read(n_bytes) if n_bytes > 0 else b""
 
-                if self.path == "/api/run/pose":
-                    data = json.loads(raw.decode("utf-8"))
-                    with state.lock:
-                        state.pose = data
-                        state.packet_count += 1
-                    self._send_json(200, {"ok": True})
-                    return
-
-                if self.path == "/api/run/tiles":
-                    data = json.loads(raw.decode("utf-8"))
-                    tiles = data.get("tiles", [data] if "col" in data else [])
-                    with state.lock:
-                        state.discovered_tiles.extend(tiles)
-                        state.packet_count += 1
-                    self._send_json(200, {"ok": True, "total_tiles": len(state.discovered_tiles)})
-                    return
-
-                if self.path in ("/api/run/cam/left", "/api/run/cam/right"):
-                    img_bytes = raw
-                    ctype = self.headers.get("Content-Type", "")
-                    if "application/json" in ctype:
-                        payload = json.loads(raw.decode("utf-8"))
-                        img_bytes = base64.b64decode(payload["image_b64"])
-                    arr = np.frombuffer(img_bytes, dtype=np.uint8)
-                    bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-                    if bgr is None:
-                        self._send_json(400, {"error": "invalid image"})
+                try:
+                    if self.path == "/api/run/pose":
+                        data = json.loads(raw.decode("utf-8"))
+                        if not isinstance(data, dict):
+                            raise ValueError("pose must be a JSON object")
+                        with state.lock:
+                            state.pose = data
+                            state.packet_count += 1
+                        self._send_json(200, {"ok": True})
                         return
-                    with state.lock:
-                        if self.path.endswith("/left"):
-                            state.left_cam_bgr = bgr
-                            state.left_cam_seq += 1
-                        else:
-                            state.right_cam_bgr = bgr
-                            state.right_cam_seq += 1
-                        state.packet_count += 1
-                    self._send_json(200, {"ok": True, "shape": list(bgr.shape)})
+
+                    if self.path == "/api/run/tiles":
+                        data = json.loads(raw.decode("utf-8"))
+                        tiles = data.get("tiles", [data] if isinstance(data, dict) and "col" in data else [])
+                        if not isinstance(tiles, list):
+                            raise ValueError("tiles must be a list")
+                        with state.lock:
+                            state.discovered_tiles.extend(tiles)
+                            if len(state.discovered_tiles) > 5000:
+                                state.discovered_tiles = state.discovered_tiles[-5000:]
+                            state.packet_count += 1
+                            total_t = len(state.discovered_tiles)
+                        self._send_json(200, {"ok": True, "total_tiles": total_t})
+                        return
+
+                    if self.path in ("/api/run/cam/left", "/api/run/cam/right"):
+                        img_bytes = raw
+                        ctype = self.headers.get("Content-Type", "")
+                        if "application/json" in ctype:
+                            payload = json.loads(raw.decode("utf-8"))
+                            img_bytes = base64.b64decode(payload["image_b64"])
+                        arr = np.frombuffer(img_bytes, dtype=np.uint8)
+                        bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+                        if bgr is None:
+                            self._send_json(400, {"error": "invalid image"})
+                            return
+                        with state.lock:
+                            if self.path.endswith("/left"):
+                                state.left_cam_bgr = bgr
+                                state.left_cam_seq += 1
+                            else:
+                                state.right_cam_bgr = bgr
+                                state.right_cam_seq += 1
+                            state.packet_count += 1
+                        self._send_json(200, {"ok": True, "shape": list(bgr.shape)})
+                        return
+                except Exception as exc:
+                    self._send_json(400, {"error": str(exc)})
                     return
 
                 self._send_json(404, {"error": "unknown endpoint"})
@@ -123,5 +142,7 @@ class LiveRunServer:
         if self._server is not None:
             self._server.shutdown()
             self._server.server_close()
+            if self._thread is not None:
+                self._thread.join(timeout=1.0)
             self._server = None
             self._thread = None

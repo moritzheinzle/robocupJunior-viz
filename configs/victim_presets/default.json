@@ -1,0 +1,54 @@
+{
+  "pose_range": {
+    "dist_min_cm": 3.0999999046325684,
+    "dist_max_cm": 12.899999618530273,
+    "yaw_max_deg": 45.0
+  },
+  "light_var": {
+    "enabled": true,
+    "overhead_scale_min": 0.6499999761581421,
+    "overhead_scale_max": 1.9500000476837158,
+    "led_min": 1.100000023841858,
+    "led_max": 3.4000000953674316,
+    "kelvin_min": 3600.0,
+    "kelvin_max": 7000.0,
+    "exposure_min": 1.149999976158142,
+    "exposure_max": 1.850000023841858,
+    "diffuser_jitter": true
+  },
+  "noise_var": {
+    "enabled": false,
+    "surface_noise_min": 0.0,
+    "surface_noise_max": 0.44999998807907104,
+    "cam_grain_min": 0.0,
+    "cam_grain_max": 8.0,
+    "jpeg_quality_min": 85,
+    "motion_blur_max": 3,
+    "vignette_max": 0.25,
+    "chromatic_max": 1.0
+  },
+  "smiley_var": {
+    "enabled": true,
+    "stroke_min": 2.0,
+    "stroke_max": 7.199999809265137,
+    "color_mode": 0,
+    "rot_max_deg": 178.0,
+    "vary_eye_shape": true
+  },
+  "dataset": {
+    "victim_category_idx": 1,
+    "dataset_out_dir": "datasets/smiley_32x32",
+    "dataset_samples": 200,
+    "dataset_seed": 123,
+    "dataset_roi_mode": 0,
+    "dataset_roi_script_idx": 0,
+    "dataset_gt_bw": 1,
+    "dataset_save_fp": false,
+    "dataset_group_unknown": true,
+    "dataset_synth_all": true,
+    "dataset_synth_preset_idx": 0,
+    "dataset_studio_1wall": true,
+    "dataset_curriculum_idx": 0,
+    "dataset_curriculum_seed": 123
+  }
+}

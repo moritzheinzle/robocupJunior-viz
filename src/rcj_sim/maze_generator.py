@@ -674,7 +674,7 @@ def maze_data_to_rcjmaze_2027(maze: MazeData) -> dict:
             "tile_size_mm": s_mm,
             "wall_height_mm": h_mm,
             "wall_thickness_mm": t_mm,
-            "ceiling_clearance_mm": int(cfg.ceiling_clearance_mm),
+            "ceiling_clearance_mm": int(getattr(maze.settings, "ceiling_clearance_mm", 450)),
         },
         "environment": {
             "start_tile": {

@@ -64,7 +64,8 @@ void main() {
     for (int i = 0; i < 5; ++i) {
         float f = eval_kb(theta, u_k1, u_k2, u_k3, u_k4) - theta_d;
         float df = eval_kb_deriv(theta, u_k1, u_k2, u_k3, u_k4);
-        theta -= f / max(abs(df), 0.05);
+        float denom = (df >= 0.0) ? max(df, 0.05) : min(df, -0.05);
+        theta -= f / denom;
         theta = clamp(theta, 0.0, 2.0);
     }
 
@@ -270,6 +271,20 @@ class _SingleFisheyeCam:
         self.out_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
         self.out_fbo = ctx.framebuffer(color_attachments=[self.out_tex])
 
+    def release(self) -> None:
+        fbo_ids = [int(f.glo) for f in self.cube_fbos if getattr(f, "glo", 0)]
+        if fbo_ids:
+            try:
+                gl.glDeleteFramebuffers(len(fbo_ids), (gl.GLuint * len(fbo_ids))(*fbo_ids))
+            except Exception:
+                pass
+        self.cube_fbos.clear()
+        for obj in (self.cubemap, self.cube_depth, self.out_tex, self.out_fbo):
+            try:
+                obj.release()
+            except Exception:
+                pass
+
 
 class DualFisheyeRig:
     """Renders Left and Right 160-degree Kannala-Brandt 4:3 fisheye feeds for the CM5 robot."""
@@ -302,7 +317,18 @@ class DualFisheyeRig:
             dtype=np.float32,
         )
         vbo = ctx.buffer(quad.tobytes())
+        self._quad_vbo = vbo
         self.quad_vao = ctx.vertex_array(self.prog, [(vbo, "2f 2f", "in_pos", "in_uv")])
+
+    def release(self) -> None:
+        self.left.release()
+        self.right.release()
+        self.victim_cam.release()
+        for obj in (self.quad_vao, self._quad_vbo, self.prog):
+            try:
+                obj.release()
+            except Exception:
+                pass
 
     def _render_one(
         self,

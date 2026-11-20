@@ -324,14 +324,6 @@ NODE_CATALOG: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, s
     ),
     (
         "ROI / Smiley",
-        "invert",
-        "Invert (NOT)",
-        [("In", "image")],
-        [("Out", "image")],
-        {},
-    ),
-    (
-        "ROI / Smiley",
         "smiley_32x32",
         "Smiley ROI 32/64",
         [("Contours", "contours"), ("Img/Mask", "image")],
@@ -488,6 +480,8 @@ class VisionGraph:
             src_node, src_pin, dst_node, dst_pin = node_b, pb, node_a, pa
         else:
             src_node, src_pin, dst_node, dst_pin = node_a, pa, node_b, pb
+        if not (src_pin.pin_type == dst_pin.pin_type or {src_pin.pin_type, dst_pin.pin_type} <= {"image", "mask"}):
+            return None
         if self.would_create_cycle(src_node.id, dst_node.id):
             return None
         # Replace any existing link into dst_pin (single-input pins)
@@ -512,8 +506,9 @@ class VisionGraph:
 
     def set_source_mode(self, mode: int) -> None:
         for n in self.nodes.values():
-            if n.op == "source":
+            if n.op == "source" and int(n.params.get("source_mode", 0)) != int(mode):
                 n.params["source_mode"] = int(mode)
+                self.mark_dirty()
 
     def _topo_order(self) -> list[int]:
         adj: dict[int, list[int]] = {nid: [] for nid in self.nodes}
@@ -536,6 +531,8 @@ class VisionGraph:
 
     def evaluate(self, src_bgr: np.ndarray) -> np.ndarray:
         """Evaluate the graph on src_bgr (H,W,3 uint8) and return output BGR image."""
+        if src_bgr is None or not isinstance(src_bgr, np.ndarray) or src_bgr.size == 0:
+            return np.zeros((64, 64, 3), dtype=np.uint8)
         t0_all = time.perf_counter()
         pin_values: dict[int, Any] = {}
         self.node_previews.clear()
@@ -1039,14 +1036,6 @@ class VisionGraph:
             pin_values[node.outputs[0].id] = out
             return out
 
-        if op == "invert":
-            img = get_in(node, 0)
-            if img is None:
-                return None
-            out = cv2.bitwise_not(img)
-            pin_values[node.outputs[0].id] = out
-            return out
-
         if op == "lab_range":
             img = get_in(node, 0)
             if img is None:
@@ -1064,12 +1053,14 @@ class VisionGraph:
             mask = get_in(node, 0)
             if mask is None:
                 return None
-            m = _ensure_gray(mask).copy()
+            m = _ensure_gray(mask)
             h_m, w_m = m.shape
-            ff = np.zeros((h_m + 2, w_m + 2), np.uint8)
-            flood = m.copy()
+            padded = np.zeros((h_m + 2, w_m + 2), np.uint8)
+            padded[1:-1, 1:-1] = m
+            ff = np.zeros((h_m + 4, w_m + 4), np.uint8)
+            flood = padded.copy()
             cv2.floodFill(flood, ff, (0, 0), 255)
-            out = m | cv2.bitwise_not(flood)
+            out = m | cv2.bitwise_not(flood[1:-1, 1:-1])
             pin_values[node.outputs[0].id] = out
             return out
 
@@ -1081,13 +1072,14 @@ class VisionGraph:
             n_lbl, labels, stats, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
             min_a = int(p.get("min_area", 80))
             max_a = int(p.get("max_area", 60000))
-            out = np.zeros_like(m)
+            lut = np.zeros(n_lbl, dtype=np.uint8)
             kept_b = 0
             for lbl in range(1, n_lbl):
                 area = int(stats[lbl, cv2.CC_STAT_AREA])
                 if min_a <= area <= max_a:
-                    out[labels == lbl] = 255
+                    lut[lbl] = 255
                     kept_b += 1
+            out = lut[labels]
             node.last_info = f"B={kept_b}"
             pin_values[node.outputs[0].id] = out
             return out
@@ -1465,7 +1457,7 @@ class VisionGraph:
             elif self.last_detection is not None:
                 is_cog = self.last_detection[0] == "cognitive"
 
-            if bool(p.get("only_when_cognitive", False)) and (isinstance(cnn_txt_in, str) or has_onnx) and not is_cog:
+            if bool(p.get("only_when_cognitive", True)) and (isinstance(cnn_txt_in, str) or has_onnx) and not is_cog:
                 cv2.putText(vis, "WAIT: CNN != cognitive", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (150, 150, 150), 1, cv2.LINE_AA)
                 node.last_info = "gated"
                 pin_values[node.outputs[0].id] = vis
@@ -1478,11 +1470,16 @@ class VisionGraph:
                 sorted_c = sorted(contours, key=cv2.contourArea, reverse=True)
                 idx = min(max(0, int(p.get("index", 0))), len(sorted_c) - 1)
                 c = sorted_c[idx]
+                fitted = False
                 if len(c) >= 5:
-                    (cx, cy), (w_e, h_e), ang_deg = cv2.fitEllipse(c)
-                    rx, ry = max(4.0, w_e * 0.5), max(4.0, h_e * 0.5)
-                    ang_rad = math.radians(ang_deg)
-                else:
+                    try:
+                        (cx, cy), (w_e, h_e), ang_deg = cv2.fitEllipse(c)
+                        rx, ry = max(4.0, w_e * 0.5), max(4.0, h_e * 0.5)
+                        ang_rad = math.radians(ang_deg)
+                        fitted = True
+                    except cv2.error:
+                        fitted = False
+                if not fitted:
                     (cx, cy), rad = cv2.minEnclosingCircle(c)
                     rx = ry = max(4.0, rad)
                     ang_rad = 0.0
@@ -1620,7 +1617,10 @@ class VisionGraph:
             from pathlib import Path
 
             img = get_in(node, 0)
-            if img is None or not isinstance(img, np.ndarray) or img.size == 0:
+            contours_in = get_in(node, 1) if len(node.inputs) > 1 else None
+            has_img = img is not None and isinstance(img, np.ndarray) and img.size > 0
+            has_cnts = isinstance(contours_in, list) and len(contours_in) > 0
+            if not has_img and not has_cnts:
                 node.last_info = "no input"
                 return None
 
@@ -1638,14 +1638,15 @@ class VisionGraph:
                 pin_values[node.outputs[0].id] = vis
                 return vis
 
-            mtime = onnx_file.stat().st_mtime
+            labels_file = onnx_file.with_suffix(".labels.json")
+            lbl_mtime = labels_file.stat().st_mtime if labels_file.is_file() else 0.0
+            mtime = (onnx_file.stat().st_mtime, lbl_mtime)
             cached = self._onnx_cache.get(onnx_path_str)
             if cached is None or cached[0] != mtime:
                 net = cv2.dnn.readNetFromONNX(str(onnx_file))
                 classes = ["happy", "sad", "neutral", "unknown"]
                 in_sz = 32
                 meta_prep = "gray"
-                labels_file = onnx_file.with_suffix(".labels.json")
                 if labels_file.is_file():
                     try:
                         meta = json.loads(labels_file.read_text(encoding="utf-8"))
@@ -1660,7 +1661,6 @@ class VisionGraph:
             _, net, classes, in_sz, meta_prep = cached
             prep_p = str(p.get("preprocess", "auto")).lower()
             use_otsu = (meta_prep == "otsu") if prep_p == "auto" else (prep_p == "otsu")
-            contours_in = get_in(node, 1) if len(node.inputs) > 1 else None
             max_rois = max(1, int(p.get("max_rois", 4)))
 
             patches: list[np.ndarray] = []
@@ -1691,6 +1691,8 @@ class VisionGraph:
                 vis = np.zeros((128, 128, 3), dtype=np.uint8)
                 cv2.putText(vis, "NO ROI", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (140, 140, 140), 2, cv2.LINE_AA)
                 node.last_info = "no ROI"
+                if hasattr(node, "_vote_hist"):
+                    node._vote_hist.clear()
                 pin_values[node.outputs[0].id] = vis
                 if len(node.outputs) > 1:
                     pin_values[node.outputs[1].id] = ""
@@ -1776,9 +1778,12 @@ class VisionGraph:
                 col_c = (60, 255, 110) if is_valid_cnn else (170, 170, 170)
                 for c in sorted(contours, key=cv2.contourArea, reverse=True)[:3]:
                     if len(c) >= 5:
-                        cv2.ellipse(vis, cv2.fitEllipse(c), col_c, 2)
-                    else:
-                        cv2.drawContours(vis, [c], -1, col_c, 2)
+                        try:
+                            cv2.ellipse(vis, cv2.fitEllipse(c), col_c, 2)
+                            continue
+                        except cv2.error:
+                            pass
+                    cv2.drawContours(vis, [c], -1, col_c, 2)
 
             if cnn_s:
                 col_t = (60, 255, 110) if is_valid_cnn else (0, 180, 255)
@@ -2285,8 +2290,7 @@ def read_gl_texture_bgr(tex: moderngl.Texture) -> np.ndarray:
     """Read a ModernGL RGBA texture into a top-down BGR uint8 numpy array."""
     w, h = tex.size
     raw = np.frombuffer(tex.read(), dtype=np.uint8).reshape((h, w, 4))
-    # Flip vertically (OpenGL bottom-up -> OpenCV top-down) and RGBA -> BGR
-    return raw[::-1, :, [2, 1, 0]].copy()
+    return cv2.cvtColor(raw[::-1], cv2.COLOR_RGBA2BGR)
 
 
 def upload_bgr_to_gl_texture(
@@ -2297,18 +2301,14 @@ def upload_bgr_to_gl_texture(
     """Upload a top-down BGR/Gray uint8 array into a reusable RGBA ModernGL texture."""
     img_bgr = _ensure_bgr(bgr)
     h, w = img_bgr.shape[:2]
-    rgba = np.empty((h, w, 4), dtype=np.uint8)
-    rgba[:, :, 0] = img_bgr[::-1, :, 2]
-    rgba[:, :, 1] = img_bgr[::-1, :, 1]
-    rgba[:, :, 2] = img_bgr[::-1, :, 0]
-    rgba[:, :, 3] = 255
+    rgba = np.ascontiguousarray(cv2.cvtColor(img_bgr[::-1], cv2.COLOR_BGR2RGBA))
     filt = (moderngl.NEAREST, moderngl.NEAREST) if (w <= 64 and h <= 64) else (moderngl.LINEAR, moderngl.LINEAR)
     if tex is None or tex.size != (w, h):
         if tex is not None:
             tex.release()
-        tex = ctx.texture((w, h), 4, rgba.tobytes())
+        tex = ctx.texture((w, h), 4, rgba)
         tex.filter = filt
     else:
         tex.filter = filt
-        tex.write(rgba.tobytes())
+        tex.write(rgba)
     return tex

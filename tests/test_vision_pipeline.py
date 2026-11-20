@@ -389,3 +389,63 @@ def test_resnet_tiny_cnn_64x64_otsu_export_and_batch_infer(tmp_path):
     net.setInput(np.zeros((3, 1, 64, 64), dtype=np.float32))
     out = net.forward()
     assert out.shape == (3, 5)
+
+
+def test_audit_regressions_cognitive_64x64_cpp_and_live_api(tmp_path):
+    import json as _json
+    import urllib.request
+    import urllib.error
+    from rcj_sim.dataset_exporter import generate_fast_2d_dataset
+    from rcj_sim.dataset_explorer import DatasetExplorerState, load_dataset
+    from rcj_sim.live_api import LiveRunServer
+    from pathlib import Path
+    from rcj_sim.maze_generator import maze_data_to_rcjmaze_2027
+    from rcj_sim.maze_schema import load_maze
+    from rcj_sim.vision_cpp_export import export_graph_to_cpp
+    from rcj_sim.vision_pipeline import VisionGraph, build_preset_graph
+
+    # 1. 5-class Fast 2D cognitive targets generate all 1..5 ring counts & 64x64 is preserved on load
+    ds_dir = tmp_path / "ds64"
+    res = generate_fast_2d_dataset(ds_dir, num_samples=25, size=64, class_preset_idx=1, seed=7)
+    assert res["size"] == 64
+    kinds = {
+        _json.loads(ln)["subtype"]
+        for ln in (ds_dir / "metadata.jsonl").read_text(encoding="utf-8").splitlines()
+        if ln.strip()
+    }
+    assert all(f"cognitive_{k}rings" in kinds for k in range(1, 6)), f"Missing ring counts: {kinds}"
+
+    st = DatasetExplorerState(dataset_dir=str(ds_dir))
+    load_dataset(st, tmp_path)
+    assert len(st.samples) == 25
+    assert st.samples[0].image_u8.shape == (64, 64)
+
+    # 2. C++ export safety & parity checks
+    cpp = export_graph_to_cpp(build_preset_graph(8))
+    assert "#pragma once" in cpp
+    assert "0.725f" in cpp
+    assert "copyMakeBorder" in cpp
+    assert "src_bgr.empty()" in cpp
+
+    # 3. Pin-type validation rejects contours -> image links
+    g = VisionGraph()
+    n_cnt = g.add_node("find_contours", (100, 100))
+    n_out = g.add_node("output", (300, 100))
+    assert g.add_link(n_cnt.outputs[0].id, n_out.inputs[0].id) is None
+
+    # 4. maze_data_to_rcjmaze_2027 no longer raises NameError
+    exported = maze_data_to_rcjmaze_2027(load_maze(Path("assets/practice-2027.rcjmaze.json")))
+    assert "ceiling_clearance_mm" in exported["metadata"]
+
+    # 5. LiveRunServer rejects malformed JSON with HTTP 400 instead of crashing
+    srv = LiveRunServer(port=0)
+    port = srv.start()
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/run/pose", data=b"{bad", method="POST")
+        try:
+            urllib.request.urlopen(req, timeout=2.0)
+            assert False, "Expected HTTP 400"
+        except urllib.error.HTTPError as e:
+            assert e.code == 400
+    finally:
+        srv.stop()

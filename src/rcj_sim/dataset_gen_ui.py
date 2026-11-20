@@ -224,8 +224,11 @@ def draw_dataset_generator_panel(
     imgui.same_line()
     if imgui.button("Load Preset##ds_p", (b3_w, 24.0)):
         try:
-            load_dataset_preset_json(ui_state, presets_dir / p_name.strip())
-            ui_state.dataset_status = f"Loaded preset: {p_name}"
+            fn_l = p_name.strip()
+            if not fn_l.endswith(".json"):
+                fn_l += ".json"
+            load_dataset_preset_json(ui_state, presets_dir / fn_l)
+            ui_state.dataset_status = f"Loaded preset: {fn_l}"
         except Exception as exc:
             ui_state.dataset_status = f"Load err: {exc}"
     imgui.same_line()

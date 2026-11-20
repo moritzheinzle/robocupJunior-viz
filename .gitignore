@@ -17,3 +17,7 @@ imgui.ini
 .idea/
 .vscode/
 .DS_Store
+
+# CM5 build artifacts
+cm5/pipeline.hpp
+cm5/rcj_vision_stream

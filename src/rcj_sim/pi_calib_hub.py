@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import shlex
 import subprocess
 import threading
 import time
@@ -27,7 +28,7 @@ def resolve_ssh_host(host: str) -> str:
         return h
     try:
         res = subprocess.run(
-            ["ssh", "-G", h],
+            ["ssh", "-G", "--", h],
             capture_output=True,
             text=True,
             timeout=2.0,
@@ -92,10 +93,16 @@ class PiCalibState:
     @property
     def effective_host(self) -> str:
         h = self.host.strip()
-        if self._resolved_for != h or not self._resolved_host:
-            self._resolved_host = resolve_ssh_host(h)
+        if self._resolved_for != h:
             self._resolved_for = h
-        return self._resolved_host
+            self._resolved_host = h
+            if h and h not in ("127.0.0.1", "localhost"):
+                def _bg(target=h) -> None:
+                    res = resolve_ssh_host(target)
+                    if self._resolved_for == target:
+                        self._resolved_host = res
+                threading.Thread(target=_bg, daemon=True).start()
+        return self._resolved_host or h
 
     @property
     def base_url(self) -> str:
@@ -361,6 +368,9 @@ def start_pi_stream_polling(state: PiCalibState, root_dir: Path | None = None) -
 def stop_pi_stream_polling(state: PiCalibState) -> None:
     state._polling = False
     state.connected = False
+    if state._poll_thread is not None and state._poll_thread.is_alive():
+        state._poll_thread.join(timeout=1.0)
+    state._poll_thread = None
     state.status_msg = "Disconnected."
 
 
@@ -381,7 +391,7 @@ def send_cm5_system_action(state: PiCalibState, action: str) -> None:
         if action in ("reboot", "shutdown"):
             cmd = "sudo -n reboot" if action == "reboot" else "sudo -n poweroff"
             try:
-                subprocess.run(["ssh", "-o", "ConnectTimeout=5", host, cmd], check=True, capture_output=True, text=True)
+                subprocess.run(["ssh", "-o", "ConnectTimeout=5", "--", host, cmd], check=True, capture_output=True, text=True, timeout=10)
                 state.status_msg = f"Sent '{action}' via SSH to {host}."
                 state.connected = False
             except Exception as exc:
@@ -395,27 +405,28 @@ def deploy_and_start_on_pi(state: PiCalibState, root_dir: Path) -> None:
     deploy_sh = root_dir / "deploy.sh"
     host = state.host.strip()
     rdir = state.remote_dir.strip()
+    q_rdir = shlex.quote(rdir)
     port = int(state.port)
     w, h = state.resolution
 
     def _worker() -> None:
         try:
             state.status_msg = f"Deploying to {host}..."
-            subprocess.run(["bash", str(deploy_sh), host, rdir], check=True, capture_output=True, text=True)
+            subprocess.run(["bash", str(deploy_sh), host, rdir], check=True, capture_output=True, text=True, timeout=60)
             state.status_msg = f"Starting libcamera stream on {host}:{port}..."
             # Stop previous server via PID file (never pkill -f, which can match the ssh bash -c line)
             remote_cmd = (
-                f"if [ -f {rdir}/calib_server.pid ]; then kill $(cat {rdir}/calib_server.pid) 2>/dev/null || true; fi; "
+                f"if [ -f {q_rdir}/calib_server.pid ]; then kill $(cat {q_rdir}/calib_server.pid) 2>/dev/null || true; fi; "
                 f"sleep 0.2; "
-                f"setsid python3 {rdir}/pi_libcamera_calib.py --serve --port {port} "
-                f"--camera {state.camera} --width {w} --height {h} --fps {max(1, min(60, int(state.target_fps)))} "
+                f"setsid python3 {q_rdir}/pi_libcamera_calib.py --serve --port {port} "
+                f"--camera {int(state.camera)} --width {int(w)} --height {int(h)} --fps {max(1, min(60, int(state.target_fps)))} "
                 f"--format {'yuv420' if state.stream_fmt_idx == 0 else 'mjpeg'} "
-                f"--cols {state.cols} --rows {state.rows} --square-mm {state.square_mm} "
-                f"--model {state.model_name} --board-dir {rdir}/calib_boards "
-                f"--out {rdir}/fisheye_calib.json > {rdir}/calib_server.log 2>&1 < /dev/null & "
-                f"echo $! > {rdir}/calib_server.pid"
+                f"--cols {int(state.cols)} --rows {int(state.rows)} --square-mm {float(state.square_mm)} "
+                f"--model {shlex.quote(state.model_name)} --board-dir {q_rdir}/calib_boards "
+                f"--out {q_rdir}/fisheye_calib.json > {q_rdir}/calib_server.log 2>&1 < /dev/null & "
+                f"echo $! > {q_rdir}/calib_server.pid"
             )
-            subprocess.run(["ssh", "-o", "ConnectTimeout=5", host, remote_cmd], check=True, capture_output=True, text=True)
+            subprocess.run(["ssh", "-o", "ConnectTimeout=5", "--", host, remote_cmd], check=True, capture_output=True, text=True, timeout=20)
             time.sleep(0.9)
             start_pi_stream_polling(state, root_dir=root_dir)
         except subprocess.CalledProcessError as exc:

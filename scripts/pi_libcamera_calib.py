@@ -325,7 +325,7 @@ class _PiCalibServerState:
                 "-",
             ]
             try:
-                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
                 self._vid_proc = proc
                 buf = bytearray()
                 assert proc.stdout is not None
@@ -389,7 +389,7 @@ class _PiCalibServerState:
                 "-",
             ]
             try:
-                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
                 self._vid_proc = proc
                 buf = bytearray()
                 assert proc.stdout is not None

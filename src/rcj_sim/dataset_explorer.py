@@ -119,15 +119,13 @@ def load_dataset(state: DatasetExplorerState, root_dir: Path) -> None:
 
     if meta_file.exists():
         lines = [ln for ln in meta_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
-        for i, ln in enumerate(lines):
+        for ln in lines:
             m = json.loads(ln)
             img_p = ds_path / m["file"]
             img = cv2.imread(str(img_p), cv2.IMREAD_GRAYSCALE)
             if img is None:
                 continue
-            if img.shape != (32, 32):
-                img = cv2.resize(img, (32, 32), interpolation=cv2.INTER_AREA)
-            state.samples.append(DatasetSample(idx=i, rel_file=m["file"], label=m["label"], image_u8=img, meta=m))
+            state.samples.append(DatasetSample(idx=len(state.samples), rel_file=m["file"], label=m["label"], image_u8=img, meta=m))
     elif npz_file.exists():
         npz = np.load(npz_file)
         imgs = npz["images"]
@@ -220,6 +218,8 @@ def delete_selected_sample(state: DatasetExplorerState, root_dir: Path) -> None:
         img_p.unlink()
     _recompute_counts(state)
     _persist_dataset(state, ds_path)
+    state.tester.sample_results.clear()
+    state.tester.batch_errors.clear()
     if state.samples:
         state.selected_sample_idx = min(state.selected_sample_idx, len(state.samples) - 1)
         state.relabel_text = state.samples[state.selected_sample_idx].label
@@ -231,7 +231,7 @@ def delete_selected_sample(state: DatasetExplorerState, root_dir: Path) -> None:
 
 
 def sync_dataset_textures(ctx: moderngl.Context, state: DatasetExplorerState) -> None:
-    """Upload visible page 32x32 thumbnails + selected preview into NEAREST-filtered GL textures."""
+    """Upload visible page thumbnails + selected preview into NEAREST-filtered GL textures."""
     vis = filtered_samples(state)
     start = state.page * state.page_size
     page_items = vis[start : start + state.page_size]
@@ -252,12 +252,19 @@ def sync_dataset_textures(ctx: moderngl.Context, state: DatasetExplorerState) ->
 
     if state.selected_sample_idx is not None and 0 <= state.selected_sample_idx < len(state.samples):
         sel = state.samples[state.selected_sample_idx]
-        state._preview_tex = upload_bgr_to_gl_texture(ctx, state._preview_tex, sel.image_u8)
+        prev_key = (sel.idx, sel.label, id(sel.image_u8))
+        if getattr(state, "_last_preview_key", None) != prev_key or state._preview_tex is None:
+            state._last_preview_key = prev_key  # type: ignore[attr-defined]
+            state._preview_tex = upload_bgr_to_gl_texture(ctx, state._preview_tex, sel.image_u8)
         state.preview_glo = state._preview_tex.glo
-        if state.tester._last_perturbed_u8 is not None:
-            state.tester._test_preview_tex = upload_bgr_to_gl_texture(
-                ctx, state.tester._test_preview_tex, state.tester._last_perturbed_u8
-            )
+        pert_u8 = state.tester._last_perturbed_u8
+        if pert_u8 is not None:
+            pert_key = (id(pert_u8), pert_u8.shape)
+            if getattr(state, "_last_test_prev_key", None) != pert_key or state.tester._test_preview_tex is None:
+                state._last_test_prev_key = pert_key  # type: ignore[attr-defined]
+                state.tester._test_preview_tex = upload_bgr_to_gl_texture(
+                    ctx, state.tester._test_preview_tex, pert_u8
+                )
             state.tester.test_preview_glo = state.tester._test_preview_tex.glo
         else:
             state.tester.test_preview_glo = state.preview_glo
@@ -602,8 +609,11 @@ def draw_cnn_train_config_panel(state: DatasetExplorerState, root_dir: Path) -> 
         imgui.same_line()
         if imgui.button("Load Preset##trp", (pb_w, 24.0)):
             try:
-                _apply_tr_cfg(json.loads((tr_presets_dir / tr_pname.strip()).read_text(encoding="utf-8")))
-                ts.status_msg = f"Loaded preset: {tr_pname}"
+                fn_l = tr_pname.strip()
+                if not fn_l.endswith(".json"):
+                    fn_l += ".json"
+                _apply_tr_cfg(json.loads((tr_presets_dir / fn_l).read_text(encoding="utf-8")))
+                ts.status_msg = f"Loaded preset: {fn_l}"
             except Exception as exc:
                 ts.status_msg = f"Preset load err: {exc}"
         imgui.same_line()

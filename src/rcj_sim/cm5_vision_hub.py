@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
+import shlex
 import subprocess
 import threading
 import time
@@ -66,10 +67,16 @@ class CM5VisionState:
     @property
     def effective_host(self) -> str:
         h = self.host.strip()
-        if self._resolved_for != h or not self._resolved_host:
-            self._resolved_host = resolve_ssh_host(h)
+        if self._resolved_for != h:
             self._resolved_for = h
-        return self._resolved_host
+            self._resolved_host = h
+            if h and h not in ("127.0.0.1", "localhost"):
+                def _bg(target=h) -> None:
+                    res = resolve_ssh_host(target)
+                    if self._resolved_for == target:
+                        self._resolved_host = res
+                threading.Thread(target=_bg, daemon=True).start()
+        return self._resolved_host or h
 
     @property
     def base_url(self) -> str:
@@ -112,19 +119,20 @@ def start_remote_cm5_vision(state: CM5VisionState) -> None:
     w, h = RES_PRESETS[state.res_idx % len(RES_PRESETS)]
     mode = STREAM_MODES[state.mode_idx % len(STREAM_MODES)]
     v4l2_flag = " --v4l2" if state.use_v4l2 else ""
-    rdir = state.remote_dir
+    q_rdir = shlex.quote(state.remote_dir.strip())
 
     def _task() -> None:
         cmd = (
-            f"killall -9 rcj_vision_stream rpicam-vid 2>/dev/null || true; "
+            f"killall rcj_vision_stream rpicam-vid 2>/dev/null || true; sleep 0.2; "
+            f"killall -9 rcj_vision_stream 2>/dev/null || true; "
             f"ps -eo pid,args | awk '/pi_libcamera_calib\\.py/ && !/awk/ {{print $1}}' | xargs -r kill 2>/dev/null || true; "
-            f"sleep 0.3; cd {rdir}; "
-            f"nohup ./rcj_vision_stream --mode {mode} --port {state.port} "
-            f"--cam {state.cam_idx} --w {w} --h {h} --fps {state.fps}{v4l2_flag} "
+            f"sleep 0.2; cd {q_rdir}; "
+            f"nohup ./rcj_vision_stream --mode {mode} --port {int(state.port)} "
+            f"--cam {int(state.cam_idx)} --width {int(w)} --height {int(h)} --fps {int(state.fps)}{v4l2_flag} "
             f"> rcj_vision_stream.log 2>&1 < /dev/null & sleep 1.0; pidof rcj_vision_stream || true"
         )
         res = subprocess.run(
-            ["ssh", "-o", "ConnectTimeout=5", state.host, cmd],
+            ["ssh", "-o", "ConnectTimeout=5", "--", state.host.strip(), cmd],
             capture_output=True, text=True, timeout=15,
         )
         out = (res.stdout or res.stderr).strip()
@@ -137,7 +145,7 @@ def start_remote_cm5_vision(state: CM5VisionState) -> None:
 def stop_remote_cm5_vision(state: CM5VisionState) -> None:
     def _task() -> None:
         res = subprocess.run(
-            ["ssh", "-o", "ConnectTimeout=5", state.host, "killall -9 rcj_vision_stream 2>/dev/null || true"],
+            ["ssh", "-o", "ConnectTimeout=5", "--", state.host.strip(), "killall rcj_vision_stream 2>/dev/null || true"],
             capture_output=True, text=True, timeout=10,
         )
         if res.returncode == 0:
@@ -151,15 +159,15 @@ def stop_remote_cm5_vision(state: CM5VisionState) -> None:
 
 
 def refresh_remote_cm5_status(state: CM5VisionState) -> None:
-    rdir = state.remote_dir
+    q_rdir = shlex.quote(state.remote_dir.strip())
 
     def _task() -> None:
         cmd = (
             f"pidof rcj_vision_stream || echo '__NOT_RUNNING__'; "
-            f"echo '--- LOG ---'; tail -n 25 {rdir}/rcj_vision_stream.log 2>/dev/null || true"
+            f"echo '--- LOG ---'; tail -n 25 {q_rdir}/rcj_vision_stream.log 2>/dev/null || true"
         )
         res = subprocess.run(
-            ["ssh", "-o", "ConnectTimeout=5", state.host, cmd],
+            ["ssh", "-o", "ConnectTimeout=5", "--", state.host.strip(), cmd],
             capture_output=True, text=True, timeout=10,
         )
         txt = res.stdout.strip()
@@ -177,9 +185,12 @@ def push_cm5_vision_mode(state: CM5VisionState) -> None:
     url = f"{state.base_url}/config?mode={mode}"
 
     def _task() -> None:
-        with urllib.request.urlopen(url, timeout=2.0) as resp:
-            body = resp.read().decode("utf-8", errors="replace")
-        state.status_msg = f"Mode -> {mode} ({body.strip()})"
+        try:
+            with urllib.request.urlopen(url, timeout=2.0) as resp:
+                body = resp.read().decode("utf-8", errors="replace")
+            state.status_msg = f"Mode -> {mode} ({body.strip()})"
+        except Exception as exc:
+            state.status_msg = f"Mode switch err: {exc}"
 
     threading.Thread(target=_task, daemon=True).start()
 
@@ -191,8 +202,8 @@ def start_cm5_vision_polling(state: CM5VisionState) -> None:
     state.status_msg = f"Connecting to {state.base_url}..."
 
     def _poll() -> None:
-        base = state.base_url
         while state._polling:
+            base = state.base_url
             try:
                 with urllib.request.urlopen(f"{base}/result.json", timeout=1.5) as resp:
                     raw = resp.read().decode("utf-8", errors="replace")
@@ -232,6 +243,9 @@ def start_cm5_vision_polling(state: CM5VisionState) -> None:
 def stop_cm5_vision_polling(state: CM5VisionState) -> None:
     state._polling = False
     state.connected = False
+    if state._poll_thread is not None and state._poll_thread.is_alive():
+        state._poll_thread.join(timeout=1.0)
+    state._poll_thread = None
 
 
 def draw_cm5_vision_panel(

@@ -9,6 +9,8 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -19,6 +21,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iostream>
+#include <memory>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -45,22 +48,29 @@ struct SharedState {
     std::mutex out_mtx;
     std::condition_variable out_cv;
     std::string latest_json = R"({"ok":false})";
-    std::vector<uchar> latest_jpeg;
+    std::shared_ptr<const std::vector<uchar>> latest_jpeg;
     uint64_t out_seq = 0;
 
     std::atomic<int> mode{static_cast<int>(StreamMode::BOTH)};
     std::atomic<int> image_clients{0};
+    std::atomic<int> active_clients{0};
     std::atomic<int> jpeg_quality{80};
+};
+
+struct ImageClientGuard {
+    std::atomic<int>& cnt;
+    explicit ImageClientGuard(std::atomic<int>& c) : cnt(c) { cnt.fetch_add(1, std::memory_order_relaxed); }
+    ~ImageClientGuard() { cnt.fetch_sub(1, std::memory_order_relaxed); }
 };
 
 std::string json_escape(const std::string& s) {
     std::string o;
     o.reserve(s.size() + 4);
-    for (char c : s) {
+    for (unsigned char c : s) {
         if (c == '"') o += "\\\"";
         else if (c == '\\') o += "\\\\";
-        else if (c == '\n') o += ' ';
-        else o += c;
+        else if (c == '\n' || c == '\r' || c == '\t') o += ' ';
+        else if (c >= 0x20) o += static_cast<char>(c);
     }
     return o;
 }
@@ -145,18 +155,21 @@ void vision_loop(SharedState& st) {
            << ",\"proc_ms\":" << res.infer_ms
            << ",\"fps\":" << fps_smooth << "}";
 
-        std::vector<uchar> jpg;
+        std::shared_ptr<const std::vector<uchar>> jpg_ptr;
         int m = st.mode.load();
         if ((m == static_cast<int>(StreamMode::IMAGE) || m == static_cast<int>(StreamMode::BOTH)) &&
             st.image_clients.load() > 0 && !res.annotated.empty()) {
+            std::vector<uchar> jpg;
             jpg_params[1] = st.jpeg_quality.load();
             cv::imencode(".jpg", res.annotated, jpg, jpg_params);
+            jpg_ptr = std::make_shared<const std::vector<uchar>>(std::move(jpg));
         }
 
         {
             std::lock_guard<std::mutex> lk(st.out_mtx);
             st.latest_json = js.str();
-            if (!jpg.empty()) st.latest_jpeg.swap(jpg);
+            if (m == static_cast<int>(StreamMode::JSON)) st.latest_jpeg.reset();
+            else if (jpg_ptr) st.latest_jpeg = std::move(jpg_ptr);
             st.out_seq++;
         }
         st.out_cv.notify_all();
@@ -167,6 +180,7 @@ bool send_all(int fd, const void* data, size_t len) {
     const char* p = static_cast<const char*>(data);
     while (len > 0) {
         ssize_t n = ::send(fd, p, len, MSG_NOSIGNAL);
+        if (n < 0 && errno == EINTR) continue;
         if (n <= 0) return false;
         p += n;
         len -= static_cast<size_t>(n);
@@ -223,48 +237,51 @@ void handle_client(int cfd, SharedState& st) {
             if (!send_all(cfd, line.data(), line.size())) break;
         }
     } else if (req.find("GET /frame.jpg") == 0) {
-        st.image_clients++;
-        std::vector<uchar> jpg;
+        ImageClientGuard ig(st.image_clients);
+        std::shared_ptr<const std::vector<uchar>> jpg;
         {
             std::unique_lock<std::mutex> lk(st.out_mtx);
             uint64_t seen = st.out_seq;
             st.out_cv.wait_for(lk, std::chrono::milliseconds(200), [&] {
-                return st.out_seq != seen && !st.latest_jpeg.empty();
+                return !g_running || (st.out_seq != seen && st.latest_jpeg && !st.latest_jpeg->empty());
             });
             jpg = st.latest_jpeg;
         }
-        st.image_clients--;
-        std::ostringstream hdr;
-        hdr << "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: " << jpg.size()
-            << "\r\nConnection: close\r\n\r\n";
-        std::string hs = hdr.str();
-        send_all(cfd, hs.data(), hs.size());
-        if (!jpg.empty()) send_all(cfd, jpg.data(), jpg.size());
+        if (!jpg || jpg->empty()) {
+            const std::string err = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            send_all(cfd, err.data(), err.size());
+        } else {
+            std::ostringstream hdr;
+            hdr << "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: " << jpg->size()
+                << "\r\nConnection: close\r\n\r\n";
+            std::string hs = hdr.str();
+            send_all(cfd, hs.data(), hs.size());
+            send_all(cfd, jpg->data(), jpg->size());
+        }
     } else if (req.find("GET /stream.mjpg") == 0) {
-        st.image_clients++;
+        ImageClientGuard ig(st.image_clients);
         const std::string hdr =
             "HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n";
         if (send_all(cfd, hdr.data(), hdr.size())) {
             uint64_t seen = 0;
             while (g_running) {
-                std::vector<uchar> jpg;
+                std::shared_ptr<const std::vector<uchar>> jpg;
                 {
                     std::unique_lock<std::mutex> lk(st.out_mtx);
-                    st.out_cv.wait(lk, [&] { return !g_running || (st.out_seq != seen && !st.latest_jpeg.empty()); });
+                    st.out_cv.wait(lk, [&] { return !g_running || (st.out_seq != seen && st.latest_jpeg && !st.latest_jpeg->empty()); });
                     if (!g_running) break;
                     seen = st.out_seq;
                     jpg = st.latest_jpeg;
                 }
                 std::ostringstream part;
-                part << "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " << jpg.size() << "\r\n\r\n";
+                part << "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " << jpg->size() << "\r\n\r\n";
                 std::string ps = part.str();
-                if (!send_all(cfd, ps.data(), ps.size()) || !send_all(cfd, jpg.data(), jpg.size()) ||
+                if (!send_all(cfd, ps.data(), ps.size()) || !send_all(cfd, jpg->data(), jpg->size()) ||
                     !send_all(cfd, "\r\n", 2)) {
                     break;
                 }
             }
         }
-        st.image_clients--;
     } else {
         send_http("application/json", R"({"endpoints":["/result.json","/stream.json","/frame.jpg","/stream.mjpg","/config?mode=json|image|both"]})");
     }
@@ -274,27 +291,38 @@ void handle_client(int cfd, SharedState& st) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::signal(SIGINT, on_sig);
-    std::signal(SIGTERM, on_sig);
+    struct sigaction sa{};
+    sa.sa_handler = on_sig;
+    sigemptyset(&sa.sa_mask);
+    ::sigaction(SIGINT, &sa, nullptr);
+    ::sigaction(SIGTERM, &sa, nullptr);
+    std::signal(SIGPIPE, SIG_IGN);
 
     int cam_idx = 0, w = 640, h = 480, fps = 60, port = 8090, jpg_q = 80;
     bool use_libcamera = true;
     StreamMode mode = StreamMode::BOTH;
 
-    for (int i = 1; i + 1 < argc; ++i) {
+    for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
-        if (a == "--cam") cam_idx = std::stoi(argv[++i]);
-        else if (a == "--width") w = std::stoi(argv[++i]);
-        else if (a == "--height") h = std::stoi(argv[++i]);
-        else if (a == "--fps") fps = std::stoi(argv[++i]);
-        else if (a == "--port") port = std::stoi(argv[++i]);
-        else if (a == "--quality") jpg_q = std::stoi(argv[++i]);
-        else if (a == "--v4l2") { use_libcamera = false; --i; }
-        else if (a == "--mode") {
-            std::string m = argv[++i];
-            if (m == "json") mode = StreamMode::JSON;
-            else if (m == "image") mode = StreamMode::IMAGE;
-            else mode = StreamMode::BOTH;
+        try {
+            if (a == "--v4l2") { use_libcamera = false; }
+            else if (i + 1 < argc) {
+                if (a == "--cam") cam_idx = std::stoi(argv[++i]);
+                else if (a == "--width" || a == "--w") w = std::max(64, std::stoi(argv[++i]));
+                else if (a == "--height" || a == "--h") h = std::max(64, std::stoi(argv[++i]));
+                else if (a == "--fps") fps = std::clamp(std::stoi(argv[++i]), 1, 120);
+                else if (a == "--port") port = std::clamp(std::stoi(argv[++i]), 1, 65535);
+                else if (a == "--quality") jpg_q = std::clamp(std::stoi(argv[++i]), 10, 100);
+                else if (a == "--mode") {
+                    std::string m = argv[++i];
+                    if (m == "json") mode = StreamMode::JSON;
+                    else if (m == "image") mode = StreamMode::IMAGE;
+                    else mode = StreamMode::BOTH;
+                }
+            }
+        } catch (const std::exception&) {
+            std::cerr << "[cm5] Invalid argument near: " << a << "\n";
+            return 2;
         }
     }
 
@@ -303,6 +331,7 @@ int main(int argc, char** argv) {
     st.jpeg_quality = jpg_q;
 
     int sfd = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (sfd < 0) return 1;
     int opt = 1;
     ::setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
     sockaddr_in addr{};
@@ -311,6 +340,7 @@ int main(int argc, char** argv) {
     addr.sin_port = htons(static_cast<uint16_t>(port));
     if (::bind(sfd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 || ::listen(sfd, 16) != 0) {
         std::cerr << "[cm5] Failed to listen on port " << port << "\n";
+        ::close(sfd);
         return 1;
     }
 
@@ -320,9 +350,21 @@ int main(int argc, char** argv) {
               << " (/result.json, /stream.json, /frame.jpg, /stream.mjpg)\n";
 
     while (g_running) {
+        pollfd pfd{sfd, POLLIN, 0};
+        if (::poll(&pfd, 1, 200) <= 0) continue;
         int cfd = ::accept(sfd, nullptr, nullptr);
         if (cfd < 0) continue;
-        std::thread(handle_client, cfd, std::ref(st)).detach();
+        if (st.active_clients.load() >= 32) { ::close(cfd); continue; }
+        timeval tv_r{2, 0}, tv_s{3, 0};
+        ::setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv_r, sizeof(tv_r));
+        ::setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &tv_s, sizeof(tv_s));
+        int nd = 1;
+        ::setsockopt(cfd, IPPROTO_TCP, TCP_NODELAY, &nd, sizeof(nd));
+        st.active_clients.fetch_add(1, std::memory_order_relaxed);
+        std::thread([cfd, &st]() {
+            handle_client(cfd, st);
+            st.active_clients.fetch_sub(1, std::memory_order_relaxed);
+        }).detach();
     }
 
     ::close(sfd);
@@ -330,5 +372,8 @@ int main(int argc, char** argv) {
     st.out_cv.notify_all();
     cap_thr.join();
     vis_thr.join();
+    while (st.active_clients.load() > 0) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
     return 0;
 }

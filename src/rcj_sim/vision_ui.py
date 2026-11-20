@@ -150,7 +150,13 @@ class VisionState:
     def close_tab(self, idx: int) -> None:
         if len(self.tabs) <= 1 or not (0 <= idx < len(self.tabs)):
             return
-        self.tabs.pop(idx)
+        tab = self.tabs.pop(idx)
+        if getattr(tab, "editor_ctx", None) is not None:
+            try:
+                ed.destroy_editor(tab.editor_ctx)
+            except Exception:
+                pass
+            tab.editor_ctx = None
         self.active_tab_idx = max(0, min(self.active_tab_idx, len(self.tabs) - 1))
 
 
@@ -535,7 +541,8 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
         if imgui.button("Deploy C++ -> CM5"):
             root_p = Path(__file__).resolve().parents[2]
             state.status_msg = "Deploying C++ to CM5..."
-            def _bg_deploy(g=state.graph, rp=root_p):
+            g_snap = VisionGraph.from_dict(state.graph.to_dict())
+            def _bg_deploy(g=g_snap, rp=root_p):
                 try:
                     state.status_msg = deploy_vision_cpp_to_cm5(g, rp)
                 except Exception as exc:
@@ -680,6 +687,8 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
 
         for nid in to_delete:
             state.graph.remove_node(nid)
+            if state.selected_node_id == nid:
+                state.selected_node_id = None
 
         for lk in list(state.graph.links.values()):
             found_src = state.graph.find_pin(lk.src_pin)
@@ -704,7 +713,10 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
                     if fa and fb and fa[1].kind != fb[1].kind and fa[0].id != fb[0].id:
                         src_n = fa[0] if fa[1].kind == "out" else fb[0]
                         dst_n = fb[0] if fa[1].kind == "out" else fa[0]
-                        valid = not state.graph.would_create_cycle(src_n.id, dst_n.id)
+                        src_p = fa[1] if fa[1].kind == "out" else fb[1]
+                        dst_p = fb[1] if fa[1].kind == "out" else fa[1]
+                        type_ok = src_p.pin_type == dst_p.pin_type or {src_p.pin_type, dst_p.pin_type} <= {"image", "mask"}
+                        valid = type_ok and not state.graph.would_create_cycle(src_n.id, dst_n.id)
                     if not valid:
                         ed.reject_new_item(imgui.ImVec4(0.95, 0.25, 0.25, 1.0), 2.5)
                     elif ed.accept_new_item(imgui.ImVec4(0.18, 0.85, 0.48, 1.0), 3.0):
@@ -718,8 +730,13 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
                     state.graph.remove_link(l_id.id())
             n_id = ed.NodeId()
             while ed.query_deleted_node(n_id):
-                if ed.accept_deleted_item():
+                nd_del = state.graph.nodes.get(n_id.id())
+                if nd_del is not None and nd_del.op in ("source", "output"):
+                    ed.reject_deleted_item()
+                elif ed.accept_deleted_item():
                     state.graph.remove_node(n_id.id())
+                    if state.selected_node_id == n_id.id():
+                        state.selected_node_id = None
         ed.end_delete()
 
         # Right-click background or link context menu

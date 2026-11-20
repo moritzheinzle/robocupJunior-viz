@@ -1,28 +1,6 @@
 {
   "nodes": [
     {
-      "id": 1,
-      "op": "source",
-      "title": "Source",
-      "pos": [
-        20.0,
-        180.0
-      ],
-      "params": {
-        "source_mode": 0
-      },
-      "bypass": false,
-      "inputs": [],
-      "outputs": [
-        {
-          "id": 100,
-          "name": "Image",
-          "kind": "out",
-          "pin_type": "image"
-        }
-      ]
-    },
-    {
       "id": 2,
       "op": "grayscale",
       "title": "Grayscale",
@@ -60,7 +38,7 @@
         40.0
       ],
       "params": {
-        "mode": 1,
+        "mode": 3,
         "thresh": 185
       },
       "bypass": false,
@@ -140,36 +118,6 @@
       ]
     },
     {
-      "id": 6,
-      "op": "threshold",
-      "title": "Threshold / Otsu",
-      "pos": [
-        620.0,
-        240.0
-      ],
-      "params": {
-        "mode": 0,
-        "thresh": 42
-      },
-      "bypass": false,
-      "inputs": [
-        {
-          "id": 109,
-          "name": "In",
-          "kind": "in",
-          "pin_type": "image"
-        }
-      ],
-      "outputs": [
-        {
-          "id": 110,
-          "name": "Mask",
-          "kind": "out",
-          "pin_type": "mask"
-        }
-      ]
-    },
-    {
       "id": 7,
       "op": "bitwise",
       "title": "Bitwise / Mask",
@@ -201,33 +149,6 @@
           "name": "Out",
           "kind": "out",
           "pin_type": "image"
-        }
-      ]
-    },
-    {
-      "id": 8,
-      "op": "fill_holes",
-      "title": "Fill Holes",
-      "pos": [
-        1020.0,
-        130.0
-      ],
-      "params": {},
-      "bypass": false,
-      "inputs": [
-        {
-          "id": 114,
-          "name": "Mask",
-          "kind": "in",
-          "pin_type": "mask"
-        }
-      ],
-      "outputs": [
-        {
-          "id": 115,
-          "name": "Mask",
-          "kind": "out",
-          "pin_type": "mask"
         }
       ]
     },
@@ -272,7 +193,7 @@
         130.0
       ],
       "params": {
-        "mode": 0,
+        "mode": 1,
         "min_area": 140,
         "max_area": 70000
       },
@@ -303,12 +224,12 @@
         130.0
       ],
       "params": {
-        "min_area": 160,
+        "min_area": 2269,
         "max_area": 65000,
-        "min_aspect": 0.45,
-        "max_aspect": 1.8,
-        "min_circularity": 0.45,
-        "min_solidity": 0.65,
+        "min_aspect": 0.44999998807907104,
+        "max_aspect": 1.7999999523162842,
+        "min_circularity": 0.5400000214576721,
+        "min_solidity": 0.6499999761581421,
         "draw_ellipse": true,
         "draw_bbox": true,
         "draw_center": true,
@@ -356,8 +277,8 @@
       "op": "roi_crop",
       "title": "ROI Crop",
       "pos": [
-        1380.0,
-        340.0
+        1267.0,
+        329.0
       ],
       "params": {
         "index": 0,
@@ -395,12 +316,12 @@
       "op": "onnx_classifier",
       "title": "ONNX Classifier",
       "pos": [
-        1580.0,
-        340.0
+        1571.0,
+        585.0
       ],
       "params": {
         "onnx_path": "models/smiley_32x32.onnx",
-        "conf_thresh": 0.55
+        "conf_thresh": 0.550000011920929
       },
       "bypass": false,
       "inputs": [
@@ -431,8 +352,8 @@
       "op": "cognitive_rings",
       "title": "Cognitive Ray-Sampler",
       "pos": [
-        1800.0,
-        260.0
+        1953.0,
+        557.0
       ],
       "params": {
         "num_rays": 16,
@@ -482,8 +403,8 @@
       "op": "victim_overlay",
       "title": "Victim Overlay",
       "pos": [
-        2040.0,
-        160.0
+        2387.0,
+        393.0
       ],
       "params": {},
       "bypass": false,
@@ -541,29 +462,130 @@
         }
       ],
       "outputs": []
+    },
+    {
+      "id": 17,
+      "op": "source",
+      "title": "Source",
+      "pos": [
+        -332.0,
+        164.0
+      ],
+      "params": {
+        "source_mode": 2
+      },
+      "bypass": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "id": 142,
+          "name": "Image",
+          "kind": "out",
+          "pin_type": "image"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "op": "undistort",
+      "title": "Undistort (Calib)",
+      "pos": [
+        -61.0,
+        169.0
+      ],
+      "params": {
+        "balance": 0.5,
+        "fov_scale": 1.0,
+        "model": 0
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 143,
+          "name": "In",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 144,
+          "name": "Out",
+          "kind": "out",
+          "pin_type": "image"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "op": "adaptive_thresh",
+      "title": "Adaptive Thresh",
+      "pos": [
+        435.0,
+        -164.0
+      ],
+      "params": {
+        "method": 1,
+        "block_size": 21,
+        "c_val": 6,
+        "invert": true
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 145,
+          "name": "In",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 146,
+          "name": "Mask",
+          "kind": "out",
+          "pin_type": "mask"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "op": "threshold",
+      "title": "Threshold / Otsu",
+      "pos": [
+        640.0,
+        420.0
+      ],
+      "params": {
+        "mode": 2,
+        "thresh": 120
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 147,
+          "name": "In",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 148,
+          "name": "Mask",
+          "kind": "out",
+          "pin_type": "mask"
+        }
+      ]
     }
   ],
   "links": [
-    {
-      "id": 10000,
-      "src_node": 1,
-      "src_pin": 100,
-      "dst_node": 2,
-      "dst_pin": 101
-    },
     {
       "id": 10001,
       "src_node": 2,
       "src_pin": 102,
       "dst_node": 3,
       "dst_pin": 103
-    },
-    {
-      "id": 10002,
-      "src_node": 1,
-      "src_pin": 100,
-      "dst_node": 4,
-      "dst_pin": 105
     },
     {
       "id": 10003,
@@ -573,39 +595,11 @@
       "dst_pin": 107
     },
     {
-      "id": 10004,
-      "src_node": 5,
-      "src_pin": 108,
-      "dst_node": 6,
-      "dst_pin": 109
-    },
-    {
       "id": 10005,
       "src_node": 3,
       "src_pin": 104,
       "dst_node": 7,
       "dst_pin": 111
-    },
-    {
-      "id": 10006,
-      "src_node": 6,
-      "src_pin": 110,
-      "dst_node": 7,
-      "dst_pin": 112
-    },
-    {
-      "id": 10007,
-      "src_node": 7,
-      "src_pin": 113,
-      "dst_node": 8,
-      "dst_pin": 114
-    },
-    {
-      "id": 10008,
-      "src_node": 8,
-      "src_pin": 115,
-      "dst_node": 9,
-      "dst_pin": 116
     },
     {
       "id": 10009,
@@ -622,13 +616,6 @@
       "dst_pin": 120
     },
     {
-      "id": 10011,
-      "src_node": 1,
-      "src_pin": 100,
-      "dst_node": 11,
-      "dst_pin": 121
-    },
-    {
       "id": 10012,
       "src_node": 11,
       "src_pin": 123,
@@ -636,25 +623,11 @@
       "dst_pin": 125
     },
     {
-      "id": 10013,
-      "src_node": 1,
-      "src_pin": 100,
-      "dst_node": 12,
-      "dst_pin": 126
-    },
-    {
       "id": 10014,
       "src_node": 12,
       "src_pin": 127,
       "dst_node": 13,
       "dst_pin": 128
-    },
-    {
-      "id": 10015,
-      "src_node": 1,
-      "src_pin": 100,
-      "dst_node": 14,
-      "dst_pin": 131
     },
     {
       "id": 10016,
@@ -669,13 +642,6 @@
       "src_pin": 130,
       "dst_node": 14,
       "dst_pin": 133
-    },
-    {
-      "id": 10018,
-      "src_node": 1,
-      "src_pin": 100,
-      "dst_node": 15,
-      "dst_pin": 136
     },
     {
       "id": 10019,
@@ -704,6 +670,83 @@
       "src_pin": 140,
       "dst_node": 16,
       "dst_pin": 141
+    },
+    {
+      "id": 10023,
+      "src_node": 17,
+      "src_pin": 142,
+      "dst_node": 18,
+      "dst_pin": 143
+    },
+    {
+      "id": 10024,
+      "src_node": 18,
+      "src_pin": 144,
+      "dst_node": 2,
+      "dst_pin": 101
+    },
+    {
+      "id": 10025,
+      "src_node": 18,
+      "src_pin": 144,
+      "dst_node": 4,
+      "dst_pin": 105
+    },
+    {
+      "id": 10026,
+      "src_node": 18,
+      "src_pin": 144,
+      "dst_node": 11,
+      "dst_pin": 121
+    },
+    {
+      "id": 10027,
+      "src_node": 18,
+      "src_pin": 144,
+      "dst_node": 12,
+      "dst_pin": 126
+    },
+    {
+      "id": 10028,
+      "src_node": 18,
+      "src_pin": 144,
+      "dst_node": 14,
+      "dst_pin": 131
+    },
+    {
+      "id": 10029,
+      "src_node": 18,
+      "src_pin": 144,
+      "dst_node": 15,
+      "dst_pin": 136
+    },
+    {
+      "id": 10030,
+      "src_node": 7,
+      "src_pin": 113,
+      "dst_node": 9,
+      "dst_pin": 116
+    },
+    {
+      "id": 10031,
+      "src_node": 2,
+      "src_pin": 102,
+      "dst_node": 19,
+      "dst_pin": 145
+    },
+    {
+      "id": 10032,
+      "src_node": 5,
+      "src_pin": 108,
+      "dst_node": 20,
+      "dst_pin": 147
+    },
+    {
+      "id": 10033,
+      "src_node": 20,
+      "src_pin": 148,
+      "dst_node": 7,
+      "dst_pin": 112
     }
   ]
 }

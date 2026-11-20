@@ -1,0 +1,14 @@
+{
+  "dataset_dir": "datasets/smiley_32x32",
+  "out_onnx": "models/smiley_32x32.onnx",
+  "input_size_idx": 1,
+  "arch_idx": 1,
+  "preprocess_idx": 0,
+  "epochs": 25,
+  "batch_size": 64,
+  "lr": 0.001500000013038516,
+  "use_class_weights": true,
+  "early_stop_patience": 0,
+  "augment": true,
+  "real_cam_aug": true
+}

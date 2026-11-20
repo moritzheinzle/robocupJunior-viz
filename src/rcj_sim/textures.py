@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import numpy as np
 import OpenEXR
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 from .maze_schema import VictimSpec
 
 
@@ -48,7 +48,12 @@ def _hex_to_rgb(hex_str: str) -> tuple[int, int, int]:
     h = key.lstrip("#")
     if len(h) == 3:
         h = "".join(c * 2 for c in h)
-    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+    if len(h) >= 6:
+        try:
+            return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+        except ValueError:
+            pass
+    return (40, 40, 40)
 
 
 def load_plywood_4k_pbr(
@@ -65,10 +70,11 @@ def load_plywood_4k_pbr(
     if not (diff_path.exists() and nor_path.exists() and rough_path.exists()):
         return generate_white_wall_pbr(size=512)
 
-    diff_img = Image.open(diff_path).convert("RGBA")
-    if diff_img.width > max_size:
-        diff_img = diff_img.resize((max_size, max_size), Image.Resampling.LANCZOS)
-    albedo = np.array(diff_img, dtype=np.uint8)
+    with Image.open(diff_path) as im_d:
+        diff_img = im_d.convert("RGBA")
+        if max(diff_img.width, diff_img.height) > max_size:
+            diff_img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+        albedo = np.array(diff_img, dtype=np.uint8)
 
     with OpenEXR.File(str(nor_path)) as f:
         nor_f = f.channels()["RGB"].pixels.astype(np.float32)
@@ -238,10 +244,11 @@ def load_alu_4k_pbr(root_dir: Path, max_size: int = 2048) -> PBRTextureSet:
         return generate_alu_extrusion_pbr()
 
     def load_resized(p: Path, mode: str) -> np.ndarray:
-        img = Image.open(p).convert(mode)
-        if img.width > max_size:
-            img = img.resize((max_size, max_size), Image.Resampling.LANCZOS)
-        return np.array(img)
+        with Image.open(p) as im:
+            img = im.convert(mode)
+            if max(img.width, img.height) > max_size:
+                img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+            return np.array(img)
 
     albedo = load_resized(diff_p, "RGBA")
     if ao_p.exists():
@@ -266,10 +273,11 @@ def load_alu_metal009_4k_pbr(root_dir: Path, max_size: int = 2048) -> PBRTexture
         return generate_alu_extrusion_pbr()
 
     def load_resized(p: Path, mode: str) -> np.ndarray:
-        img = Image.open(p).convert(mode)
-        if img.width > max_size:
-            img = img.resize((max_size, max_size), Image.Resampling.LANCZOS)
-        return np.array(img)
+        with Image.open(p) as im:
+            img = im.convert(mode)
+            if max(img.width, img.height) > max_size:
+                img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+            return np.array(img)
 
     albedo = load_resized(col_p, "RGBA")
     normal = load_resized(nrm_p, "RGB")

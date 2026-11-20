@@ -1,0 +1,12 @@
+{
+  "classes": [
+    "cognitive",
+    "happy",
+    "neutral",
+    "sad",
+    "unknown"
+  ],
+  "input_size": 64,
+  "arch": "resnet_tiny",
+  "preprocess": "gray"
+}

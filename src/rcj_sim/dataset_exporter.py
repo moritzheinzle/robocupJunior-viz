@@ -227,7 +227,8 @@ def sample_victim_render_pose(
     side_dir /= max(float(np.linalg.norm(side_dir)), 1e-6)
 
     r_x, r_z = cx_t, cz_t
-    c_pos = np.array([cx_t, base_y + 0.070, cz_t], dtype=np.float32)
+    cam_y = base_y + 0.070
+    c_pos = np.array([cx_t, cam_y, cz_t], dtype=np.float32)
     aim_dir = np.array([base_fwd[0], 0.0, base_fwd[2]], dtype=np.float32)
     for _ in range(80):
         tgt_d = r.uniform(d_lo, d_hi)
@@ -1554,6 +1555,7 @@ def iter_generate_fast_2d_dataset(
     new_lines: list[str] = []
     images: list[np.ndarray] = []
     labels: list[str] = []
+    cog_idx = 0
 
     for i in range(int(num_samples)):
         sub = pool[i % len(pool)]
@@ -1571,8 +1573,9 @@ def iter_generate_fast_2d_dataset(
                 rim_pad_max=rim_pad_max,
                 gain_min=gain_min,
                 gain_max=gain_max,
-                combo_idx=i,
+                combo_idx=cog_idx,
             )
+            cog_idx += 1
             lbl = "cognitive"
             kind = f"cognitive_{n_rings}rings"
             src_type = "synthetic_2d_cognitive"

@@ -545,14 +545,18 @@ def deploy_onnx_to_cm5(state: TrainState, root_dir: Path) -> None:
                 state.status_msg = f"Model not found: {onnx_p}"
                 return
             state.status_msg = f"Deploying {onnx_p.name} to {host}:{rdir}..."
-            subprocess.run(["ssh", "-o", "ConnectTimeout=5", host, f"mkdir -p {rdir}"], check=True, capture_output=True, text=True)
+            import shlex
+            subprocess.run(["ssh", "-o", "ConnectTimeout=5", "--", host, f"mkdir -p {shlex.quote(rdir)}"], check=True, capture_output=True, text=True, timeout=15)
             files = [str(onnx_p)] + ([str(labels_p)] if labels_p.exists() else [])
-            subprocess.run(["scp", "-o", "ConnectTimeout=5", *files, f"{host}:{rdir}/"], check=True, capture_output=True, text=True)
+            subprocess.run(["scp", "-o", "ConnectTimeout=5", "--", *files, f"{host}:{rdir}/"], check=True, capture_output=True, text=True, timeout=30)
             state.status_msg = f"Deployed {onnx_p.name} to {host}:{rdir}/"
         except Exception as exc:
             state.status_msg = f"CM5 deploy err: {exc}"
 
     threading.Thread(target=_worker, daemon=True).start()
+
+
+_ONNX_PREPROCESS: dict[int, str] = {}
 
 
 def load_onnx_classifier(onnx_path: Path) -> tuple[Any, list[str], int]:
@@ -562,11 +566,14 @@ def load_onnx_classifier(onnx_path: Path) -> tuple[Any, list[str], int]:
     net = cv2.dnn.readNetFromONNX(str(onnx_path))
     classes = ["happy", "sad", "neutral", "unknown"]
     input_size = 32
+    preprocess = "gray"
     labels_p = onnx_path.with_suffix(".labels.json")
     if labels_p.is_file():
         meta = json.loads(labels_p.read_text(encoding="utf-8"))
         classes = list(meta.get("classes", classes))
         input_size = int(meta.get("input_size", input_size))
+        preprocess = str(meta.get("preprocess", "gray")).lower()
+    _ONNX_PREPROCESS[id(net)] = preprocess
     return net, classes, input_size
 
 
@@ -580,6 +587,8 @@ def predict_onnx_sample(
     gray = cv2.cvtColor(image_u8, cv2.COLOR_BGR2GRAY) if image_u8.ndim == 3 else image_u8
     if gray.shape != (input_size, input_size):
         gray = cv2.resize(gray, (input_size, input_size), interpolation=cv2.INTER_AREA)
+    if _ONNX_PREPROCESS.get(id(net)) == "otsu":
+        _, gray = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
     blob = gray.astype(np.float32).reshape(1, 1, input_size, input_size) / 255.0
     t0 = time.perf_counter()
     net.setInput(blob)

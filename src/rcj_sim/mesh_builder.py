@@ -485,23 +485,6 @@ def build_alu_posts_mesh(maze: MazeData) -> tuple[MeshData, list[WallAABB]]:
     for tile in maze.tiles.values():
         col, row = tile.col, tile.row
         if tile.floor == "ramp":
-            if tile.ramp_direction is not None:
-                e0, e1 = tile.elevation_m, tile.ramp_end_elevation_m
-                mid_y = (e0 + e1) * 0.5
-                x0 = col * s + post_size * 0.5
-                x1 = (col + 1) * s - post_size * 0.5
-                z0 = row * s + post_size * 0.5
-                z1 = (row + 1) * s - post_size * 0.5
-                if tile.ramp_direction in ("east", "west"):
-                    ys, ye = (e0, e1) if tile.ramp_direction == "east" else (e1, e0)
-                    for ez in (row * s, (row + 1) * s):
-                        _append_sloped_wall(verts, inds, x0, x1, ez, ez, ys, ye, h, True, t)
-                        aabbs.append(WallAABB(x0, ez - t * 0.5, x1, ez + t * 0.5, mid_y))
-                else:
-                    ys, ye = (e0, e1) if tile.ramp_direction == "north" else (e1, e0)
-                    for ex in (col * s, (col + 1) * s):
-                        _append_sloped_wall(verts, inds, ex, ex, z0, z1, ys, ye, h, False, t)
-                        aabbs.append(WallAABB(ex - t * 0.5, z0, ex + t * 0.5, z1, mid_y))
             continue
         elev_mm = int(round(tile.elevation_m * 1000.0))
         base_y = tile.elevation_m

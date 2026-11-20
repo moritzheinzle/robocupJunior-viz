@@ -1,0 +1,528 @@
+{
+  "nodes": [
+    {
+      "id": 1,
+      "op": "source",
+      "title": "Source",
+      "pos": [
+        -287.0,
+        188.0
+      ],
+      "params": {
+        "source_mode": 2
+      },
+      "bypass": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "id": 100,
+          "name": "Image",
+          "kind": "out",
+          "pin_type": "image"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "op": "grayscale",
+      "title": "Grayscale",
+      "pos": [
+        210.0,
+        60.0
+      ],
+      "params": {
+        "mode": 1
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 101,
+          "name": "In",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 102,
+          "name": "Gray",
+          "kind": "out",
+          "pin_type": "image"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "op": "blur",
+      "title": "Blur",
+      "pos": [
+        515.0,
+        60.0
+      ],
+      "params": {
+        "method": 0,
+        "ksize": 3,
+        "sigma": 0.8999999761581421
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 105,
+          "name": "In",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 106,
+          "name": "Out",
+          "kind": "out",
+          "pin_type": "image"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "op": "adaptive_thresh",
+      "title": "Adaptive Thresh",
+      "pos": [
+        780.0,
+        60.0
+      ],
+      "params": {
+        "method": 1,
+        "block_size": 75,
+        "c_val": 10,
+        "invert": true
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 107,
+          "name": "In",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 108,
+          "name": "Mask",
+          "kind": "out",
+          "pin_type": "mask"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "op": "morphology",
+      "title": "Morphology",
+      "pos": [
+        210.0,
+        300.0
+      ],
+      "params": {
+        "op": 1,
+        "shape": 1,
+        "ksize": 5,
+        "iterations": 1
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 109,
+          "name": "Mask",
+          "kind": "in",
+          "pin_type": "mask"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 110,
+          "name": "Mask",
+          "kind": "out",
+          "pin_type": "mask"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "op": "find_contours",
+      "title": "Find Contours",
+      "pos": [
+        449.0,
+        537.0
+      ],
+      "params": {
+        "mode": 1,
+        "min_area": 918,
+        "max_area": 65000
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 111,
+          "name": "Mask",
+          "kind": "in",
+          "pin_type": "mask"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 112,
+          "name": "Contours",
+          "kind": "out",
+          "pin_type": "contours"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "op": "ellipse_filter",
+      "title": "Ellipse Filter",
+      "pos": [
+        739.0,
+        301.0
+      ],
+      "params": {
+        "min_area": 150,
+        "max_area": 55000,
+        "min_aspect": 0.44999998807907104,
+        "max_aspect": 2.0999999046325684,
+        "min_circularity": 0.8199999928474426,
+        "min_solidity": 0.550000011920929,
+        "draw_ellipse": true,
+        "draw_bbox": true,
+        "draw_center": true
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 113,
+          "name": "Contours",
+          "kind": "in",
+          "pin_type": "contours"
+        },
+        {
+          "id": 114,
+          "name": "Base",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 115,
+          "name": "Overlay",
+          "kind": "out",
+          "pin_type": "image"
+        },
+        {
+          "id": 116,
+          "name": "Contours",
+          "kind": "out",
+          "pin_type": "contours"
+        },
+        {
+          "id": 117,
+          "name": "Mask",
+          "kind": "out",
+          "pin_type": "mask"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "op": "bitwise",
+      "title": "Bitwise / Mask",
+      "pos": [
+        1025.0,
+        630.0
+      ],
+      "params": {
+        "op": 5
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 118,
+          "name": "A",
+          "kind": "in",
+          "pin_type": "image"
+        },
+        {
+          "id": 119,
+          "name": "B",
+          "kind": "in",
+          "pin_type": "mask"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 120,
+          "name": "Out",
+          "kind": "out",
+          "pin_type": "image"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "op": "roi_crop",
+      "title": "ROI Crop",
+      "pos": [
+        1009.0,
+        265.0
+      ],
+      "params": {
+        "index": 0,
+        "pad": 0,
+        "square_pad": false,
+        "fit_view": false
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 121,
+          "name": "Contours",
+          "kind": "in",
+          "pin_type": "contours"
+        },
+        {
+          "id": 122,
+          "name": "Base",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 123,
+          "name": "Crop",
+          "kind": "out",
+          "pin_type": "image"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "op": "pad_square",
+      "title": "Pad to Square",
+      "pos": [
+        1220.0,
+        300.0
+      ],
+      "params": {
+        "color": 0
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 124,
+          "name": "In",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 125,
+          "name": "Out",
+          "kind": "out",
+          "pin_type": "image"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "op": "resize",
+      "title": "Resize / Scale",
+      "pos": [
+        1440.0,
+        300.0
+      ],
+      "params": {
+        "preset": 1,
+        "width": 64,
+        "height": 64,
+        "interp": 0
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 126,
+          "name": "In",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 127,
+          "name": "Out",
+          "kind": "out",
+          "pin_type": "image"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "op": "output",
+      "title": "Output",
+      "pos": [
+        2387.0,
+        348.0
+      ],
+      "params": {},
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 132,
+          "name": "Image",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": []
+    },
+    {
+      "id": 17,
+      "op": "undistort",
+      "title": "Undistort (Calib)",
+      "pos": [
+        -13.0,
+        204.0
+      ],
+      "params": {
+        "balance": 0.5,
+        "fov_scale": 1.0,
+        "model": 0
+      },
+      "bypass": false,
+      "inputs": [
+        {
+          "id": 135,
+          "name": "In",
+          "kind": "in",
+          "pin_type": "image"
+        }
+      ],
+      "outputs": [
+        {
+          "id": 136,
+          "name": "Out",
+          "kind": "out",
+          "pin_type": "image"
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": 10003,
+      "src_node": 4,
+      "src_pin": 106,
+      "dst_node": 5,
+      "dst_pin": 107
+    },
+    {
+      "id": 10004,
+      "src_node": 5,
+      "src_pin": 108,
+      "dst_node": 6,
+      "dst_pin": 109
+    },
+    {
+      "id": 10005,
+      "src_node": 6,
+      "src_pin": 110,
+      "dst_node": 7,
+      "dst_pin": 111
+    },
+    {
+      "id": 10006,
+      "src_node": 7,
+      "src_pin": 112,
+      "dst_node": 8,
+      "dst_pin": 113
+    },
+    {
+      "id": 10008,
+      "src_node": 2,
+      "src_pin": 102,
+      "dst_node": 9,
+      "dst_pin": 118
+    },
+    {
+      "id": 10009,
+      "src_node": 8,
+      "src_pin": 117,
+      "dst_node": 9,
+      "dst_pin": 119
+    },
+    {
+      "id": 10010,
+      "src_node": 8,
+      "src_pin": 116,
+      "dst_node": 10,
+      "dst_pin": 121
+    },
+    {
+      "id": 10011,
+      "src_node": 9,
+      "src_pin": 120,
+      "dst_node": 10,
+      "dst_pin": 122
+    },
+    {
+      "id": 10012,
+      "src_node": 10,
+      "src_pin": 123,
+      "dst_node": 11,
+      "dst_pin": 124
+    },
+    {
+      "id": 10013,
+      "src_node": 11,
+      "src_pin": 125,
+      "dst_node": 12,
+      "dst_pin": 126
+    },
+    {
+      "id": 10019,
+      "src_node": 1,
+      "src_pin": 100,
+      "dst_node": 17,
+      "dst_pin": 135
+    },
+    {
+      "id": 10020,
+      "src_node": 17,
+      "src_pin": 136,
+      "dst_node": 2,
+      "dst_pin": 101
+    },
+    {
+      "id": 10021,
+      "src_node": 17,
+      "src_pin": 136,
+      "dst_node": 8,
+      "dst_pin": 114
+    },
+    {
+      "id": 10022,
+      "src_node": 2,
+      "src_pin": 102,
+      "dst_node": 4,
+      "dst_pin": 105
+    },
+    {
+      "id": 10025,
+      "src_node": 12,
+      "src_pin": 127,
+      "dst_node": 15,
+      "dst_pin": 132
+    }
+  ]
+}

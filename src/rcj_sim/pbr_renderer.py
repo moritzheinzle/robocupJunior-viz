@@ -218,7 +218,7 @@ float LedShadowPCF(int idx, vec4 led_space, vec3 N, vec3 L) {
         return 0.0;
     }
     float bias = max(0.003 * (1.0 - dot(N, L)), 0.0008);
-    float t = 1.5 / 512.0;
+    float t = 1.5 / 384.0;
     float s = 0.0;
     if (idx == 0) {
         s += texture(u_led_shadow_map[0], vec3(proj.xy, proj.z - bias));
@@ -420,6 +420,13 @@ class GPUMaterial:
     normal: moderngl.Texture
     metallic: float = 0.0
 
+    def release(self) -> None:
+        for tex in (self.albedo, self.roughness, self.normal):
+            try:
+                tex.release()
+            except Exception:
+                pass
+
 
 @dataclass
 class GPUDrawItem:
@@ -428,6 +435,16 @@ class GPUDrawItem:
     material: GPUMaterial
     model_matrix: np.ndarray
     model_bytes: bytes
+    vbo: moderngl.Buffer | None = None
+    ibo: moderngl.Buffer | None = None
+
+    def release(self) -> None:
+        for obj in (self.vao, self.shadow_vao, self.vbo, self.ibo):
+            if obj is not None:
+                try:
+                    obj.release()
+                except Exception:
+                    pass
 
 
 class PBRRenderer:
@@ -552,7 +569,29 @@ class PBRRenderer:
             material=material,
             model_matrix=m,
             model_bytes=to_gl(m),
+            vbo=vbo,
+            ibo=ibo,
         )
+
+    def clear_static_items(self) -> None:
+        for item in self.static_items:
+            item.release()
+        self.static_items.clear()
+
+    def release_queued_textures(self) -> None:
+        for tex in self._textures_to_release:
+            try:
+                tex.release()
+            except Exception:
+                pass
+        self._textures_to_release.clear()
+
+    def release(self) -> None:
+        self.clear_static_items()
+        for item in self.robot_items:
+            item.release()
+        self.robot_items.clear()
+        self.release_queued_textures()
 
     def _diffuser_pos(self, light: OverheadLight) -> np.ndarray:
         return np.array(

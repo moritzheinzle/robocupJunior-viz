@@ -1082,31 +1082,44 @@ def draw_hud(
         if draw_vision_tab(ui_state.vision, ui_state.dark_theme):
             actions.capture_victim_view = True
 
-    elif ui_state.active_workspace == 4:
+    elif ui_state.active_workspace in (4, 5):
         root_p = Path(__file__).resolve().parents[2]
-        if not ui_state.dataset_explorer.samples and not getattr(ui_state, "_ds_auto_loaded", False):
-            ui_state._ds_auto_loaded = True  # type: ignore[attr-defined]
-            ds_check = Path(ui_state.dataset_explorer.dataset_dir.strip())
-            if not ds_check.is_absolute():
-                ds_check = root_p / ds_check
-            if (ds_check / "metadata.jsonl").is_file() or (ds_check / "dataset.npz").is_file():
-                load_dataset(ui_state.dataset_explorer, root_p)
-        draw_dataset_studio_tabs(
-            ui_state,
-            actions,
-            root_p,
-            get_dataset_roi_script_options(root_p),
+        io = imgui.get_io()
+        top_h = 34.0
+        imgui.set_next_window_pos((0.0, top_h), imgui.Cond_.always)
+        imgui.set_next_window_size((io.display_size.x, max(100.0, io.display_size.y - top_h)), imgui.Cond_.always)
+        wflags = (
+            imgui.WindowFlags_.no_title_bar
+            | imgui.WindowFlags_.no_resize
+            | imgui.WindowFlags_.no_move
+            | imgui.WindowFlags_.no_collapse
+            | imgui.WindowFlags_.no_bring_to_front_on_focus
         )
-
-    elif ui_state.active_workspace == 5:
-        root_p = Path(__file__).resolve().parents[2]
-        if imgui.begin_tab_bar("##CM5SubTabs"):
-            if imgui.begin_tab_item("C++ Vision Streamer (8090)")[0]:
-                draw_cm5_vision_panel(ui_state.cm5_vision, ui_state.vision.graph, root_p)
-                imgui.end_tab_item()
-            if imgui.begin_tab_item("Camera Calibration (8766)")[0]:
-                draw_cm5_tab(ui_state.pi_calib, root_p)
-                imgui.end_tab_item()
-            imgui.end_tab_bar()
+        win_name = "##WorkspaceDataset" if ui_state.active_workspace == 4 else "##WorkspaceCM5"
+        if imgui.begin(win_name, None, wflags):
+            if ui_state.active_workspace == 4:
+                if not ui_state.dataset_explorer.samples and not getattr(ui_state, "_ds_auto_loaded", False):
+                    ui_state._ds_auto_loaded = True  # type: ignore[attr-defined]
+                    ds_check = Path(ui_state.dataset_explorer.dataset_dir.strip())
+                    if not ds_check.is_absolute():
+                        ds_check = root_p / ds_check
+                    if (ds_check / "metadata.jsonl").is_file() or (ds_check / "dataset.npz").is_file():
+                        load_dataset(ui_state.dataset_explorer, root_p)
+                draw_dataset_studio_tabs(
+                    ui_state,
+                    actions,
+                    root_p,
+                    get_dataset_roi_script_options(root_p),
+                )
+            else:
+                if imgui.begin_tab_bar("##CM5SubTabs"):
+                    if imgui.begin_tab_item("C++ Vision Streamer (8090)")[0]:
+                        draw_cm5_vision_panel(ui_state.cm5_vision, ui_state.vision.graph, root_p)
+                        imgui.end_tab_item()
+                    if imgui.begin_tab_item("Camera Calibration (8766)")[0]:
+                        draw_cm5_tab(ui_state.pi_calib, root_p)
+                        imgui.end_tab_item()
+                    imgui.end_tab_bar()
+        imgui.end()
 
     return actions

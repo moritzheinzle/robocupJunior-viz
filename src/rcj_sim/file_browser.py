@@ -206,16 +206,28 @@ def draw_file_browser_modal(state: FileBrowserState) -> None:
                                     shutil.copy2(lbl_src, dst.with_suffix(".labels.json"))
                             need_refresh = True
                     imgui.same_line()
-                    imgui.push_style_color(imgui.Col_.button, (0.72, 0.20, 0.20, 0.85))
-                    imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
-                    if imgui.small_button(f"Del##fb_dl_{e.name}"):
-                        if e.is_dir:
-                            shutil.rmtree(e.abs_path, ignore_errors=True)
-                        else:
-                            e.abs_path.unlink(missing_ok=True)
-                            e.abs_path.with_suffix(".labels.json").unlink(missing_ok=True)
-                        need_refresh = True
-                    imgui.pop_style_color(2)
+                    confirm_key = getattr(state, "_confirm_del", None)
+                    if confirm_key == e.rel_path:
+                        imgui.push_style_color(imgui.Col_.button, (0.85, 0.15, 0.15, 1.0))
+                        imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
+                        if imgui.small_button(f"Confirm?##fb_dl_{e.name}"):
+                            try:
+                                if e.is_dir:
+                                    shutil.rmtree(e.abs_path, ignore_errors=True)
+                                else:
+                                    e.abs_path.unlink(missing_ok=True)
+                                    e.abs_path.with_suffix(".labels.json").unlink(missing_ok=True)
+                                need_refresh = True
+                            except OSError:
+                                pass
+                            state._confirm_del = None  # type: ignore[attr-defined]
+                        imgui.pop_style_color(2)
+                    else:
+                        imgui.push_style_color(imgui.Col_.button, (0.72, 0.20, 0.20, 0.85))
+                        imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
+                        if imgui.small_button(f"Del##fb_dl_{e.name}"):
+                            state._confirm_del = e.rel_path  # type: ignore[attr-defined]
+                        imgui.pop_style_color(2)
 
             imgui.end_table()
     imgui.end_child()

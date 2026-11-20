@@ -223,7 +223,9 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
 
     def rebuild_scene_from_maze_data(new_maze: MazeData, reset_robot: bool = True) -> None:
         nonlocal maze, white_floor_item, wall_item, posts_item, robot
-        renderer.static_items.clear()
+        for vi in victim_items.values():
+            vi.material.release()
+        renderer.clear_static_items()
         victim_items.clear()
 
         extent = max(new_maze.cols, new_maze.rows) * new_maze.settings.tile_size_m
@@ -368,20 +370,27 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
 
         if ui_state.active_workspace == 0:
             # 1. Shadow & Fisheye passes (skip when robot, lights, lens & maze are unchanged)
-            ol0 = lighting.overhead_lights[0] if lighting.overhead_lights else None
+            lights_sig = tuple(
+                (
+                    ol.enabled, round(ol.offset_x, 3), round(ol.offset_z, 3),
+                    round(ol.height, 3), round(ol.intensity, 2), round(ol.size, 3), round(ol.kelvin, 0),
+                )
+                for ol in lighting.overhead_lights
+            )
             scene_sig = (
-                round(robot.x, 4), round(robot.z, 4), round(robot.yaw_rad, 4),
+                round(robot.x, 4), round(robot.y, 4), round(robot.z, 4),
+                round(robot.yaw_rad, 4), round(robot.pitch_rad, 4),
                 len(renderer.static_items),
+                ui_state.wall_preset_idx, ui_state.alu_preset_idx, ui_state.floor_preset_idx,
                 round(lighting.shadow_softness, 2), round(lighting.led_left_brightness, 2),
                 round(lighting.led_right_brightness, 2), round(lighting.exposure, 2),
-                round(lighting.surface_noise, 2),
-                len(lighting.overhead_lights),
-                round(ol0.offset_x, 3) if ol0 else 0.0,
-                round(ol0.offset_z, 3) if ol0 else 0.0,
-                round(ol0.height, 3) if ol0 else 0.0,
-                round(ol0.intensity, 2) if ol0 else 0.0,
+                round(lighting.bounce_intensity, 2), round(lighting.surface_noise, 2),
+                lighting.noise_seed, round(lighting.led_falloff, 2), round(lighting.led_cone_deg, 1),
+                lights_sig,
                 round(fisheye.fov_deg, 1), round(fisheye.k1, 4), round(fisheye.k2, 4),
-                fisheye.circular_mask,
+                round(fisheye.k3, 4), round(fisheye.k4, 4),
+                round(fisheye.cx_norm, 3), round(fisheye.cy_norm, 3),
+                round(fisheye.aspect_ratio, 3), fisheye.circular_mask,
             )
             if globals().get("_last_sim_sig") != scene_sig:
                 globals()["_last_sim_sig"] = scene_sig
@@ -413,17 +422,18 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
 
             sim_fbo = globals().get("_sim_fbo")
             sim_tex = globals().get("_sim_tex")
+            sim_depth = globals().get("_sim_depth")
             if sim_tex is None or sim_tex.size != (vp_w, vp_h):
-                if sim_fbo is not None:
-                    sim_fbo.release()
-                if sim_tex is not None:
-                    sim_tex.release()
+                for _obj in (sim_fbo, sim_tex, sim_depth):
+                    if _obj is not None:
+                        _obj.release()
                 sim_tex = ctx.texture((vp_w, vp_h), 4)
                 sim_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
                 sim_depth = ctx.depth_renderbuffer((vp_w, vp_h))
                 sim_fbo = ctx.framebuffer(color_attachments=[sim_tex], depth_attachment=sim_depth)
                 globals()["_sim_fbo"] = sim_fbo
                 globals()["_sim_tex"] = sim_tex
+                globals()["_sim_depth"] = sim_depth
             ui_state.sim_view_tex_glo = sim_tex.glo
 
             vp_sig = (
@@ -737,6 +747,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 int(round(robot.y / max(maze.settings.wall_height_m, 0.05))),
             )
             best_det: tuple[str, float] | None = None
+            best_cam = "right"
             if run_vis_on_cams:
                 globals()["_last_det_sig"] = det_sig
                 globals()["_last_det_t"] = now
@@ -747,6 +758,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 out_l = vg.evaluate(read_gl_texture_bgr(rig.left.out_tex))
                 if vg.last_detection is not None:
                     best_det = vg.last_detection
+                    best_cam = "left"
                 if ui_state.active_workspace == 0 and out_l is not None:
                     globals()["_sim_det_l_tex"] = upload_bgr_to_gl_texture(ctx, globals().get("_sim_det_l_tex"), out_l)
                     ui_state.sim_det_left_glo = globals()["_sim_det_l_tex"].glo
@@ -754,12 +766,14 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 out_r = vg.evaluate(read_gl_texture_bgr(rig.right.out_tex))
                 if vg.last_detection is not None and (best_det is None or vg.last_detection[1] > best_det[1]):
                     best_det = vg.last_detection
+                    best_cam = "right"
                 if ui_state.active_workspace == 0 and out_r is not None:
                     globals()["_sim_det_r_tex"] = upload_bgr_to_gl_texture(ctx, globals().get("_sim_det_r_tex"), out_r)
                     ui_state.sim_det_right_glo = globals()["_sim_det_r_tex"].glo
 
             if robot.victim_signal.cfg.enabled:
-                robot.victim_signal.update(dt, cur_tile, best_det, wall_ok=robot.has_right_wall())
+                wall_ok = robot.has_left_wall() if best_cam == "left" else robot.has_right_wall()
+                robot.victim_signal.update(dt, cur_tile, best_det, wall_ok=wall_ok)
 
         # 4. ImGui HUD
         imgui.new_frame()
@@ -859,14 +873,14 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                             maze, v, robot.wall_aabbs, ui_state.pose_range,
                             ui_state.light_var, ui_state.noise_var, lighting,
                         )
-                    renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
-                    rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
-                    loc_str = f"Floor {v.elevation_level} | Cell ({v.col},{v.row}) {v.wall_side}"
                     if ui_state.dataset_synth_all:
                         randomize_victim_in_place(v, vary_subtype=(ui_state.victim_view_idx == 0), smiley_var=ui_state.smiley_var)
                         if v.id in victim_items:
                             refresh_victim_gpu_material(renderer, victim_items[v.id], v)  # type: ignore[arg-type]
                             globals()["_last_sim_sig"] = None
+                    renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
+                    rig.render_victim_pose(renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, fisheye)
+                    loc_str = f"Floor {v.elevation_level} | Cell ({v.col},{v.row}) {v.wall_side}"
 
                 globals()["_last_victim_grain"] = sp.grain_sigma
                 globals()["_last_victim_jpeg"] = sp.jpeg_quality
@@ -1001,6 +1015,27 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
     stop_pi_stream_polling(ui_state.pi_calib)
     stop_cm5_vision_polling(ui_state.cm5_vision)
     ui_state.live_server.stop()
+    if globals().get("_export_gen") is not None:
+        try:
+            globals()["_export_gen"].close()
+        except Exception:
+            pass
+        globals()["_export_gen"] = None
+    renderer.release()
+    rig.release()
+    for _gk in ("_sim_fbo", "_sim_tex", "_sim_depth", "_vision_tex_l", "_vision_tex_r", "_sim_det_l_tex", "_sim_det_r_tex"):
+        _obj = globals().pop(_gk, None)
+        if _obj is not None:
+            try:
+                _obj.release()
+            except Exception:
+                pass
+    for _tx in (pi_stream_tex, cm5_vis_tex):
+        if _tx is not None:
+            try:
+                _tx.release()
+            except Exception:
+                pass
     impl.shutdown()
     glfw.terminate()
 
