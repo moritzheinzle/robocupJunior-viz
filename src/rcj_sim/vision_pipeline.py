@@ -1495,10 +1495,10 @@ class VisionGraph:
 
             # 1) Find true perspective-shifted inner ring center via multi-channel Canny edges
             cx_in, cy_in = cx, cy
-            blur_bgr = cv2.GaussianBlur(bgr, (3, 3), 0.8)
-            eb = cv2.Canny(blur_bgr[:, :, 0], 35, 110)
-            eg = cv2.Canny(blur_bgr[:, :, 1], 35, 110)
-            er = cv2.Canny(blur_bgr[:, :, 2], 35, 110)
+            blur_bgr = cv2.GaussianBlur(bgr, (5, 5), 1.2)
+            eb = cv2.Canny(blur_bgr[:, :, 0], 50, 140)
+            eg = cv2.Canny(blur_bgr[:, :, 1], 50, 140)
+            er = cv2.Canny(blur_bgr[:, :, 2], 50, 140)
             edges = np.maximum(eb, np.maximum(eg, er))
             mask_inner = np.zeros((ih, iw), dtype=np.uint8)
             cv2.ellipse(
@@ -1547,10 +1547,46 @@ class VisionGraph:
                 cx_mid, cy_mid = best_mc[1], best_mc[2]
                 t_mid = max(0.25, min(0.80, math.sqrt(best_mc[0] / outer_area)))
 
-            # 2) Sample 25 steps per ray along piecewise-adapted ring-center curve (c_in -> c_mid -> c_out)
+            # 2) Canny-Edge-Midpoint Ray Sampling: find ring borders along each ray, then sample the exact midpoint of each ring
             color_vals = {"K": -2, "R": -1, "Y": 0, "G": 1, "B": 2}
             ray_seqs: list[tuple[str, ...]] = []
-            n_steps = 25
+            n_steps = 40
+
+            def _sample_hsv_code(px_f: float, py_f: float) -> str | None:
+                px_i = int(round(px_f))
+                py_i = int(round(py_f))
+                if not (0 <= px_i < iw and 0 <= py_i < ih):
+                    return None
+                x0p, x1p = max(0, px_i - 1), min(iw, px_i + 2)
+                y0p, y1p = max(0, py_i - 1), min(ih, py_i + 2)
+                patch_hsv = hsv[y0p:y1p, x0p:x1p]
+                h_v = int(np.median(patch_hsv[:, :, 0]))
+                s_v = int(np.median(patch_hsv[:, :, 1]))
+                v_v = int(np.median(patch_hsv[:, :, 2]))
+                if v_v < val_blk:
+                    return "K"
+                if s_v < sat_th:
+                    return None
+                if h_v < 15 or h_v >= 165:
+                    return "R"
+                if h_v < 42:
+                    return "Y"
+                if h_v < 92:
+                    return "G"
+                if h_v < 145:
+                    return "B"
+                return "R"
+
+            def _ray_pt(t_val: float, cx_o: float, cy_o: float, ox: float, oy: float) -> tuple[float, float]:
+                if t_val <= t_mid:
+                    u = t_val / max(t_mid, 1e-4)
+                    ccx = cx_in + u * (cx_mid - cx_in)
+                    ccy = cy_in + u * (cy_mid - cy_in)
+                else:
+                    u = (t_val - t_mid) / max(1.0 - t_mid, 1e-4)
+                    ccx = cx_mid + u * (cx_o - cx_mid)
+                    ccy = cy_mid + u * (cy_o - cy_mid)
+                return ccx + ox * t_val, ccy + oy * t_val
 
             for ri in range(num_rays):
                 th = (2.0 * math.pi * ri) / num_rays
@@ -1560,68 +1596,48 @@ class VisionGraph:
                 by = cy + lx * sin_a + ly * cos_a
                 off_x, off_y = bx - cx, by - cy
 
-                ray_codes: list[str] = []
+                # Walk ray from 0.86 -> 0.06 (skip outer target border near 1.0) to locate inner Canny ring transitions
+                edge_ts: list[float] = [1.0]
                 for si in range(n_steps):
-                    t = 0.96 - si * (0.96 / (n_steps - 1))  # 0.96 (outer) -> 0.00 (inner center)
-                    if t <= t_mid:
-                        u = t / max(t_mid, 1e-4)
-                        ccx = cx_in + u * (cx_mid - cx_in)
-                        ccy = cy_in + u * (cy_mid - cy_in)
-                    else:
-                        u = (t - t_mid) / max(1.0 - t_mid, 1e-4)
-                        ccx = cx_mid + u * (cx - cx_mid)
-                        ccy = cy_mid + u * (cy - cy_mid)
-                    px = int(round(ccx + off_x * t))
-                    py = int(round(ccy + off_y * t))
-                    if not (0 <= px < iw and 0 <= py < ih):
-                        continue
-                    # 3x3 median HSV robustness against single-pixel grain/compression
-                    x0p, x1p = max(0, px - 1), min(iw, px + 2)
-                    y0p, y1p = max(0, py - 1), min(ih, py + 2)
-                    patch_hsv = hsv[y0p:y1p, x0p:x1p]
-                    h_v = int(np.median(patch_hsv[:, :, 0]))
-                    s_v = int(np.median(patch_hsv[:, :, 1]))
-                    v_v = int(np.median(patch_hsv[:, :, 2]))
-                    if v_v < val_blk:
-                        code = "K"
-                    elif s_v < sat_th:
-                        continue
-                    elif h_v < 15 or h_v >= 165:
-                        code = "R"
-                    elif h_v < 42:
-                        code = "Y"
-                    elif h_v < 92:
-                        code = "G"
-                    elif h_v < 145:
-                        code = "B"
-                    else:
-                        code = "R"
-                    ray_codes.append(code)
-                    if si % 5 == 0:
-                        cv2.circle(vis, (px, py), 1, (255, 255, 255), -1)
-
-                if not ray_codes:
-                    continue
-                runs: list[tuple[str, int]] = []
-                for cc in ray_codes:
-                    if runs and runs[-1][0] == cc:
-                        runs[-1] = (cc, runs[-1][1] + 1)
-                    else:
-                        runs.append((cc, 1))
-                sig_runs = [(cc, cnt) for cc, cnt in runs if cnt >= 2]
-                if not sig_runs:
-                    sig_runs = runs
-                if len(sig_runs) == 1:
-                    seq = (sig_runs[0][0],)
-                elif len(sig_runs) >= 5:
-                    seq = tuple(cc for cc, _ in sig_runs[:5])
+                    t_cur = 0.86 - si * (0.80 / max(1, n_steps - 1))
+                    px_f, py_f = _ray_pt(t_cur, cx, cy, off_x, off_y)
+                    px_i, py_i = int(round(px_f)), int(round(py_f))
+                    if 0 <= px_i < iw and 0 <= py_i < ih:
+                        x0e, x1e = max(0, px_i - 1), min(iw, px_i + 2)
+                        y0e, y1e = max(0, py_i - 1), min(ih, py_i + 2)
+                        if np.any(edges[y0e:y1e, x0e:x1e] > 0):
+                            if edge_ts[-1] - t_cur >= 0.14:
+                                edge_ts.append(t_cur)
+                if edge_ts[-1] > 0.08:
+                    edge_ts.append(0.0)
                 else:
-                    unit_w = max(2, min(cnt for _, cnt in sig_runs))
-                    expanded: list[str] = []
-                    for cc, cnt in sig_runs:
-                        expanded.extend([cc] * max(1, int(round(cnt / float(unit_w)))))
-                    seq = tuple(expanded[:5])
-                ray_seqs.append(seq)
+                    edge_ts[-1] = 0.0
+
+                # Build midpoint sample t-values (subdividing wide intervals if adjacent rings share a color)
+                sample_ts: list[float] = []
+                if len(edge_ts) == 2:
+                    # 0 inner Canny edges -> 1 solid ring
+                    sample_ts.append(0.50)
+                else:
+                    dts = [edge_ts[ei] - edge_ts[ei + 1] for ei in range(len(edge_ts) - 1)]
+                    is_five_ring = min(dts) < 0.30 or edge_ts[1] >= 0.72
+                    for ei, dt in enumerate(dts):
+                        t_hi = edge_ts[ei]
+                        n_sub = max(1, int(round(dt / 0.20))) if (is_five_ring and dt >= 0.34) else 1
+                        for k in range(n_sub):
+                            t_mid_k = t_hi - (k + 0.5) * (dt / n_sub)
+                            sample_ts.append(t_mid_k)
+
+                seq_list: list[str] = []
+                for t_s in sample_ts[:5]:
+                    sx_f, sy_f = _ray_pt(t_s, cx, cy, off_x, off_y)
+                    code = _sample_hsv_code(sx_f, sy_f)
+                    if code is not None:
+                        seq_list.append(code)
+                        cv2.circle(vis, (int(round(sx_f)), int(round(sy_f))), 2, (255, 255, 255), -1)
+
+                if seq_list:
+                    ray_seqs.append(tuple(seq_list))
 
             if ray_seqs:
                 from collections import Counter as _Counter
