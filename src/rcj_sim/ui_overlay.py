@@ -159,7 +159,12 @@ class UIState:
     eval_results: list = field(default_factory=list)
     eval_selected_idx: int = 0
     eval_selected_tile: tuple[int, int, int] | None = None
+    eval_selected_victim_idx: int = 0
+    eval_snap_glo: int = 0
+    eval_ann_glo: int = 0
     eval_session: Any = None
+    replay_playing: bool = False
+    replay_idx: int = 0
     dataset_fast2d_rim_pad_max: float = 1.06
     dataset_fast2d_blur_prob: float = 0.60
     dataset_fast2d_jpeg_min: int = 55
@@ -242,6 +247,8 @@ class UIActions:
     cancel_export: bool = False
     run_maze_eval: bool = False
     cancel_maze_eval: bool = False
+    jump_to_pose: tuple[float, float, float, float] | None = None
+    load_eval_replay: bool = False
 
 
 def apply_ui_theme(dark: bool = False) -> bool:
@@ -638,6 +645,20 @@ def draw_hud(
                     imgui.text_disabled(
                         f"Nav: {robot.nav_state} | Map: {mstats['visited_tiles']}/{mstats['total_tiles']} ({mstats['coverage_pct']:.0f}%) | Victims: {mstats['mapped_victims']}"
                     )
+                    if len(robot.replay_frames) > 1:
+                        if imgui.button("Pause##rp" if ui_state.replay_playing else "Replay##rp"):
+                            ui_state.replay_playing = not ui_state.replay_playing
+                            if ui_state.replay_playing:
+                                robot.auto_explore = False
+                        imgui.same_line()
+                        imgui.set_next_item_width(-1.0)
+                        ui_state.replay_idx = max(0, min(ui_state.replay_idx, len(robot.replay_frames) - 1))
+                        chg_rp, new_rp = imgui.slider_int("##ReplayScrub", ui_state.replay_idx, 0, len(robot.replay_frames) - 1, f"t={robot.replay_frames[ui_state.replay_idx].sim_time_s:.1f}s")
+                        if chg_rp:
+                            ui_state.replay_idx = new_rp
+                            ui_state.replay_playing = False
+                            robot.auto_explore = False
+                            robot.apply_replay_frame(new_rp)
                     imgui.separator()
                     if imgui.collapsing_header("Victim Detection & Blink (RCJ Rules)", imgui.TreeNodeFlags_.default_open):
                         vsc = robot.victim_signal.cfg
@@ -1347,14 +1368,21 @@ def draw_hud(
                         if results:
                             sel_r = results[ui_state.eval_selected_idx]
                             imgui.text(f"Victims ({sel_r.combo_name}):")
-                            if imgui.begin_table("##VictimMatches", 3, tflags):
+                            if sel_r.replay_frames:
+                                imgui.same_line()
+                                if imgui.small_button("Load Replay in 3D"):
+                                    actions.load_eval_replay = True
+                            v_tbl_h = max(120.0, rem.y - 205.0)
+                            if imgui.begin_table("##VictimMatches", 3, tflags, (0.0, v_tbl_h)):
                                 for cn in ("Expected", "Detected", "Status"):
                                     imgui.table_setup_column(cn)
                                 imgui.table_headers_row()
-                                for vm in sel_r.victim_matches:
+                                for vi, vm in enumerate(sel_r.victim_matches):
                                     imgui.table_next_row()
                                     imgui.table_next_column()
-                                    imgui.text(vm["gt"])
+                                    sel_v = vi == ui_state.eval_selected_victim_idx
+                                    if imgui.selectable(f"{vm['gt']}##vm_{vi}", sel_v, imgui.SelectableFlags_.span_all_columns)[0]:
+                                        ui_state.eval_selected_victim_idx = vi
                                     imgui.table_next_column()
                                     imgui.text(vm["detected"])
                                     imgui.table_next_column()
@@ -1366,6 +1394,23 @@ def draw_hud(
                                     )
                                     imgui.text_colored(col, st)
                                 imgui.end_table()
+
+                            if sel_r.victim_matches:
+                                ui_state.eval_selected_victim_idx = max(0, min(ui_state.eval_selected_victim_idx, len(sel_r.victim_matches) - 1))
+                                sel_vm = sel_r.victim_matches[ui_state.eval_selected_victim_idx]
+                                imgui.separator()
+                                if sel_vm.get("pose") is not None:
+                                    if imgui.button("Jump to 3D Pose##evm"):
+                                        actions.jump_to_pose = sel_vm["pose"]
+                                    imgui.same_line()
+                                imgui.text_disabled(f"{sel_vm['status']}: {sel_vm['detected']}")
+                                if ui_state.eval_snap_glo > 0 or ui_state.eval_ann_glo > 0:
+                                    if ui_state.eval_snap_glo > 0:
+                                        imgui.image(imgui.ImTextureRef(ui_state.eval_snap_glo), (160.0, 120.0))
+                                    if ui_state.eval_ann_glo > 0:
+                                        if ui_state.eval_snap_glo > 0:
+                                            imgui.same_line()
+                                        imgui.image(imgui.ImTextureRef(ui_state.eval_ann_glo), (160.0, 120.0))
                         else:
                             imgui.text_disabled("Running...")
                     imgui.end_child()

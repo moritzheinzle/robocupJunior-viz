@@ -70,6 +70,7 @@ class EvalResult:
     visited_tiles: list[tuple[int, int, int]] = field(default_factory=list)
     discovered_walls: dict[tuple[int, int, int], list[str]] = field(default_factory=dict)
     mapped_victims: list[dict[str, Any]] = field(default_factory=list)
+    replay_frames: list[Any] = field(default_factory=list)
 
 
 def default_eval_combos() -> list[EvalCombo]:
@@ -143,6 +144,7 @@ def _extract_cog_sub_label(graph: VisionGraph) -> str:
 def _score_victims(
     gt_victims: list[VictimSpec],
     mapped_victims: list[dict[str, Any]],
+    maze: MazeData | None = None,
 ) -> tuple[int, int, int, int, int, list[dict[str, Any]]]:
     """Match mapped victim detections against ground-truth VictimSpec list."""
     used_det: set[int] = set()
@@ -190,15 +192,30 @@ def _score_victims(
                 "detected": f"({det['col']},{det['row']}) {det['wall_side']} {det_lbl} {det_sub}".strip(),
                 "status": "MATCH" if lbl_match else "WRONG_TYPE",
                 "conf": det.get("conf", 0.0),
+                "pose": det.get("pose"),
+                "sim_time_s": det.get("sim_time_s", 0.0),
+                "snapshot_bgr": det.get("snapshot_bgr"),
+                "ann_bgr": det.get("ann_bgr"),
             })
         else:
             if gt.type == "cognitive":
                 sub_tot += 1
+            gt_pose = None
+            if maze is not None:
+                gx, gz = maze.tile_center_xz(gt.col, gt.row)
+                gy = maze.elevation_at(gx, gz)
+                # Right camera faces -left_vec; orient yaw so right cam looks at gt.wall_side
+                yaw_map = {"north": math.pi * 0.5, "east": 0.0, "south": -math.pi * 0.5, "west": math.pi}
+                gt_pose = (gx, gy, gz, yaw_map.get(gt.wall_side, 0.0))
             matches.append({
                 "gt": f"({gt.col},{gt.row}) {gt.wall_side} {gt.type} {exp_sub}",
                 "detected": "(missed)",
                 "status": "MISSED",
                 "conf": 0.0,
+                "pose": gt_pose,
+                "sim_time_s": 0.0,
+                "snapshot_bgr": None,
+                "ann_bgr": None,
             })
 
     fp = max(0, len(mapped_victims) - len(used_det))
@@ -210,6 +227,10 @@ def _score_victims(
                 "detected": f"({det['col']},{det['row']}) {det['wall_side']} {det.get('label', '')} {det.get('sub_label', '')}".strip(),
                 "status": "FALSE_POS",
                 "conf": det.get("conf", 0.0),
+                "pose": det.get("pose"),
+                "sim_time_s": det.get("sim_time_s", 0.0),
+                "snapshot_bgr": det.get("snapshot_bgr"),
+                "ann_bgr": det.get("ann_bgr"),
             })
     return tp, fp, fn, sub_ok, sub_tot, matches
 
@@ -321,9 +342,12 @@ def run_single_combo_eval(
             best_det: tuple[str, float] | None = None
             best_cam = "right"
             best_sub = ""
+            best_src_bgr = None
+            best_ann_bgr = None
             for cam_name, tex in (("left", rig.left.out_tex), ("right", rig.right.out_tex)):
                 t0_v = time.perf_counter()
-                graph.evaluate(read_gl_texture_bgr(tex))
+                src_bgr = read_gl_texture_bgr(tex)
+                out_bgr = graph.evaluate(src_bgr)
                 vis_ms_samples.append((time.perf_counter() - t0_v) * 1000.0)
                 det = graph.last_detection
                 sub = _extract_cog_sub_label(graph)
@@ -335,10 +359,15 @@ def run_single_combo_eval(
                     best_det = det
                     best_cam = cam_name
                     best_sub = sub
+                    best_src_bgr = src_bgr
+                    best_ann_bgr = out_bgr
 
             wall_ok = robot.has_left_wall() if best_cam == "left" else robot.has_right_wall()
             if best_det is not None and wall_ok:
-                robot.record_mapped_victim(best_cam, best_det[0], sub_label=best_sub, conf=best_det[1])
+                import cv2 as _cv2
+                snap_s = _cv2.resize(best_src_bgr, (240, 180)) if best_src_bgr is not None else None
+                ann_s = _cv2.resize(best_ann_bgr, (240, 180)) if best_ann_bgr is not None else None
+                robot.record_mapped_victim(best_cam, best_det[0], sub_label=best_sub, conf=best_det[1], snapshot_bgr=snap_s, ann_bgr=ann_s)
             robot.victim_signal.update(cam_interval, robot.current_tile(), best_det, wall_ok=wall_ok)
 
         # Early exit once frontier explorer finishes all reachable tiles and returns to start
@@ -347,7 +376,7 @@ def run_single_combo_eval(
 
     wall_time_s = max(1e-4, time.perf_counter() - t_wall0)
     stats = robot.map_stats()
-    tp, fp, fn, sub_ok, sub_tot, matches = _score_victims(maze.victims, robot.mapped_victims)
+    tp, fp, fn, sub_ok, sub_tot, matches = _score_victims(maze.victims, robot.mapped_victims, maze=maze)
     prec = tp / max(1, tp + fp) if (tp + fp) > 0 else (1.0 if not maze.victims else 0.0)
     rec = tp / max(1, tp + fn) if (tp + fn) > 0 else 1.0
     f1 = (2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
@@ -375,6 +404,7 @@ def run_single_combo_eval(
         visited_tiles=sorted(robot.visited_tiles),
         discovered_walls={k: sorted(v) for k, v in robot.discovered_walls.items()},
         mapped_victims=list(robot.mapped_victims),
+        replay_frames=list(robot.replay_frames),
     )
 
 
@@ -509,7 +539,7 @@ def _finalize_session_combo(sess: MazeEvalSession) -> None:
     combo = sess.combos[sess.combo_idx]
     wall_time_s = max(1e-4, time.perf_counter() - sess.combo_wall_t0)
     stats = robot.map_stats()
-    tp, fp, fn, sub_ok, sub_tot, matches = _score_victims(sess.maze.victims, robot.mapped_victims)
+    tp, fp, fn, sub_ok, sub_tot, matches = _score_victims(sess.maze.victims, robot.mapped_victims, maze=sess.maze)
     prec = tp / max(1, tp + fp) if (tp + fp) > 0 else (1.0 if not sess.maze.victims else 0.0)
     rec = tp / max(1, tp + fn) if (tp + fn) > 0 else 1.0
     f1 = (2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
@@ -538,6 +568,7 @@ def _finalize_session_combo(sess: MazeEvalSession) -> None:
             visited_tiles=sorted(robot.visited_tiles),
             discovered_walls={k: sorted(v) for k, v in robot.discovered_walls.items()},
             mapped_victims=list(robot.mapped_victims),
+            replay_frames=list(robot.replay_frames),
         )
     )
     sess.results.sort(key=lambda r: (r.f1, r.coverage_pct, -r.avg_vision_ms), reverse=True)
@@ -586,9 +617,12 @@ def step_eval_session(sess: MazeEvalSession, budget_ms: float = 14.0) -> bool:
             best_det: tuple[str, float] | None = None
             best_cam = "right"
             best_sub = ""
+            best_src_bgr = None
+            best_ann_bgr = None
             for cam_name, tex in (("left", sess.rig.left.out_tex), ("right", sess.rig.right.out_tex)):
                 t0_v = time.perf_counter()
-                graph.evaluate(read_gl_texture_bgr(tex))
+                src_bgr = read_gl_texture_bgr(tex)
+                out_bgr = graph.evaluate(src_bgr)
                 sess.vis_ms_samples.append((time.perf_counter() - t0_v) * 1000.0)
                 det = graph.last_detection
                 sub = _extract_cog_sub_label(graph)
@@ -599,10 +633,15 @@ def step_eval_session(sess: MazeEvalSession, budget_ms: float = 14.0) -> bool:
                     best_det = det
                     best_cam = cam_name
                     best_sub = sub
+                    best_src_bgr = src_bgr
+                    best_ann_bgr = out_bgr
 
             wall_ok = robot.has_left_wall() if best_cam == "left" else robot.has_right_wall()
             if best_det is not None and wall_ok:
-                robot.record_mapped_victim(best_cam, best_det[0], sub_label=best_sub, conf=best_det[1])
+                import cv2 as _cv2
+                snap_s = _cv2.resize(best_src_bgr, (240, 180)) if best_src_bgr is not None else None
+                ann_s = _cv2.resize(best_ann_bgr, (240, 180)) if best_ann_bgr is not None else None
+                robot.record_mapped_victim(best_cam, best_det[0], sub_label=best_sub, conf=best_det[1], snapshot_bgr=snap_s, ann_bgr=ann_s)
             robot.victim_signal.update(cam_interval, robot.current_tile(), best_det, wall_ok=wall_ok)
 
         combo_finished = sess.active_step >= sess.total_steps or robot.run_finished

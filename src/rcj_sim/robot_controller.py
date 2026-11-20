@@ -135,6 +135,17 @@ class VictimSignalController:
 
 
 @dataclass
+class ReplayFrame:
+    sim_time_s: float
+    x: float
+    y: float
+    z: float
+    yaw_rad: float
+    pitch_rad: float
+    nav_state: str
+
+
+@dataclass
 class PIDSettings:
     kp: float = 4.2
     ki: float = 0.15
@@ -199,6 +210,8 @@ class RobotController:
     _stall_timer_s: float = field(default=0.0, init=False)
     _stall_ref_x: float = field(default=0.0, init=False)
     _stall_ref_z: float = field(default=0.0, init=False)
+    replay_frames: list[ReplayFrame] = field(default_factory=list, init=False)
+    _last_replay_t: float = field(default=-1.0, init=False)
 
     def __post_init__(self) -> None:
         self.reset_to_spawn()
@@ -229,6 +242,8 @@ class RobotController:
         self._stall_timer_s = 0.0
         self._stall_ref_x = self.x
         self._stall_ref_z = self.z
+        self.replay_frames.clear()
+        self._last_replay_t = -1.0
         self._sim_time = 0.0
 
     def _tof_world_origin(self, local_side: float, local_fwd: float) -> tuple[float, float]:
@@ -409,6 +424,32 @@ class RobotController:
         self.pitch_rad = -math.atan2(y_ahead - y_behind, 0.08)
         if self.mapping_enabled:
             self._update_map()
+        if self.auto_explore and (self._last_replay_t < 0.0 or self._sim_time - self._last_replay_t >= 0.15):
+            if len(self.replay_frames) < 2500:
+                self._last_replay_t = self._sim_time
+                self.replay_frames.append(
+                    ReplayFrame(
+                        sim_time_s=round(self._sim_time, 2),
+                        x=self.x,
+                        y=self.y,
+                        z=self.z,
+                        yaw_rad=self.yaw_rad,
+                        pitch_rad=self.pitch_rad,
+                        nav_state=self.nav_state,
+                    )
+                )
+
+    def apply_replay_frame(self, idx: int) -> None:
+        if not self.replay_frames:
+            return
+        rf = self.replay_frames[max(0, min(idx, len(self.replay_frames) - 1))]
+        self.x = rf.x
+        self.y = rf.y
+        self.z = rf.z
+        self.yaw_rad = rf.yaw_rad
+        self.pitch_rad = rf.pitch_rad
+        self.nav_state = f"REPLAY:{rf.nav_state}"
+        self._sim_time = rf.sim_time_s
 
     @staticmethod
     def _vec_to_cardinal(dx: float, dz: float) -> str:
@@ -680,6 +721,8 @@ class RobotController:
         label: str,
         sub_label: str = "",
         conf: float = 1.0,
+        snapshot_bgr: object = None,
+        ann_bgr: object = None,
     ) -> None:
         tile = self.current_tile()
         nearest_card = round(self.yaw_rad / (math.pi * 0.5)) * (math.pi * 0.5)
@@ -692,6 +735,11 @@ class RobotController:
                 if conf >= rec["conf"]:
                     rec["label"] = label
                     rec["conf"] = conf
+                    rec["pose"] = (self.x, self.y, self.z, self.yaw_rad)
+                    if snapshot_bgr is not None:
+                        rec["snapshot_bgr"] = snapshot_bgr
+                    if ann_bgr is not None:
+                        rec["ann_bgr"] = ann_bgr
                 if sub_label:
                     rec["sub_label"] = sub_label
                 return
@@ -704,6 +752,10 @@ class RobotController:
             "sub_label": sub_label,
             "conf": round(float(conf), 3),
             "sim_time_s": round(self._sim_time, 2),
+            "cam": cam,
+            "pose": (self.x, self.y, self.z, self.yaw_rad),
+            "snapshot_bgr": snapshot_bgr,
+            "ann_bgr": ann_bgr,
         })
 
     def clear_map(self) -> None:

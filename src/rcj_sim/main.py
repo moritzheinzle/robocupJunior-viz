@@ -317,7 +317,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             or (ui_state.active_workspace == 3 and ui_state.vision.source_mode in (1, 2, 3))
         )
         eval_active = ui_state.eval_session is not None and not getattr(ui_state.eval_session, "done", True)
-        if robot.auto_explore or robot.victim_signal.signaling or ui_state.dataset_exporting or ui_state.pi_calib._polling or ui_state.cm5_vision._polling or ui_state.dataset_explorer.train_state.training or eval_active:
+        if robot.auto_explore or ui_state.replay_playing or robot.victim_signal.signaling or ui_state.dataset_exporting or ui_state.pi_calib._polling or ui_state.cm5_vision._polling or ui_state.dataset_explorer.train_state.training or eval_active:
             glfw.poll_events()
         else:
             glfw.wait_events_timeout(0.016)
@@ -350,7 +350,21 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 robot.auto_explore = not robot.auto_explore
             space_was_down = space_down
 
-        if need_3d_sim or fwd_in != 0.0 or turn_in != 0.0:
+        if ui_state.replay_playing and robot.replay_frames:
+            robot.auto_explore = False
+            rp_acc = globals().get("_replay_acc", 0.0) + dt * max(1.0, float(ui_state.sim_speed))
+            while rp_acc >= 0.15:
+                rp_acc -= 0.15
+                ui_state.replay_idx += 1
+                if ui_state.replay_idx >= len(robot.replay_frames):
+                    ui_state.replay_idx = len(robot.replay_frames) - 1
+                    ui_state.replay_playing = False
+                    break
+            globals()["_replay_acc"] = rp_acc
+            robot.apply_replay_frame(ui_state.replay_idx)
+            robot_model = robot.model_matrix()
+            l_pos, l_rot, r_pos, r_rot, led_pos, led_dir = robot.side_cameras_and_leds()
+        elif need_3d_sim or fwd_in != 0.0 or turn_in != 0.0:
             spd_mult = max(1.0, float(ui_state.sim_speed)) if robot.auto_explore else 1.0
             total_sim_dt = dt * spd_mult
             n_sub = max(1, min(25, int(math.ceil(total_sim_dt / 0.025))))
@@ -850,6 +864,44 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
 
             step_eval_session(ui_state.eval_session, budget_ms=14.0)
             ui_state.eval_results = list(ui_state.eval_session.results)
+        if actions.jump_to_pose is not None:
+            jx, jy, jz, jyaw = actions.jump_to_pose
+            robot.auto_explore = False
+            ui_state.replay_playing = False
+            robot.x, robot.y, robot.z, robot.yaw_rad = float(jx), float(jy), float(jz), float(jyaw)
+            orbit.target = np.array([robot.x, robot.y + 0.05, robot.z], dtype=np.float32)
+            ui_state.active_workspace = 0
+        if actions.load_eval_replay and ui_state.eval_results:
+            sel_r = ui_state.eval_results[max(0, min(ui_state.eval_selected_idx, len(ui_state.eval_results) - 1))]
+            if sel_r.replay_frames:
+                robot.auto_explore = False
+                robot.replay_frames = list(sel_r.replay_frames)
+                ui_state.replay_idx = 0
+                ui_state.replay_playing = True
+                robot.apply_replay_frame(0)
+                ui_state.active_workspace = 0
+        if ui_state.active_workspace == 6 and ui_state.eval_results:
+            sel_r = ui_state.eval_results[max(0, min(ui_state.eval_selected_idx, len(ui_state.eval_results) - 1))]
+            if sel_r.victim_matches:
+                v_i = max(0, min(ui_state.eval_selected_victim_idx, len(sel_r.victim_matches) - 1))
+                snap_sig = (ui_state.eval_selected_idx, v_i, sel_r.combo_name)
+                if globals().get("_last_eval_snap_sig") != snap_sig:
+                    globals()["_last_eval_snap_sig"] = snap_sig
+                    from .vision_pipeline import upload_bgr_to_gl_texture
+
+                    vm = sel_r.victim_matches[v_i]
+                    sb = vm.get("snapshot_bgr")
+                    ab = vm.get("ann_bgr")
+                    if sb is not None:
+                        globals()["_eval_snap_tex"] = upload_bgr_to_gl_texture(ctx, globals().get("_eval_snap_tex"), sb)
+                        ui_state.eval_snap_glo = globals()["_eval_snap_tex"].glo
+                    else:
+                        ui_state.eval_snap_glo = 0
+                    if ab is not None:
+                        globals()["_eval_ann_tex"] = upload_bgr_to_gl_texture(ctx, globals().get("_eval_ann_tex"), ab)
+                        ui_state.eval_ann_glo = globals()["_eval_ann_tex"].glo
+                    else:
+                        ui_state.eval_ann_glo = 0
         if actions.center_camera:
             orbit.target = np.array(
                 [
