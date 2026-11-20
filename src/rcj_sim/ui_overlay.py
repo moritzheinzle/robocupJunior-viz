@@ -572,7 +572,8 @@ def draw_hud(
     body_h = max(200.0, float(win_h) - top_h)
 
     actions.center_camera = _draw_top_bar(win_w, fps, maze, robot, ui_state)
-    _setup_workspace_dockspace(ui_state.active_workspace, win_w, win_h, top_h, ui_state)
+    if ui_state.active_workspace not in (4, 5):
+        _setup_workspace_dockspace(ui_state.active_workspace, win_w, win_h, top_h, ui_state)
 
     if ui_state.active_workspace == 0:
         # ---- 3D SIMULATOR MODE ----
@@ -1084,16 +1085,15 @@ def draw_hud(
 
     elif ui_state.active_workspace in (4, 5):
         root_p = Path(__file__).resolve().parents[2]
-        io = imgui.get_io()
-        top_h = 34.0
         imgui.set_next_window_pos((0.0, top_h), imgui.Cond_.always)
-        imgui.set_next_window_size((io.display_size.x, max(100.0, io.display_size.y - top_h)), imgui.Cond_.always)
+        imgui.set_next_window_size((float(win_w), body_h), imgui.Cond_.always)
         wflags = (
             imgui.WindowFlags_.no_title_bar
             | imgui.WindowFlags_.no_resize
             | imgui.WindowFlags_.no_move
             | imgui.WindowFlags_.no_collapse
             | imgui.WindowFlags_.no_bring_to_front_on_focus
+            | imgui.WindowFlags_.no_docking
         )
         win_name = "##WorkspaceDataset" if ui_state.active_workspace == 4 else "##WorkspaceCM5"
         if imgui.begin(win_name, None, wflags):
