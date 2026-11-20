@@ -634,7 +634,8 @@ class VisionGraph:
                 elif m == 3:
                     out = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[:, :, 1]
                 elif m == 4:
-                    out = (img.max(axis=2).astype(np.int16) - img.min(axis=2).astype(np.int16)).astype(np.uint8)
+                    b, g, r = img[:, :, 0], img[:, :, 1], img[:, :, 2]
+                    out = cv2.subtract(cv2.max(cv2.max(b, g), r), cv2.min(cv2.min(b, g), r))
                 else:
                     out = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
             pin_values[node.outputs[0].id] = out
@@ -1072,13 +1073,11 @@ class VisionGraph:
             n_lbl, labels, stats, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
             min_a = int(p.get("min_area", 80))
             max_a = int(p.get("max_area", 60000))
+            areas = stats[1:, cv2.CC_STAT_AREA]
+            valid = (areas >= min_a) & (areas <= max_a)
             lut = np.zeros(n_lbl, dtype=np.uint8)
-            kept_b = 0
-            for lbl in range(1, n_lbl):
-                area = int(stats[lbl, cv2.CC_STAT_AREA])
-                if min_a <= area <= max_a:
-                    lut[lbl] = 255
-                    kept_b += 1
+            lut[1:][valid] = 255
+            kept_b = int(np.count_nonzero(valid))
             out = lut[labels]
             node.last_info = f"B={kept_b}"
             pin_values[node.outputs[0].id] = out
@@ -1464,8 +1463,6 @@ class VisionGraph:
                 if len(node.outputs) > 1:
                     pin_values[node.outputs[1].id] = ""
                 return vis
-            hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-
             if contours:
                 sorted_c = sorted(contours, key=cv2.contourArea, reverse=True)
                 idx = min(max(0, int(p.get("index", 0))), len(sorted_c) - 1)
@@ -1493,21 +1490,34 @@ class VisionGraph:
             val_blk = int(p.get("val_black", 65))
             cos_a, sin_a = math.cos(ang_rad), math.sin(ang_rad)
 
-            # 1) Find true perspective-shifted inner ring center via multi-channel Canny edges
+            # Crop a tight ROI around the target ellipse so blur/Canny/HSV/median run on ~10-20x fewer pixels
+            pad_r = max(rx, ry) * 1.15 + 6.0
+            rx0 = max(0, int(math.floor(cx - pad_r)))
+            ry0 = max(0, int(math.floor(cy - pad_r)))
+            rx1 = min(iw, int(math.ceil(cx + pad_r)) + 1)
+            ry1 = min(ih, int(math.ceil(cy + pad_r)) + 1)
+            if rx1 - rx0 < 6 or ry1 - ry0 < 6:
+                rx0, ry0, rx1, ry1 = 0, 0, iw, ih
+            bgr_roi = bgr[ry0:ry1, rx0:rx1]
+            rh, rw = bgr_roi.shape[:2]
+            hsv_roi = cv2.cvtColor(bgr_roi, cv2.COLOR_BGR2HSV)
+            hsv_med = cv2.medianBlur(hsv_roi, 3)
+
+            # 1) Find true perspective-shifted inner ring center via multi-channel Canny edges on ROI
             cx_in, cy_in = cx, cy
-            blur_bgr = cv2.GaussianBlur(bgr, (5, 5), 1.2)
-            eb = cv2.Canny(blur_bgr[:, :, 0], 50, 140)
-            eg = cv2.Canny(blur_bgr[:, :, 1], 50, 140)
-            er = cv2.Canny(blur_bgr[:, :, 2], 50, 140)
-            edges = np.maximum(eb, np.maximum(eg, er))
-            mask_inner = np.zeros((ih, iw), dtype=np.uint8)
+            blur_roi = cv2.GaussianBlur(bgr_roi, (5, 5), 1.2)
+            eb = cv2.Canny(blur_roi[:, :, 0], 50, 140)
+            eg = cv2.Canny(blur_roi[:, :, 1], 50, 140)
+            er = cv2.Canny(blur_roi[:, :, 2], 50, 140)
+            edges_roi = np.maximum(eb, np.maximum(eg, er))
+            mask_inner = np.zeros((rh, rw), dtype=np.uint8)
             cv2.ellipse(
                 mask_inner,
-                ((cx, cy), (max(6.0, rx * 1.45), max(6.0, ry * 1.45)), math.degrees(ang_rad)),
+                ((cx - rx0, cy - ry0), (max(6.0, rx * 1.45), max(6.0, ry * 1.45)), math.degrees(ang_rad)),
                 255,
                 -1,
             )
-            edges_in = cv2.bitwise_and(edges, mask_inner)
+            edges_in = cv2.bitwise_and(edges_roi, mask_inner)
             in_cnts, _ = cv2.findContours(edges_in, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
             outer_area = max(50.0, math.pi * rx * ry)
             min_in_area = max(24.0, outer_area * 0.015)
@@ -1525,8 +1535,8 @@ class VisionGraph:
                     continue
                 mm = cv2.moments(ic)
                 if mm["m00"] > 1e-3:
-                    mcx = mm["m10"] / mm["m00"]
-                    mcy = mm["m01"] / mm["m00"]
+                    mcx = mm["m10"] / mm["m00"] + rx0
+                    mcy = mm["m01"] / mm["m00"] + ry0
                     dx_n = (mcx - cx) * cos_a + (mcy - cy) * sin_a
                     dy_n = -(mcx - cx) * sin_a + (mcy - cy) * cos_a
                     r2 = (dx_n / max(rx, 1.0)) ** 2 + (dy_n / max(ry, 1.0)) ** 2
@@ -1547,33 +1557,30 @@ class VisionGraph:
                 cx_mid, cy_mid = best_mc[1], best_mc[2]
                 t_mid = max(0.25, min(0.80, math.sqrt(best_mc[0] / outer_area)))
 
-            # 2) Canny-Edge-Midpoint Ray Sampling: find ring borders along each ray, then sample the exact midpoint of each ring
+            # 2) Vectorized Canny-Edge-Midpoint Ray Sampling on ROI
             color_vals = {"K": -2, "R": -1, "Y": 0, "G": 1, "B": 2}
             ray_seqs: list[tuple[str, ...]] = []
             n_steps = 40
+            edges_dil = cv2.dilate(edges_roi, np.ones((3, 3), dtype=np.uint8))
 
             def _sample_hsv_code(px_f: float, py_f: float) -> str | None:
-                px_i = int(round(px_f))
-                py_i = int(round(py_f))
-                if not (0 <= px_i < iw and 0 <= py_i < ih):
+                px_r = int(round(px_f)) - rx0
+                py_r = int(round(py_f)) - ry0
+                if not (0 <= px_r < rw and 0 <= py_r < rh):
                     return None
-                x0p, x1p = max(0, px_i - 1), min(iw, px_i + 2)
-                y0p, y1p = max(0, py_i - 1), min(ih, py_i + 2)
-                patch_hsv = hsv[y0p:y1p, x0p:x1p]
-                h_v = int(np.median(patch_hsv[:, :, 0]))
-                s_v = int(np.median(patch_hsv[:, :, 1]))
-                v_v = int(np.median(patch_hsv[:, :, 2]))
-                if v_v < val_blk:
+                h_v, s_v, v_v = hsv_med[py_r, px_r]
+                if int(v_v) < val_blk:
                     return "K"
-                if s_v < sat_th:
+                if int(s_v) < sat_th:
                     return None
-                if h_v < 15 or h_v >= 165:
+                hv = int(h_v)
+                if hv < 15 or hv >= 165:
                     return "R"
-                if h_v < 42:
+                if hv < 42:
                     return "Y"
-                if h_v < 92:
+                if hv < 92:
                     return "G"
-                if h_v < 145:
+                if hv < 145:
                     return "B"
                 return "R"
 
@@ -1588,26 +1595,32 @@ class VisionGraph:
                     ccy = cy_mid + u * (cy_o - cy_mid)
                 return ccx + ox * t_val, ccy + oy * t_val
 
-            for ri in range(num_rays):
-                th = (2.0 * math.pi * ri) / num_rays
-                lx = rx * math.cos(th)
-                ly = ry * math.sin(th)
-                bx = cx + lx * cos_a - ly * sin_a
-                by = cy + lx * sin_a + ly * cos_a
-                off_x, off_y = bx - cx, by - cy
+            t_steps = np.linspace(0.86, 0.06, n_steps, dtype=np.float32)
+            u_low = t_steps / max(t_mid, 1e-4)
+            u_hi = (t_steps - t_mid) / max(1.0 - t_mid, 1e-4)
+            is_low = t_steps <= t_mid
+            ccx_steps = np.where(is_low, cx_in + u_low * (cx_mid - cx_in), cx_mid + u_hi * (cx - cx_mid))
+            ccy_steps = np.where(is_low, cy_in + u_low * (cy_mid - cy_in), cy_mid + u_hi * (cy - cy_mid))
 
-                # Walk ray from 0.86 -> 0.06 (skip outer target border near 1.0) to locate inner Canny ring transitions
+            ths = (2.0 * np.pi / num_rays) * np.arange(num_rays, dtype=np.float32)
+            lx_arr = rx * np.cos(ths)
+            ly_arr = ry * np.sin(ths)
+            off_x_arr = lx_arr * cos_a - ly_arr * sin_a
+            off_y_arr = lx_arr * sin_a + ly_arr * cos_a
+
+            px_grid = np.rint(ccx_steps[None, :] + off_x_arr[:, None] * t_steps[None, :]).astype(np.int32) - rx0
+            py_grid = np.rint(ccy_steps[None, :] + off_y_arr[:, None] * t_steps[None, :]).astype(np.int32) - ry0
+            in_b = (px_grid >= 0) & (px_grid < rw) & (py_grid >= 0) & (py_grid < rh)
+            edge_hits = in_b & (edges_dil[np.clip(py_grid, 0, rh - 1), np.clip(px_grid, 0, rw - 1)] > 0)
+
+            for ri in range(num_rays):
+                off_x = float(off_x_arr[ri])
+                off_y = float(off_y_arr[ri])
                 edge_ts: list[float] = [1.0]
-                for si in range(n_steps):
-                    t_cur = 0.86 - si * (0.80 / max(1, n_steps - 1))
-                    px_f, py_f = _ray_pt(t_cur, cx, cy, off_x, off_y)
-                    px_i, py_i = int(round(px_f)), int(round(py_f))
-                    if 0 <= px_i < iw and 0 <= py_i < ih:
-                        x0e, x1e = max(0, px_i - 1), min(iw, px_i + 2)
-                        y0e, y1e = max(0, py_i - 1), min(ih, py_i + 2)
-                        if np.any(edges[y0e:y1e, x0e:x1e] > 0):
-                            if edge_ts[-1] - t_cur >= 0.14:
-                                edge_ts.append(t_cur)
+                for si in np.flatnonzero(edge_hits[ri]):
+                    t_cur = float(t_steps[si])
+                    if edge_ts[-1] - t_cur >= 0.14:
+                        edge_ts.append(t_cur)
                 if edge_ts[-1] > 0.08:
                     edge_ts.append(0.0)
                 else:

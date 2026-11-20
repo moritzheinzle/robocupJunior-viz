@@ -148,6 +148,14 @@ class UIState:
     dataset_fast2d_white_outside: bool = True
     dataset_fast2d_fake_white_ratio: float = 0.50
     dataset_fast2d_rim_pad_min: float = 1.01
+    sim_speed: float = 1.0
+    eval_max_sim_s: float = 45.0
+    eval_cam_hz: float = 12.0
+    eval_speed: float = 0.28
+    eval_combos: list = field(default_factory=list)
+    eval_combo_enabled: list[bool] = field(default_factory=list)
+    eval_results: list = field(default_factory=list)
+    eval_selected_idx: int = 0
     dataset_fast2d_rim_pad_max: float = 1.06
     dataset_fast2d_blur_prob: float = 0.60
     dataset_fast2d_jpeg_min: int = 55
@@ -228,6 +236,7 @@ class UIActions:
     export_dataset: bool = False
     generate_fast2d: bool = False
     cancel_export: bool = False
+    run_maze_eval: bool = False
 
 
 def apply_ui_theme(dark: bool = False) -> bool:
@@ -402,7 +411,7 @@ def _draw_top_bar(
     imgui.set_next_window_size((float(win_w), 46.0), imgui.Cond_.always)
     if imgui.begin("##TopNavBar", None, flags):
         # Left: Workspace Navigation Tabs
-        for idx, title in enumerate(("  3D Simulator  ", "  2D Maze & Generator  ", "  View Victims  ", "  Vision  ", "  Dataset  ", "  CM5  ")):
+        for idx, title in enumerate(("  3D Simulator  ", "  2D Maze & Generator  ", "  View Victims  ", "  Vision  ", "  Dataset  ", "  CM5  ", "  Maze Eval  ")):
             if idx > 0:
                 imgui.same_line()
             is_active = ui_state.active_workspace == idx
@@ -572,7 +581,7 @@ def draw_hud(
     body_h = max(200.0, float(win_h) - top_h)
 
     actions.center_camera = _draw_top_bar(win_w, fps, maze, robot, ui_state)
-    if ui_state.active_workspace not in (4, 5):
+    if ui_state.active_workspace not in (4, 5, 6):
         _setup_workspace_dockspace(ui_state.active_workspace, win_w, win_h, top_h, ui_state)
 
     if ui_state.active_workspace == 0:
@@ -614,6 +623,12 @@ def draw_hud(
                         f"ToF (cm) F:{robot.tof_front_left*100:.1f}/{robot.tof_front_right*100:.1f} "
                         f"L:{robot.tof_left_front*100:.1f}/{robot.tof_left_rear*100:.1f} "
                         f"R:{robot.tof_right_front*100:.1f}/{robot.tof_right_rear*100:.1f} B:{robot.tof_back*100:.1f}"
+                    )
+                    _, ui_state.sim_speed = imgui.slider_float("Sim Speed##sim", ui_state.sim_speed, 1.0, 20.0, "%.0fx")
+                    mstats = robot.map_stats()
+                    imgui.text_disabled(
+                        f"Map: {mstats['visited_tiles']}/{mstats['total_tiles']} ({mstats['coverage_pct']:.0f}%) | "
+                        f"Walls: {mstats['wall_accuracy_pct']:.0f}% | Victims: {mstats['mapped_victims']}"
                     )
                     imgui.separator()
                     if imgui.collapsing_header("Victim Detection & Blink (RCJ Rules)", imgui.TreeNodeFlags_.default_open):
@@ -1120,6 +1135,170 @@ def draw_hud(
                         draw_cm5_tab(ui_state.pi_calib, root_p)
                         imgui.end_tab_item()
                     imgui.end_tab_bar()
+        imgui.end()
+
+    elif ui_state.active_workspace == 6:
+        from .maze_evaluator import EvalCombo, default_eval_combos
+
+        if not ui_state.eval_combos:
+            ui_state.eval_combos = default_eval_combos()
+            ui_state.eval_combo_enabled = [True] * len(ui_state.eval_combos)
+
+        imgui.set_next_window_pos((0.0, top_h), imgui.Cond_.always)
+        imgui.set_next_window_size((float(win_w), body_h), imgui.Cond_.always)
+        wflags = (
+            imgui.WindowFlags_.no_title_bar
+            | imgui.WindowFlags_.no_resize
+            | imgui.WindowFlags_.no_move
+            | imgui.WindowFlags_.no_collapse
+            | imgui.WindowFlags_.no_bring_to_front_on_focus
+            | imgui.WindowFlags_.no_docking
+        )
+        if imgui.begin("##WorkspaceMazeEval", None, wflags):
+            avail = imgui.get_content_region_avail()
+            left_w = min(380.0, avail.x * 0.34)
+            if imgui.begin_child("##EvalLeft", (left_w, avail.y), True):
+                imgui.text_colored((0.20, 0.72, 0.95, 1.0), "Fast Maze Eval & Mapping")
+                imgui.separator()
+                _, ui_state.eval_max_sim_s = imgui.slider_float("Max Sim Time", ui_state.eval_max_sim_s, 10.0, 120.0, "%.0f s")
+                _, ui_state.eval_cam_hz = imgui.slider_float("Camera Rate", ui_state.eval_cam_hz, 4.0, 30.0, "%.0f Hz")
+                _, ui_state.eval_speed = imgui.slider_float("Robot Speed", ui_state.eval_speed, 0.14, 0.40, "%.2f m/s")
+                imgui.spacing()
+                if imgui.button("Run Evaluation", (-1.0, 32.0)):
+                    actions.run_maze_eval = True
+                if imgui.button("+ Add Active Vision Tab", (-1.0, 0.0)):
+                    ui_state.eval_combos.append(
+                        EvalCombo(
+                            name=f"Active Vision Tab ({len(ui_state.eval_combos) + 1})",
+                            preset_idx=0,
+                            custom_graph=ui_state.vision.graph,
+                            target_speed=ui_state.eval_speed,
+                        )
+                    )
+                    ui_state.eval_combo_enabled.append(True)
+                imgui.separator()
+                imgui.text("Combinations to Evaluate:")
+                for ci, combo in enumerate(ui_state.eval_combos):
+                    if ci >= len(ui_state.eval_combo_enabled):
+                        ui_state.eval_combo_enabled.append(True)
+                    _, ui_state.eval_combo_enabled[ci] = imgui.checkbox(f"{combo.name}##evc_{ci}", ui_state.eval_combo_enabled[ci])
+            imgui.end_child()
+
+            imgui.same_line()
+            if imgui.begin_child("##EvalRight", (0.0, avail.y), True):
+                results = ui_state.eval_results
+                if not results:
+                    imgui.text_disabled("Select combinations on the left and click 'Run Evaluation' to benchmark mapping & victim detection.")
+                else:
+                    imgui.text(f"Comparison Results ({len(results)} combinations, sorted by F1 -> Coverage -> Speed):")
+                    tflags = imgui.TableFlags_.borders | imgui.TableFlags_.row_bg | imgui.TableFlags_.resizable
+                    if imgui.begin_table("##EvalTable", 8, tflags, (0.0, 210.0)):
+                        for col_name in ("Combination", "F1", "TP/FP/FN", "Subtypes", "Map Cov", "Wall Acc", "Vis ms", "Sim/Wall"):
+                            imgui.table_setup_column(col_name)
+                        imgui.table_headers_row()
+                        for ri, r in enumerate(results):
+                            imgui.table_next_row()
+                            imgui.table_next_column()
+                            sel = ri == ui_state.eval_selected_idx
+                            if imgui.selectable(f"{r.combo_name}##er_{ri}", sel, imgui.SelectableFlags_.span_all_columns)[0]:
+                                ui_state.eval_selected_idx = ri
+                            imgui.table_next_column()
+                            imgui.text(f"{r.f1:.3f}")
+                            imgui.table_next_column()
+                            imgui.text(f"{r.tp}/{r.fp}/{r.fn}")
+                            imgui.table_next_column()
+                            imgui.text(f"{r.subtype_matches}/{r.subtype_total}")
+                            imgui.table_next_column()
+                            imgui.text(f"{r.coverage_pct:.1f}%")
+                            imgui.table_next_column()
+                            imgui.text(f"{r.wall_accuracy_pct:.1f}%")
+                            imgui.table_next_column()
+                            imgui.text(f"{r.avg_vision_ms:.2f}")
+                            imgui.table_next_column()
+                            imgui.text(f"{r.sim_time_s:.1f}s / {r.wall_time_s:.2f}s ({r.speedup:.1f}x)")
+                        imgui.end_table()
+
+                    ui_state.eval_selected_idx = max(0, min(ui_state.eval_selected_idx, len(results) - 1))
+                    sel_r = results[ui_state.eval_selected_idx]
+                    imgui.separator()
+                    rem = imgui.get_content_region_avail()
+                    map_w = min(340.0, rem.x * 0.42)
+                    if imgui.begin_child("##EvalMapView", (map_w, rem.y), True):
+                        imgui.text(f"2D Discovered Map: {sel_r.combo_name}")
+                        canvas_sz = imgui.get_content_region_avail()
+                        side_px = max(120.0, min(canvas_sz.x - 12.0, canvas_sz.y - 24.0))
+                        cell_px = side_px / max(1, max(maze.cols, maze.rows))
+                        p0 = imgui.get_cursor_screen_pos()
+                        dl = imgui.get_window_draw_list()
+                        visited_set = set(sel_r.visited_tiles)
+                        for (mc, mr, me), tile in maze.tiles.items():
+                            if me != 0:
+                                continue
+                            x0 = p0.x + mc * cell_px
+                            y0 = p0.y + mr * cell_px
+                            x1, y1 = x0 + cell_px, y0 + cell_px
+                            is_vis = (mc, mr, me) in visited_set
+                            bg_col = imgui.get_color_u32((0.18, 0.42, 0.28, 0.65) if is_vis else (0.16, 0.16, 0.18, 0.55))
+                            dl.add_rect_filled((x0 + 1, y0 + 1), (x1 - 1, y1 - 1), bg_col)
+                            # Faint ground-truth walls
+                            gt_col = imgui.get_color_u32((0.45, 0.45, 0.48, 0.45))
+                            if tile.walls.get("north"):
+                                dl.add_line((x0, y0), (x1, y0), gt_col, 1.0)
+                            if tile.walls.get("south"):
+                                dl.add_line((x0, y1), (x1, y1), gt_col, 1.0)
+                            if tile.walls.get("west"):
+                                dl.add_line((x0, y0), (x0, y1), gt_col, 1.0)
+                            if tile.walls.get("east"):
+                                dl.add_line((x1, y0), (x1, y1), gt_col, 1.0)
+                            # Discovered ToF walls in bright cyan
+                            dw = sel_r.discovered_walls.get((mc, mr, me), [])
+                            dw_col = imgui.get_color_u32((0.15, 0.85, 0.95, 0.95))
+                            if "north" in dw:
+                                dl.add_line((x0, y0 + 1), (x1, y0 + 1), dw_col, 2.5)
+                            if "south" in dw:
+                                dl.add_line((x0, y1 - 1), (x1, y1 - 1), dw_col, 2.5)
+                            if "west" in dw:
+                                dl.add_line((x0 + 1, y0), (x0 + 1, y1), dw_col, 2.5)
+                            if "east" in dw:
+                                dl.add_line((x1 - 1, y0), (x1 - 1, y1), dw_col, 2.5)
+                        # Ground truth victims (yellow squares) & mapped victims (magenta dots)
+                        for gv in maze.victims:
+                            gx = p0.x + (gv.col + 0.5) * cell_px
+                            gy = p0.y + (gv.row + 0.5) * cell_px
+                            dl.add_rect((gx - 5, gy - 5), (gx + 5, gy + 5), imgui.get_color_u32((1.0, 0.85, 0.1, 1.0)), 0.0, 0, 2.0)
+                        for mv in sel_r.mapped_victims:
+                            mx = p0.x + (mv["col"] + 0.5) * cell_px
+                            my = p0.y + (mv["row"] + 0.5) * cell_px
+                            dl.add_circle_filled((mx, my), 4.0, imgui.get_color_u32((0.95, 0.25, 0.75, 1.0)))
+                        imgui.dummy((side_px, side_px))
+                    imgui.end_child()
+
+                    imgui.same_line()
+                    if imgui.begin_child("##EvalVictimBreakdown", (0.0, rem.y), True):
+                        imgui.text(f"Per-Victim Match Breakdown ({sel_r.combo_name}):")
+                        if imgui.begin_table("##VictimMatches", 4, tflags):
+                            for cn in ("Ground Truth", "Detected", "Status", "Conf"):
+                                imgui.table_setup_column(cn)
+                            imgui.table_headers_row()
+                            for vm in sel_r.victim_matches:
+                                imgui.table_next_row()
+                                imgui.table_next_column()
+                                imgui.text(vm["gt"])
+                                imgui.table_next_column()
+                                imgui.text(vm["detected"])
+                                imgui.table_next_column()
+                                st = vm["status"]
+                                col = (
+                                    (0.25, 0.85, 0.40, 1.0) if st == "MATCH"
+                                    else (0.95, 0.75, 0.20, 1.0) if st == "WRONG_TYPE"
+                                    else (0.95, 0.30, 0.30, 1.0)
+                                )
+                                imgui.text_colored(col, st)
+                                imgui.table_next_column()
+                                imgui.text(f"{vm['conf']:.2f}")
+                            imgui.end_table()
+                    imgui.end_child()
+            imgui.end_child()
         imgui.end()
 
     return actions

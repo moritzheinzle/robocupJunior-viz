@@ -350,7 +350,12 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             space_was_down = space_down
 
         if need_3d_sim or fwd_in != 0.0 or turn_in != 0.0:
-            robot.update(dt, fwd_in, turn_in)
+            spd_mult = max(1.0, float(ui_state.sim_speed)) if robot.auto_explore else 1.0
+            total_sim_dt = dt * spd_mult
+            n_sub = max(1, min(25, int(math.ceil(total_sim_dt / 0.025))))
+            sub_dt = total_sim_dt / n_sub
+            for _ in range(n_sub):
+                robot.update(sub_dt, fwd_in, turn_in)
             if ui_state.live_server.running and not robot.auto_explore:
                 with ui_state.live_server.state.lock:
                     ext_pose = ui_state.live_server.state.pose
@@ -773,7 +778,14 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
 
             if robot.victim_signal.cfg.enabled:
                 wall_ok = robot.has_left_wall() if best_cam == "left" else robot.has_right_wall()
-                robot.victim_signal.update(dt, cur_tile, best_det, wall_ok=wall_ok)
+                if best_det is not None and wall_ok:
+                    cog_sub = ""
+                    for vn in ui_state.vision.graph.nodes.values():
+                        if vn.op == "cognitive_rings" and vn.last_info and vn.last_info != "gated":
+                            cog_sub = str(vn.last_info)
+                            break
+                    robot.record_mapped_victim(best_cam, best_det[0], sub_label=cog_sub, conf=best_det[1])
+                robot.victim_signal.update(dt * max(1.0, float(ui_state.sim_speed)), cur_tile, best_det, wall_ok=wall_ok)
 
         # 4. ImGui HUD
         imgui.new_frame()
@@ -800,6 +812,27 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             rebuild_scene_from_maze_data(_load_rcjmaze_2027(gen_dict), reset_robot=True)
         if actions.rebuild_3d_from_maze:
             rebuild_scene_from_maze_data(maze, reset_robot=False)
+        if actions.run_maze_eval:
+            from .maze_evaluator import evaluate_combinations
+
+            selected_combos = [
+                c for c, en in zip(ui_state.eval_combos, ui_state.eval_combo_enabled) if en
+            ]
+            for sc in selected_combos:
+                sc.target_speed = float(ui_state.eval_speed)
+            if selected_combos:
+                ui_state.eval_results = evaluate_combinations(
+                    maze=maze,
+                    combos=selected_combos,
+                    max_sim_s=float(ui_state.eval_max_sim_s),
+                    cam_hz=float(ui_state.eval_cam_hz),
+                    renderer=renderer,
+                    rig=rig,
+                    wall_aabbs=robot.wall_aabbs,
+                    lighting=lighting,
+                    fisheye=fisheye,
+                )
+                ui_state.eval_selected_idx = 0
         if actions.center_camera:
             orbit.target = np.array(
                 [

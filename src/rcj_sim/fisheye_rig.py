@@ -265,7 +265,8 @@ class _SingleFisheyeCam:
             self.cube_fbos.append(ctx.detect_framebuffer(fbo_id))
             while gl.glGetError() != gl.GL_NO_ERROR:
                 pass
-        ctx.screen.use()
+        if ctx.screen is not None:
+            ctx.screen.use()
 
         self.out_tex = ctx.texture((out_width, out_height), 4)
         self.out_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
@@ -385,7 +386,8 @@ class DualFisheyeRig:
         sensor_aspect = cam.out_width / max(float(cam.out_height), 1.0)
         self.prog["u_aspect_scale"].value = (sensor_aspect * float(params.aspect_ratio), 1.0)
         self.quad_vao.render()
-        self.ctx.screen.use()
+        if self.ctx.screen is not None:
+            self.ctx.screen.use()
 
     def render(
         self,

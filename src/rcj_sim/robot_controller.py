@@ -184,6 +184,12 @@ class RobotController:
     _turning: bool = field(default=False, init=False)
     _rng: np.random.Generator = field(default_factory=lambda: np.random.default_rng(123), init=False)
 
+    # 2D SLAM / Occupancy & Victim Mapping
+    mapping_enabled: bool = True
+    visited_tiles: set[tuple[int, int, int]] = field(default_factory=set, init=False)
+    discovered_walls: dict[tuple[int, int, int], set[str]] = field(default_factory=dict, init=False)
+    mapped_victims: list[dict] = field(default_factory=list, init=False)
+
     def __post_init__(self) -> None:
         self.reset_to_spawn()
 
@@ -200,6 +206,10 @@ class RobotController:
         self._turning = False
         self.nav_state = "MANUAL"
         self.victim_signal.reset()
+        self.visited_tiles.clear()
+        self.discovered_walls.clear()
+        self.mapped_victims.clear()
+        self._sim_time = 0.0
 
     def _tof_world_origin(self, local_side: float, local_fwd: float) -> tuple[float, float]:
         """Transform chassis-local (left=+X, fwd=+Z) sensor mount to world (x, z)."""
@@ -371,6 +381,103 @@ class RobotController:
         y_ahead = self.maze.elevation_at(self.x + fwd_x, self.z + fwd_z, ref_y=self.y)
         y_behind = self.maze.elevation_at(self.x - fwd_x, self.z - fwd_z, ref_y=self.y)
         self.pitch_rad = -math.atan2(y_ahead - y_behind, 0.08)
+        if self.mapping_enabled:
+            self._update_map()
+
+    @staticmethod
+    def _vec_to_cardinal(dx: float, dz: float) -> str:
+        if abs(dx) >= abs(dz):
+            return "east" if dx >= 0.0 else "west"
+        return "south" if dz >= 0.0 else "north"
+
+    def current_tile(self) -> tuple[int, int, int]:
+        s = self.maze.settings.tile_size_m
+        col = max(0, min(self.maze.cols - 1, int(self.x // s)))
+        row = max(0, min(self.maze.rows - 1, int(self.z // s)))
+        flr = int(round(self.y / max(self.maze.settings.wall_height_m, 0.05)))
+        return (col, row, flr)
+
+    def _update_map(self) -> None:
+        tile = self.current_tile()
+        self.visited_tiles.add(tile)
+        s = self.maze.settings.tile_size_m
+        cx, cz = self.maze.tile_center_xz(tile[0], tile[1])
+        if math.hypot(self.x - cx, self.z - cz) > s * 0.34:
+            return
+        # Only infer tile walls when aligned within ~18 deg of a cardinal axis
+        nearest_card = round(self.yaw_rad / (math.pi * 0.5)) * (math.pi * 0.5)
+        if abs(_wrap_angle(self.yaw_rad - nearest_card)) > 0.32:
+            return
+        w_set = self.discovered_walls.setdefault(tile, set())
+        thresh = s * 0.65 - 0.072
+        for ang_off, dist in (
+            (0.0, self.tof_front),
+            (math.pi * 0.5, self.tof_left),
+            (-math.pi * 0.5, self.tof_right),
+            (math.pi, self.tof_back),
+        ):
+            ang = nearest_card + ang_off
+            side = self._vec_to_cardinal(math.sin(ang), math.cos(ang))
+            if dist < thresh:
+                w_set.add(side)
+
+    def record_mapped_victim(
+        self,
+        cam: str,
+        label: str,
+        sub_label: str = "",
+        conf: float = 1.0,
+    ) -> None:
+        tile = self.current_tile()
+        nearest_card = round(self.yaw_rad / (math.pi * 0.5)) * (math.pi * 0.5)
+        ang_off = math.pi * 0.5 if cam == "left" else -math.pi * 0.5
+        ang = nearest_card + ang_off
+        wall_side = self._vec_to_cardinal(math.sin(ang), math.cos(ang))
+        # Deduplicate by (tile, wall_side): update if higher conf or sub_label arrives
+        for rec in self.mapped_victims:
+            if rec["col"] == tile[0] and rec["row"] == tile[1] and rec["wall_side"] == wall_side:
+                if conf >= rec["conf"]:
+                    rec["label"] = label
+                    rec["conf"] = conf
+                if sub_label:
+                    rec["sub_label"] = sub_label
+                return
+        self.mapped_victims.append({
+            "col": tile[0],
+            "row": tile[1],
+            "floor": tile[2],
+            "wall_side": wall_side,
+            "label": label,
+            "sub_label": sub_label,
+            "conf": round(float(conf), 3),
+            "sim_time_s": round(self._sim_time, 2),
+        })
+
+    def map_stats(self) -> dict[str, float | int]:
+        total_tiles = max(1, len(self.maze.tiles))
+        visited = len(self.visited_tiles)
+        cov = 100.0 * visited / total_tiles
+        wall_checks = 0
+        wall_correct = 0
+        for key, disc_sides in self.discovered_walls.items():
+            t = self.maze.tiles.get(key)
+            if t is None:
+                continue
+            gt_walls = set(t.walls.keys()) if isinstance(t.walls, dict) else set()
+            for side in ("north", "east", "south", "west"):
+                gt_has = bool(t.walls.get(side, False)) if isinstance(t.walls, dict) else (side in gt_walls)
+                disc_has = side in disc_sides
+                wall_checks += 1
+                if gt_has == disc_has:
+                    wall_correct += 1
+        wall_acc = (100.0 * wall_correct / wall_checks) if wall_checks > 0 else 0.0
+        return {
+            "visited_tiles": visited,
+            "total_tiles": total_tiles,
+            "coverage_pct": cov,
+            "wall_accuracy_pct": wall_acc,
+            "mapped_victims": len(self.mapped_victims),
+        }
 
     def _resolve_collisions(self) -> None:
         r = self.radius
