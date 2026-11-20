@@ -93,3 +93,25 @@ def test_incremental_nonblocking_eval_and_file_combo(tmp_path: Path, gl_ctx: mod
     robot = sess.active_robot
     assert robot is not None
     assert len(robot.debug_map_lines()) > 0
+
+
+def test_frontier_explorer_visits_all_and_returns_to_start() -> None:
+    maze = load_maze(Path("assets/practice-2027.rcjmaze.json"))
+    _, w_aabbs = build_walls_mesh(maze)
+    _, p_aabbs = build_alu_posts_mesh(maze)
+    robot = RobotController(maze, w_aabbs + p_aabbs)
+    robot.auto_explore = True
+    robot.explore_mode = "frontier"
+    robot.pid.target_speed = 0.28
+    robot.pid.sensor_noise_mm = 0.0
+
+    for _ in range(4500):
+        robot.update(0.025, 0.0, 0.0)
+        if robot.run_finished:
+            break
+
+    assert robot.run_finished, f"Did not finish: visited={len(robot.visited_tiles)}/{len(maze.tiles)}, state={robot.nav_state}"
+    expected_xy = {(c, r) for (c, r, _) in maze.tiles.keys()}
+    visited_xy = {(c, r) for (c, r, _) in robot.visited_tiles}
+    assert expected_xy.issubset(visited_xy)
+    assert robot.current_tile()[:2] == (maze.spawn.col, maze.spawn.row)

@@ -336,8 +336,8 @@ def run_single_combo_eval(
                 robot.record_mapped_victim(best_cam, best_det[0], sub_label=best_sub, conf=best_det[1])
             robot.victim_signal.update(cam_interval, robot.current_tile(), best_det, wall_ok=wall_ok)
 
-        # Early exit once entire maze is explored and all victims mapped
-        if len(robot.visited_tiles) >= total_tiles and len(robot.mapped_victims) >= len(maze.victims) and robot._sim_time > 5.0:
+        # Early exit once frontier explorer finishes all reachable tiles and returns to start
+        if robot.run_finished:
             break
 
     wall_time_s = max(1e-4, time.perf_counter() - t_wall0)
@@ -600,14 +600,7 @@ def step_eval_session(sess: MazeEvalSession, budget_ms: float = 14.0) -> bool:
                 robot.record_mapped_victim(best_cam, best_det[0], sub_label=best_sub, conf=best_det[1])
             robot.victim_signal.update(cam_interval, robot.current_tile(), best_det, wall_ok=wall_ok)
 
-        combo_finished = (
-            sess.active_step >= sess.total_steps
-            or (
-                len(robot.visited_tiles) >= total_tiles
-                and len(robot.mapped_victims) >= len(sess.maze.victims)
-                and robot._sim_time > 5.0
-            )
-        )
+        combo_finished = sess.active_step >= sess.total_steps or robot.run_finished
         if combo_finished:
             _finalize_session_combo(sess)
             sess.combo_idx += 1

@@ -186,9 +186,19 @@ class RobotController:
 
     # 2D SLAM / Occupancy & Victim Mapping
     mapping_enabled: bool = True
+    explore_mode: str = "frontier"  # "frontier" (visit all + return to start) | "wall_follow"
+    returning_to_start: bool = False
+    run_finished: bool = False
     visited_tiles: set[tuple[int, int, int]] = field(default_factory=set, init=False)
     discovered_walls: dict[tuple[int, int, int], set[str]] = field(default_factory=dict, init=False)
+    discovered_open: dict[tuple[int, int, int], set[str]] = field(default_factory=dict, init=False)
     mapped_victims: list[dict] = field(default_factory=list, init=False)
+    _nav_target_tile: tuple[int, int, int] | None = field(default=None, init=False)
+    _nav_path: list[tuple[int, int, int]] = field(default_factory=list, init=False)
+    _prev_tile: tuple[int, int, int] | None = field(default=None, init=False)
+    _stall_timer_s: float = field(default=0.0, init=False)
+    _stall_ref_x: float = field(default=0.0, init=False)
+    _stall_ref_z: float = field(default=0.0, init=False)
 
     def __post_init__(self) -> None:
         self.reset_to_spawn()
@@ -208,7 +218,17 @@ class RobotController:
         self.victim_signal.reset()
         self.visited_tiles.clear()
         self.discovered_walls.clear()
+        self.discovered_open.clear()
         self.mapped_victims.clear()
+        self.returning_to_start = False
+        self.run_finished = False
+        self._nav_target_tile = None
+        self._nav_path.clear()
+        self._prev_tile = None
+        self._prev_tile = None
+        self._stall_timer_s = 0.0
+        self._stall_ref_x = self.x
+        self._stall_ref_z = self.z
         self._sim_time = 0.0
 
     def _tof_world_origin(self, local_side: float, local_fwd: float) -> tuple[float, float]:
@@ -359,7 +379,10 @@ class RobotController:
             return
 
         if self.auto_explore:
-            lin_vel, ang_vel = self._compute_pid_drive(dt)
+            if self.explore_mode == "frontier":
+                lin_vel, ang_vel = self._compute_frontier_drive(dt)
+            else:
+                lin_vel, ang_vel = self._compute_pid_drive(dt)
         else:
             self._turning = False
             self.nav_state = "MANUAL"
@@ -397,18 +420,34 @@ class RobotController:
         flr = int(round(self.y / max(self.maze.settings.wall_height_m, 0.05)))
         return (col, row, flr)
 
-    def _update_map(self) -> None:
+    _SIDE_DELTA = {
+        "north": (0, -1, math.pi, "south"),
+        "east": (1, 0, math.pi * 0.5, "west"),
+        "south": (0, 1, 0.0, "north"),
+        "west": (-1, 0, -math.pi * 0.5, "east"),
+    }
+
+    def _update_map(self, force_scan: bool = False) -> None:
         tile = self.current_tile()
         self.visited_tiles.add(tile)
+        if self._prev_tile is not None and self._prev_tile != tile:
+            pt = self._prev_tile
+            if abs(tile[0] - pt[0]) + abs(tile[1] - pt[1]) == 1:
+                side_fwd = self._vec_to_cardinal(float(tile[0] - pt[0]), float(tile[1] - pt[1]))
+                opp = self._SIDE_DELTA[side_fwd][3]
+                self.discovered_open.setdefault(pt, set()).add(side_fwd)
+                self.discovered_open.setdefault(tile, set()).add(opp)
+        self._prev_tile = tile
         s = self.maze.settings.tile_size_m
         cx, cz = self.maze.tile_center_xz(tile[0], tile[1])
-        if math.hypot(self.x - cx, self.z - cz) > s * 0.34:
+        if not force_scan and math.hypot(self.x - cx, self.z - cz) > s * 0.34:
             return
         # Only infer tile walls when aligned within ~18 deg of a cardinal axis
         nearest_card = round(self.yaw_rad / (math.pi * 0.5)) * (math.pi * 0.5)
-        if abs(_wrap_angle(self.yaw_rad - nearest_card)) > 0.32:
+        if abs(_wrap_angle(self.yaw_rad - nearest_card)) > 0.34:
             return
         w_set = self.discovered_walls.setdefault(tile, set())
+        o_set = self.discovered_open.setdefault(tile, set())
         thresh = s * 0.65 - 0.072
         for ang_off, dist in (
             (0.0, self.tof_front),
@@ -418,8 +457,202 @@ class RobotController:
         ):
             ang = nearest_card + ang_off
             side = self._vec_to_cardinal(math.sin(ang), math.cos(ang))
-            if dist < thresh:
+            dc, dr, _, opp_side = self._SIDE_DELTA[side]
+            nc, nr, ne = tile[0] + dc, tile[1] + dr, tile[2]
+            in_bounds = 0 <= nc < self.maze.cols and 0 <= nr < self.maze.rows
+            if dist < thresh or not in_bounds:
                 w_set.add(side)
+                o_set.discard(side)
+                if in_bounds:
+                    self.discovered_walls.setdefault((nc, nr, ne), set()).add(opp_side)
+                    self.discovered_open.setdefault((nc, nr, ne), set()).discard(opp_side)
+            else:
+                if side not in w_set:
+                    # Only mark open if neighbor actually exists at a reachable elevation
+                    nx_c, nz_c = self.maze.tile_center_xz(nc, nr)
+                    ny_e = self.maze.elevation_at(nx_c, nz_c, ref_y=self.y)
+                    if abs(ny_e - self.y) <= self.maze.settings.ramp_elevation_m + 0.03:
+                        ne_real = int(round(ny_e / max(self.maze.settings.wall_height_m, 0.05)))
+                        o_set.add(side)
+                        self.discovered_open.setdefault((nc, nr, ne_real), set()).add(opp_side)
+
+    def _resolve_open_neighbor(self, u: tuple[int, int, int], side: str) -> tuple[int, int, int]:
+        dc, dr, _, _ = self._SIDE_DELTA[side]
+        nc, nr = u[0] + dc, u[1] + dr
+        for e in (u[2], u[2] - 1, u[2] + 1):
+            cand = (nc, nr, e)
+            if cand in self.visited_tiles:
+                return cand
+        nx_c, nz_c = self.maze.tile_center_xz(nc, nr)
+        ny_e = self.maze.elevation_at(nx_c, nz_c, ref_y=u[2] * self.maze.settings.wall_height_m)
+        ne_real = int(round(ny_e / max(self.maze.settings.wall_height_m, 0.05)))
+        return (nc, nr, ne_real)
+
+    def _bfs_path(
+        self,
+        start: tuple[int, int, int],
+        targets: set[tuple[int, int, int]],
+    ) -> list[tuple[int, int, int]]:
+        """Shortest path on discovered_open from start to any tile in targets."""
+        if start in targets:
+            return [start]
+        cur_card = self._vec_to_cardinal(math.sin(self.yaw_rad), math.cos(self.yaw_rad))
+        sides_order = [cur_card] + [s for s in ("north", "east", "south", "west") if s != cur_card]
+        q: deque[tuple[int, int, int]] = deque([start])
+        parent: dict[tuple[int, int, int], tuple[int, int, int] | None] = {start: None}
+        while q:
+            u = q.popleft()
+            open_sides = self.discovered_open.get(u, set())
+            for side in sides_order:
+                if side not in open_sides:
+                    continue
+                v = self._resolve_open_neighbor(u, side)
+                if v in parent:
+                    continue
+                parent[v] = u
+                if v in targets:
+                    path = [v]
+                    p = u
+                    while p is not None:
+                        path.append(p)
+                        p = parent[p]
+                    path.reverse()
+                    return path
+                if v in self.visited_tiles:
+                    q.append(v)
+        return []
+
+    def _plan_frontier_step(self, cur_tile: tuple[int, int, int]) -> tuple[int, int, int] | None:
+        """Choose next neighbor tile toward nearest unvisited frontier, or spawn when done."""
+        frontiers: set[tuple[int, int, int]] = set()
+        for vt in self.visited_tiles:
+            for side in self.discovered_open.get(vt, set()):
+                nb = self._resolve_open_neighbor(vt, side)
+                if nb not in self.visited_tiles:
+                    frontiers.add(nb)
+
+        if frontiers:
+            self.returning_to_start = False
+            path = self._bfs_path(cur_tile, frontiers)
+            if len(path) >= 2:
+                self._nav_path = path
+                return path[1]
+
+        # No reachable unvisited tiles remain -> return to spawn
+        self.returning_to_start = True
+        spawn_tile = (self.maze.spawn.col, self.maze.spawn.row, 0)
+        if cur_tile == spawn_tile:
+            self.run_finished = True
+            self._nav_path = [spawn_tile]
+            return None
+        path = self._bfs_path(cur_tile, {spawn_tile})
+        if len(path) >= 2:
+            self._nav_path = path
+            return path[1]
+        # Fallback if spawn is unreachable (e.g. teleported): finish cleanly
+        self.run_finished = True
+        return None
+
+    def _compute_frontier_drive(self, dt: float) -> tuple[float, float]:
+        """Explore all reachable tiles via ToF-frontier BFS, then return to start and stop."""
+        if self.run_finished:
+            self.nav_state = "FINISHED"
+            return 0.0, 0.0
+
+        if self._turning:
+            self.nav_state = "TURN"
+            self.desired_yaw = self._turn_target_yaw
+            err = _wrap_angle(self._turn_target_yaw - self.yaw_rad)
+            if abs(err) < 0.035:
+                self._turning = False
+                self._pid_integral = 0.0
+                self._pid_prev_err = 0.0
+                self._update_map(force_scan=True)
+                return 0.0, 0.0
+            ang_vel = max(-2.6, min(2.6, err * 4.8))
+            return 0.0, ang_vel
+
+        cur_tile = self.current_tile()
+        s = self.maze.settings.tile_size_m
+        cx_cur, cz_cur = self.maze.tile_center_xz(cur_tile[0], cur_tile[1])
+        at_cur_center = math.hypot(self.x - cx_cur, self.z - cz_cur) < 0.060
+
+        need_replan = self._nav_target_tile is None
+        stalled = False
+        if math.hypot(self.x - self._stall_ref_x, self.z - self._stall_ref_z) > 0.012:
+            self._stall_ref_x, self._stall_ref_z = self.x, self.z
+            self._stall_timer_s = 0.0
+        else:
+            self._stall_timer_s += dt
+            if self._stall_timer_s > 0.65:
+                stalled = True
+                self._stall_timer_s = 0.0
+
+        if self._nav_target_tile is not None:
+            tx, tz = self.maze.tile_center_xz(self._nav_target_tile[0], self._nav_target_tile[1])
+            if math.hypot(self.x - tx, self.z - tz) < 0.052:
+                need_replan = True
+        if self.tof_front < 0.085 or stalled:
+            if self.tof_front < 0.085 or (stalled and cur_tile != self._nav_target_tile):
+                # Unexpected obstacle/wall ahead: record wall in heading direction & replan
+                card = self._vec_to_cardinal(math.sin(self.yaw_rad), math.cos(self.yaw_rad))
+                self.discovered_walls.setdefault(cur_tile, set()).add(card)
+                self.discovered_open.setdefault(cur_tile, set()).discard(card)
+            need_replan = True
+
+        if need_replan and (at_cur_center or self._nav_target_tile is None or self.tof_front < 0.085 or stalled):
+            self._update_map(force_scan=True)
+            next_t = self._plan_frontier_step(cur_tile)
+            if self.run_finished or next_t is None:
+                self.run_finished = True
+                self.nav_state = "FINISHED"
+                return 0.0, 0.0
+            self._nav_target_tile = next_t
+            dx_t = next_t[0] - cur_tile[0]
+            dz_t = next_t[1] - cur_tile[1]
+            target_yaw = math.atan2(dx_t, dz_t)
+            if abs(_wrap_angle(target_yaw - self.yaw_rad)) > 0.35:
+                self._turning = True
+                self._turn_target_yaw = target_yaw
+                self.nav_state = "TURN"
+                return 0.0, 0.0
+
+        # Drive toward _nav_target_tile using corridor PID + target-center steering
+        self.nav_state = "RETURN" if self.returning_to_start else "EXPLORE"
+        target_t = self._nav_target_tile or cur_tile
+        tx, tz = self.maze.tile_center_xz(target_t[0], target_t[1])
+        heading_to_t = math.atan2(tx - self.x, tz - self.z)
+        heading_err = _wrap_angle(heading_to_t - self.yaw_rad)
+
+        side_mount = 0.072
+        target_side = s * 0.5 - side_mount
+        wall_thresh = s * 0.78 - side_mount
+        d_left, d_right = self.tof_left, self.tof_right
+        has_left = d_left < wall_thresh
+        has_right = d_right < wall_thresh
+        ang_align = 0.0
+        if self.has_left_wall():
+            ang_align += (self.tof_left_front - self.tof_left_rear) * 1.4
+        if self.has_right_wall():
+            ang_align += (self.tof_right_rear - self.tof_right_front) * 1.4
+        if has_left and has_right:
+            corridor_err = (d_left - d_right) * 0.45 + ang_align
+        elif has_right:
+            corridor_err = (target_side - d_right) + ang_align
+        elif has_left:
+            corridor_err = (d_left - target_side) + ang_align
+        else:
+            corridor_err = 0.0
+
+        error = heading_err * 0.55 + corridor_err * 0.65
+        self.last_pid_error = error
+        self._pid_integral = max(-0.20, min(0.20, self._pid_integral + error * dt))
+        deriv = (error - self._pid_prev_err) / max(dt, 1e-4)
+        self._pid_prev_err = error
+        ang_vel = max(-2.4, min(2.4, self.pid.kp * error + self.pid.ki * self._pid_integral + self.pid.kd * deriv))
+        self.desired_yaw = _wrap_angle(self.yaw_rad + max(-0.85, min(0.85, ang_vel * 0.38)))
+        lin_vel = self.pid.target_speed * max(0.35, 1.0 - min(abs(ang_vel), 1.5) * 0.30)
+        return lin_vel, ang_vel
 
     def record_mapped_victim(
         self,
@@ -456,7 +689,14 @@ class RobotController:
     def clear_map(self) -> None:
         self.visited_tiles.clear()
         self.discovered_walls.clear()
+        self.discovered_open.clear()
         self.mapped_victims.clear()
+        self.returning_to_start = False
+        self.run_finished = False
+        self._nav_target_tile = None
+        self._nav_path.clear()
+        self._prev_tile = None
+        self._prev_tile = None
 
     def debug_map_lines(self) -> list[tuple[np.ndarray, np.ndarray, tuple[float, float, float]]]:
         """Return 3D line segments visualizing visited tiles, ToF-discovered walls, and mapped victims."""
@@ -518,7 +758,7 @@ class RobotController:
     def map_stats(self) -> dict[str, float | int]:
         total_tiles = max(1, len(self.maze.tiles))
         visited = len(self.visited_tiles)
-        cov = 100.0 * visited / total_tiles
+        cov = min(100.0, 100.0 * visited / total_tiles)
         wall_checks = 0
         wall_correct = 0
         for key, disc_sides in self.discovered_walls.items():
