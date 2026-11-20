@@ -1511,8 +1511,8 @@ class VisionGraph:
             in_cnts, _ = cv2.findContours(edges_in, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
             outer_area = max(50.0, math.pi * rx * ry)
             min_in_area = max(24.0, outer_area * 0.015)
-            max_in_area = outer_area * 0.26
-            best_score = -1.0
+            max_in_area = outer_area * 0.72
+            ring_cands: list[tuple[float, float, float, float]] = []  # (area, mcx, mcy, circ)
             for ic in in_cnts:
                 ia = cv2.contourArea(ic)
                 if not (min_in_area <= ia <= max_in_area):
@@ -1531,12 +1531,23 @@ class VisionGraph:
                     dy_n = -(mcx - cx) * sin_a + (mcy - cy) * cos_a
                     r2 = (dx_n / max(rx, 1.0)) ** 2 + (dy_n / max(ry, 1.0)) ** 2
                     if r2 < 0.28:
-                        score = circ - 0.35 * r2 - 0.15 * (ia / max_in_area)
-                        if score > best_score:
-                            best_score = score
-                            cx_in, cy_in = mcx, mcy
+                        ring_cands.append((ia, mcx, mcy, circ))
 
-            # 2) Sample 25 steps per ray from outer ellipse boundary -> true inner center (perspective-invariant)
+            # Pick innermost circular ring for c_in and optional mid-ring for fisheye/perspective curvature
+            cx_mid, cy_mid, t_mid = cx, cy, 0.5
+            inner_cands = [rc for rc in ring_cands if rc[0] <= outer_area * 0.26]
+            if inner_cands:
+                # Prefer high circularity + smallest area near center
+                best_ic = max(inner_cands, key=lambda rc: rc[3] - 0.20 * (rc[0] / (outer_area * 0.26)))
+                cx_in, cy_in = best_ic[1], best_ic[2]
+                cv2.circle(vis, (int(round(cx_in)), int(round(cy_in))), 3, (255, 255, 0), 1)
+            mid_cands = [rc for rc in ring_cands if outer_area * 0.20 < rc[0] <= outer_area * 0.68]
+            if mid_cands:
+                best_mc = max(mid_cands, key=lambda rc: rc[3])
+                cx_mid, cy_mid = best_mc[1], best_mc[2]
+                t_mid = max(0.25, min(0.80, math.sqrt(best_mc[0] / outer_area)))
+
+            # 2) Sample 25 steps per ray along piecewise-adapted ring-center curve (c_in -> c_mid -> c_out)
             color_vals = {"K": -2, "R": -1, "Y": 0, "G": 1, "B": 2}
             ray_seqs: list[tuple[str, ...]] = []
             n_steps = 25
@@ -1547,15 +1558,30 @@ class VisionGraph:
                 ly = ry * math.sin(th)
                 bx = cx + lx * cos_a - ly * sin_a
                 by = cy + lx * sin_a + ly * cos_a
+                off_x, off_y = bx - cx, by - cy
 
                 ray_codes: list[str] = []
                 for si in range(n_steps):
                     t = 0.96 - si * (0.96 / (n_steps - 1))  # 0.96 (outer) -> 0.00 (inner center)
-                    px = int(round(cx_in + (bx - cx_in) * t))
-                    py = int(round(cy_in + (by - cy_in) * t))
+                    if t <= t_mid:
+                        u = t / max(t_mid, 1e-4)
+                        ccx = cx_in + u * (cx_mid - cx_in)
+                        ccy = cy_in + u * (cy_mid - cy_in)
+                    else:
+                        u = (t - t_mid) / max(1.0 - t_mid, 1e-4)
+                        ccx = cx_mid + u * (cx - cx_mid)
+                        ccy = cy_mid + u * (cy - cy_mid)
+                    px = int(round(ccx + off_x * t))
+                    py = int(round(ccy + off_y * t))
                     if not (0 <= px < iw and 0 <= py < ih):
                         continue
-                    h_v, s_v, v_v = hsv[py, px]
+                    # 3x3 median HSV robustness against single-pixel grain/compression
+                    x0p, x1p = max(0, px - 1), min(iw, px + 2)
+                    y0p, y1p = max(0, py - 1), min(ih, py + 2)
+                    patch_hsv = hsv[y0p:y1p, x0p:x1p]
+                    h_v = int(np.median(patch_hsv[:, :, 0]))
+                    s_v = int(np.median(patch_hsv[:, :, 1]))
+                    v_v = int(np.median(patch_hsv[:, :, 2]))
                     if v_v < val_blk:
                         code = "K"
                     elif s_v < sat_th:
