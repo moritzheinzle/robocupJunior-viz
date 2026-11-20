@@ -1510,19 +1510,30 @@ class VisionGraph:
             edges_in = cv2.bitwise_and(edges, mask_inner)
             in_cnts, _ = cv2.findContours(edges_in, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
             outer_area = max(50.0, math.pi * rx * ry)
-            best_in_area = outer_area * 0.28
+            min_in_area = max(24.0, outer_area * 0.015)
+            max_in_area = outer_area * 0.26
+            best_score = -1.0
             for ic in in_cnts:
                 ia = cv2.contourArea(ic)
-                if 12.0 <= ia < best_in_area:
-                    mm = cv2.moments(ic)
-                    if mm["m00"] > 1e-3:
-                        mcx = mm["m10"] / mm["m00"]
-                        mcy = mm["m01"] / mm["m00"]
-                        # Must lie inside central 65% of outer ellipse
-                        dx_n = (mcx - cx) * cos_a + (mcy - cy) * sin_a
-                        dy_n = -(mcx - cx) * sin_a + (mcy - cy) * cos_a
-                        if (dx_n / max(rx, 1.0)) ** 2 + (dy_n / max(ry, 1.0)) ** 2 < 0.45:
-                            best_in_area = ia
+                if not (min_in_area <= ia <= max_in_area):
+                    continue
+                perim = cv2.arcLength(ic, True)
+                if perim <= 1e-3:
+                    continue
+                circ = 4.0 * math.pi * ia / (perim * perim)
+                if circ < 0.45:
+                    continue
+                mm = cv2.moments(ic)
+                if mm["m00"] > 1e-3:
+                    mcx = mm["m10"] / mm["m00"]
+                    mcy = mm["m01"] / mm["m00"]
+                    dx_n = (mcx - cx) * cos_a + (mcy - cy) * sin_a
+                    dy_n = -(mcx - cx) * sin_a + (mcy - cy) * cos_a
+                    r2 = (dx_n / max(rx, 1.0)) ** 2 + (dy_n / max(ry, 1.0)) ** 2
+                    if r2 < 0.28:
+                        score = circ - 0.35 * r2 - 0.15 * (ia / max_in_area)
+                        if score > best_score:
+                            best_score = score
                             cx_in, cy_in = mcx, mcy
 
             # 2) Sample 25 steps per ray from outer ellipse boundary -> true inner center (perspective-invariant)
