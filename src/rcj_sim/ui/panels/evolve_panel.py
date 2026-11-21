@@ -30,6 +30,7 @@ BENCHMARK_MODES = ["Fast 3D Pack", "Cached Maze Run", "Instant Synthetic"]
 
 @dataclass
 class EvolveUIState:
+    backend_idx: int = 0
     target_mode_idx: int = 0
     benchmark_mode_idx: int = 0
     num_samples: int = 24
@@ -96,6 +97,12 @@ def _get_field(obj: Any, *names: str, default: Any = None) -> Any:
         v = getattr(obj, n, None)
         if v is not None:
             return v
+    metrics = getattr(obj, "metrics", None)
+    if metrics is not None and metrics is not obj:
+        for n in names:
+            v = getattr(metrics, n, None)
+            if v is not None:
+                return v
     return default
 
 
@@ -178,17 +185,22 @@ def _extract_session_snapshot(session: Any, fallback_gens: int) -> dict[str, Any
     out["champion"] = champ
 
     if champ is not None:
-        out["best_f1"] = _safe_float(_get_field(champ, "f1", "train_f1", "score", "fitness", default=0.0))
-        out["holdout_f1"] = _safe_float(_get_field(champ, "holdout_f1", "val_f1", default=0.0))
-        out["latency_ms"] = _safe_float(_get_field(champ, "latency_ms", "avg_latency_ms", "ms", default=0.0))
-        genome = _get_field(champ, "genome", default=None)
-        if genome is not None and callable(getattr(genome, "active_ops", None)):
-            try:
-                out["active_nodes"] = len(genome.active_ops())
-            except Exception:
-                out["active_nodes"] = _safe_int(_get_field(champ, "active_nodes", "num_active_nodes", default=0))
+        m = _get_field(champ, "metrics", default=None) or champ
+        out["best_f1"] = _safe_float(_get_field(m, "train_f1", "f1", "score", "fitness", default=0.0))
+        out["holdout_f1"] = _safe_float(_get_field(m, "val_f1", "holdout_f1", default=0.0))
+        out["latency_ms"] = _safe_float(_get_field(m, "avg_ms", "latency_ms", "avg_latency_ms", "ms", default=0.0))
+        c_ops = _get_field(champ, "active_ops", default=None)
+        if isinstance(c_ops, (list, tuple)):
+            out["active_nodes"] = len(c_ops)
         else:
-            out["active_nodes"] = _safe_int(_get_field(champ, "active_nodes", "num_active_nodes", default=0))
+            genome = _get_field(champ, "genome", default=None)
+            if genome is not None and callable(getattr(genome, "active_ops", None)):
+                try:
+                    out["active_nodes"] = len(genome.active_ops())
+                except Exception:
+                    out["active_nodes"] = _safe_int(_get_field(m, "active_nodes", "num_active_nodes", default=0))
+            else:
+                out["active_nodes"] = _safe_int(_get_field(m, "active_nodes", "num_active_nodes", default=0))
     else:
         out["best_f1"] = _safe_float(_get_field(snap, "best_f1", default=out["best_curve"][-1] if out["best_curve"] else 0.0))
         out["holdout_f1"] = _safe_float(_get_field(snap, "holdout_f1", default=out["holdout_curve"][-1] if out["holdout_curve"] else 0.0))
@@ -199,44 +211,34 @@ def _extract_session_snapshot(session: Any, fallback_gens: int) -> dict[str, Any
 
 
 def _start_evolution_session(evolve: EvolveUIState, ui_state: Any) -> None:
-    """Lazily import GeneticEvolverSession and start evolution with current UI config."""
+    """Start the selected pluggable EvolutionBackend via EvolutionRunner."""
     if not evolve.samples:
         evolve.status_msg = "Build a benchmark pack before starting evolution."
         return
 
     try:
-        from ...vision.genetic_evolver import GeneticConfig, GeneticEvolverSession
+        from ...evolution import EvolutionConfig, EvolutionRunner, get_backend, list_backends
     except Exception as exc:
-        evolve.status_msg = f"Evolver engine unavailable: {exc}"
+        evolve.status_msg = f"Evolution backend unavailable: {exc}"
         return
 
-    target_str = "roi" if evolve.target_mode_idx == 0 else "e2e"
-    cfg_candidates: dict[str, Any] = {
-        "target_mode": target_str,
-        "mode": target_str,
-        "pop_size": int(evolve.pop_size),
-        "population_size": int(evolve.pop_size),
-        "generations": int(evolve.generations),
-        "max_generations": int(evolve.generations),
-        "cgp_nodes": int(evolve.cgp_nodes),
-        "num_nodes": int(evolve.cgp_nodes),
-        "n_nodes": int(evolve.cgp_nodes),
-        "mutation_rate": float(evolve.mutation_rate),
-        "elitism": int(evolve.elitism),
-        "seed_from_active": bool(evolve.seed_from_active),
-        "latency_weight": float(evolve.latency_weight),
-        "complexity_weight": float(evolve.complexity_weight),
-        "holdout_frac": float(evolve.holdout_frac),
-        "workers": int(evolve.workers),
-        "num_workers": int(evolve.workers),
-    }
+    backends = list_backends()
+    b_idx = max(0, min(evolve.backend_idx, len(backends) - 1))
+    backend_name, backend_label, _ = backends[b_idx]
+    target_str = "roi_finder" if evolve.target_mode_idx == 0 else "end_to_end"
 
-    try:
-        valid_fields = {f.name for f in dc_fields(GeneticConfig)}
-    except TypeError:
-        valid_fields = set(inspect.signature(GeneticConfig).parameters.keys())
-    cfg_kwargs = {k: v for k, v in cfg_candidates.items() if k in valid_fields}
-    cfg = GeneticConfig(**cfg_kwargs)
+    cfg = EvolutionConfig(
+        backend_name=backend_name,
+        target_mode=target_str,
+        population_size=int(evolve.pop_size),
+        max_generations=int(evolve.generations),
+        num_nodes=int(evolve.cgp_nodes),
+        elite_count=int(evolve.elitism),
+        mutation_rate=float(evolve.mutation_rate),
+        latency_weight=float(evolve.latency_weight),
+        complexity_weight=float(evolve.complexity_weight),
+        workers=int(evolve.workers),
+    )
 
     seed_graph = None
     if evolve.seed_from_active:
@@ -244,26 +246,12 @@ def _start_evolution_session(evolve: EvolveUIState, ui_state: Any) -> None:
         seed_graph = getattr(vis, "graph", None)
 
     try:
-        sig = inspect.signature(GeneticEvolverSession.__init__)
-        params = set(sig.parameters.keys()) - {"self"}
-        sess_kwargs: dict[str, Any] = {}
-        if "samples" in params:
-            sess_kwargs["samples"] = evolve.samples
-        if "config" in params:
-            sess_kwargs["config"] = cfg
-        elif "cfg" in params:
-            sess_kwargs["cfg"] = cfg
-        if "seed_graph" in params and seed_graph is not None:
-            sess_kwargs["seed_graph"] = seed_graph
-        elif "initial_graph" in params and seed_graph is not None:
-            sess_kwargs["initial_graph"] = seed_graph
-
-        session = GeneticEvolverSession(**sess_kwargs)
-        if callable(getattr(session, "start", None)):
-            session.start()
-        evolve.session = session
+        backend = get_backend(backend_name)
+        runner = EvolutionRunner(backend=backend, samples=evolve.samples, cfg=cfg, seed_graph=seed_graph)
+        runner.start()
+        evolve.session = runner
         evolve.selected_pareto_idx = -1
-        evolve.status_msg = f"Evolution started ({TARGET_MODES[evolve.target_mode_idx]}, {len(evolve.samples)} samples)."
+        evolve.status_msg = f"Running {backend_label} ({TARGET_MODES[evolve.target_mode_idx]}, {len(evolve.samples)} samples)"
     except Exception as exc:
         evolve.status_msg = f"Failed to start evolution: {exc}"
 
@@ -284,6 +272,9 @@ def _op_tone(op_name: str) -> str:
 def _extract_active_ops(individual: Any) -> list[str]:
     if individual is None:
         return []
+    direct = _get_field(individual, "active_ops", default=None)
+    if isinstance(direct, (list, tuple)):
+        return [str(x) for x in direct]
     genome = _get_field(individual, "genome", default=None)
     if genome is None:
         return []
@@ -350,8 +341,15 @@ def _draw_left_column(evolve: EvolveUIState, snap: dict[str, Any], ui_state: Any
     # 2. Evolution Control Card
     with section_card("Evolution Control", fa6.ICON_FA_DNA, id_suffix="ev_ctrl") as opened:
         if opened:
+            from ...evolution import list_backends
+
+            backends = list_backends()
+            b_labels = [disp for _, disp, _ in backends] or ["Staged ROI CGP + NSGA-II"]
+            evolve.backend_idx = max(0, min(evolve.backend_idx, len(b_labels) - 1))
             with prop_grid("ev_ctrl_grid", 0.44):
-                prop_row("Target Mode", "ROI-Finder evolves bounding-box recall; End-to-End evolves full classification.")
+                prop_row("Optimizer", "Pluggable EvolutionBackend (see docs/EVOLUTION_BACKEND.md).")
+                _, evolve.backend_idx = imgui.combo("##ev_bopt", evolve.backend_idx, b_labels)
+                prop_row("Target Mode", "ROI-Finder evolves bounding-box IoU/F1; End-to-End evolves full classification.")
                 _, evolve.target_mode_idx = imgui.combo(
                     "##ev_tmode", evolve.target_mode_idx, TARGET_MODES
                 )
@@ -533,8 +531,8 @@ def _draw_pareto_plot(evolve: EvolveUIState, snap: dict[str, Any], height: float
             indexed = [
                 (
                     i,
-                    _safe_float(_get_field(r, "latency_ms", "avg_latency_ms", default=0.0)),
-                    _safe_float(_get_field(r, "f1", "train_f1", "fitness", default=0.0)),
+                    _safe_float(_get_field(r, "avg_ms", "latency_ms", "avg_latency_ms", default=0.0)),
+                    _safe_float(_get_field(r, "train_f1", "f1", "fitness", default=0.0)),
                 )
                 for i, r in enumerate(pareto)
             ]
@@ -573,8 +571,8 @@ def _draw_pareto_plot(evolve: EvolveUIState, snap: dict[str, Any], height: float
             # Highlight selected Pareto point
             if 0 <= evolve.selected_pareto_idx < len(pareto):
                 sr = pareto[evolve.selected_pareto_idx]
-                sx = np.asarray([_safe_float(_get_field(sr, "latency_ms", "avg_latency_ms", default=0.0))], dtype=np.float64)
-                sy = np.asarray([_safe_float(_get_field(sr, "f1", "train_f1", "fitness", default=0.0))], dtype=np.float64)
+                sx = np.asarray([_safe_float(_get_field(sr, "avg_ms", "latency_ms", "avg_latency_ms", default=0.0))], dtype=np.float64)
+                sy = np.asarray([_safe_float(_get_field(sr, "train_f1", "f1", "fitness", default=0.0))], dtype=np.float64)
                 implot.plot_scatter(
                     "Selected",
                     sx,

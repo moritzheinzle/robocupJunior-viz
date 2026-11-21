@@ -828,7 +828,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
 
                 if ev.request_load_champion and active_ind is not None:
                     ev.request_load_champion = False
-                    ev_graph = active_ind.genome.to_vision_graph()
+                    ev_graph = getattr(active_ind, "graph", None) or active_ind.genome.to_vision_graph()
                     ev_graph.active_calib = app.fisheye
                     ui_state.vision.active_tab.graph = ev_graph
                     ui_state.vision.active_tab.name = f"Evolved G{ev_snap.generation}"
@@ -839,7 +839,8 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 if ev.request_export_cpp and active_ind is not None:
                     ev.request_export_cpp = False
                     from .vision.cpp_export import export_graph_to_cpp
-                    cpp_code = export_graph_to_cpp(active_ind.genome.to_vision_graph())
+                    ev_graph = getattr(active_ind, "graph", None) or active_ind.genome.to_vision_graph()
+                    cpp_code = export_graph_to_cpp(ev_graph)
                     out_cpp = root_dir / "assets" / "vision_pipelines" / "evolved_champion.cpp"
                     out_cpp.parent.mkdir(parents=True, exist_ok=True)
                     out_cpp.write_text(cpp_code, encoding="utf-8")
@@ -848,19 +849,24 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 if ev.request_save_json and active_ind is not None:
                     ev.request_save_json = False
                     from .vision.graph import save_vision_graph
+                    ev_graph = getattr(active_ind, "graph", None) or active_ind.genome.to_vision_graph()
                     out_json = root_dir / "assets" / "vision_pipelines" / "evolved_champion.json"
                     out_json.parent.mkdir(parents=True, exist_ok=True)
-                    save_vision_graph(active_ind.genome.to_vision_graph(), out_json)
+                    save_vision_graph(ev_graph, out_json)
                     ev.status_msg = f"Saved preset -> {out_json.name}"
 
                 if ui_state.active_workspace == 7 and active_ind is not None and ev.samples:
                     s_idx = max(0, min(ev.preview_sample_idx, len(ev.samples) - 1))
                     ev.preview_sample_idx = s_idx
-                    prev_key = (id(active_ind.genome), s_idx, ev_snap.generation)
+                    prev_key = (id(active_ind), s_idx, ev_snap.generation)
                     if res.last_evolve_preview_key != prev_key:
                         res.last_evolve_preview_key = prev_key
-                        from .vision.genetic_evolver import render_champion_preview
-                        prev_bgr, prev_info = render_champion_preview(active_ind.genome, ev.samples[s_idx])
+                        if hasattr(active_ind, "graph"):
+                            from .evolution import render_candidate_preview
+                            prev_bgr, prev_info = render_candidate_preview(active_ind, ev.samples[s_idx])
+                        else:
+                            from .vision.genetic_evolver import render_champion_preview
+                            prev_bgr, prev_info = render_champion_preview(active_ind.genome, ev.samples[s_idx])
                         res.evolve_preview_tex = upload_bgr_to_gl_texture(ctx, res.evolve_preview_tex, prev_bgr)
                         ev.preview_tex_glo = res.evolve_preview_tex.glo
                         ev.preview_info = prev_info
