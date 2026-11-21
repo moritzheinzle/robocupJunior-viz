@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from .ui.overlay import (
     _draw_fitted_cam,
-    _draw_theme_icon_button,
     _draw_top_bar,
     _setup_workspace_dockspace,
     apply_ui_theme,
     draw_hud,
+    init_ui_fonts,
 )
 from .ui.state import (
     ALU_PRESETS,
@@ -45,11 +45,11 @@ __all__ = [
     "_TOOL_NAMES",
     "_VICTIM_PRESETS",
     "_draw_fitted_cam",
-    "_draw_theme_icon_button",
     "_draw_top_bar",
     "_setup_workspace_dockspace",
     "apply_ui_theme",
     "draw_hud",
+    "init_ui_fonts",
     "filter_victims_by_category",
     "get_cached_victim_presets",
     "get_dataset_roi_script_options",

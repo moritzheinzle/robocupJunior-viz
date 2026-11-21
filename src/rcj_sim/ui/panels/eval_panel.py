@@ -20,6 +20,7 @@ def draw_eval_workspace(
     ui_state: UIState,
     actions: UIActions,
     root_dir: Path,
+    left_x: float = 0.0,
 ) -> None:
     """Render the full-body Maze Evaluation workspace."""
     if not ui_state.eval_combos:
@@ -32,7 +33,7 @@ def draw_eval_workspace(
     sess = ui_state.eval_session
     is_running = sess is not None and not getattr(sess, "done", True)
 
-    imgui.set_next_window_pos((0.0, top_h), imgui.Cond_.always)
+    imgui.set_next_window_pos((left_x, top_h), imgui.Cond_.always)
     imgui.set_next_window_size((float(win_w), body_h), imgui.Cond_.always)
     wflags = (
         imgui.WindowFlags_.no_title_bar

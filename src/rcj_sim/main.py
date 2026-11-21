@@ -35,7 +35,7 @@ from .dataset.synth_2d import iter_generate_fast_2d_dataset
 from .hardware.cm5_vision_hub import stop_cm5_vision_polling
 from .hardware.pi_calib_hub import stop_pi_stream_polling
 from .render.fisheye_rig import project_victim_bbox_fisheye
-from .ui.overlay import apply_ui_theme, draw_hud
+from .ui.overlay import apply_ui_theme, draw_hud, init_ui_fonts
 from .ui.panels.dataset_panel import load_dataset_async, sync_dataset_textures
 from .ui.state import UIState, filter_victims_by_category, resolve_dataset_roi_graph
 from .vision.gl_interop import apply_sensor_noise, read_gl_texture_bgr, upload_bgr_to_gl_texture
@@ -356,7 +356,8 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
     imgui.create_context()
     imgui_io = imgui.get_io()
     imgui_io.config_flags |= imgui.ConfigFlags_.docking_enable
-    apply_ui_theme(False)
+    init_ui_fonts(base_px=15.5)
+    apply_ui_theme(True)
     impl = GlfwRenderer(window)
 
     root_dir = Path(__file__).resolve().parents[2]

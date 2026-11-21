@@ -234,7 +234,9 @@ class UIState:
     vision: VisionState = field(default_factory=VisionState)
     pi_calib: PiCalibState = field(default_factory=PiCalibState)
     cm5_vision: CM5VisionState = field(default_factory=CM5VisionState)
-    dark_theme: bool = False
+    dark_theme: bool = True
+    vision_submode: int = 0  # 0=Vision Lab, 1=CM5 Hardware
+    ml_submode: int = 0      # 0=Dataset & CNN, 1=Victim Inspector
     sim_view_tex_glo: int = 0
     sim_det_left_glo: int = 0
     sim_det_right_glo: int = 0
