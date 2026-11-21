@@ -1,0 +1,398 @@
+"""Headless-friendly application context, scene manager, and GPU resource owner.
+
+Replaces the ad-hoc ``globals()`` bag in ``main.py`` with explicit typed state
+and deterministic cleanup of all ModernGL FBOs, textures, materials, and workers.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import moderngl
+import numpy as np
+
+from ..dataset.studio_scene import release_studio_cache
+from ..render.fisheye_rig import DualFisheyeRig, FisheyeParams
+from ..render.mesh_builder import (
+    _collect_alu_post_instances,
+    build_floor_meshes,
+    build_robot_meshes,
+    build_victim_mesh,
+    build_walls_mesh,
+)
+from ..render.pbr_renderer import DebugLinesRenderer, LightingSettings, PBRRenderer
+from ..render.textures import (
+    PBRMaterialCache,
+    generate_alu_extrusion_pbr,
+    generate_floor_tile_pbr,
+    generate_plaster_wall_pbr,
+    generate_victim_pbr,
+    generate_white_wall_pbr,
+    load_alu_4k_pbr,
+    load_alu_metal009_4k_pbr,
+    load_plywood_4k_pbr,
+)
+from ..vision.worker import VisionWorker
+from .maze_schema import MazeData, load_maze
+from .robot_controller import RobotController
+
+
+class OrbitCamera:
+    """Smooth 3rd-person orbit camera around the maze / robot."""
+
+    def __init__(self, target: np.ndarray, distance: float = 1.65) -> None:
+        self.target = target.astype(np.float32)
+        self.distance = float(distance)
+        self.yaw = -0.65
+        self.pitch = 0.72
+        self._dragging = False
+        self._last_x = 0.0
+        self._last_y = 0.0
+
+    def center_on_maze(self, maze: MazeData, reset_distance: bool = False) -> None:
+        self.target = np.array(
+            [
+                maze.cols * maze.settings.tile_size_m * 0.5,
+                0.05,
+                maze.rows * maze.settings.tile_size_m * 0.5,
+            ],
+            dtype=np.float32,
+        )
+        if reset_distance:
+            self.distance = max(1.4, max(maze.cols, maze.rows) * maze.settings.tile_size_m * 0.95)
+
+    def handle_mouse(self, window: Any, want_mouse: bool, glfw_mod: Any) -> None:
+        if want_mouse:
+            self._dragging = False
+            return
+        left_down = glfw_mod.get_mouse_button(window, glfw_mod.MOUSE_BUTTON_LEFT) == glfw_mod.PRESS
+        right_down = glfw_mod.get_mouse_button(window, glfw_mod.MOUSE_BUTTON_RIGHT) == glfw_mod.PRESS
+        cx, cy = glfw_mod.get_cursor_pos(window)
+        if left_down or right_down:
+            if self._dragging:
+                dx = cx - self._last_x
+                dy = cy - self._last_y
+                if left_down:
+                    self.yaw -= dx * 0.006
+                    self.pitch = max(0.15, min(1.48, self.pitch + dy * 0.006))
+                elif right_down:
+                    pan_scale = self.distance * 0.0014
+                    right_x = math.cos(self.yaw)
+                    right_z = -math.sin(self.yaw)
+                    fwd_x = -math.sin(self.yaw)
+                    fwd_z = -math.cos(self.yaw)
+                    self.target[0] -= (dx * right_x - dy * fwd_x) * pan_scale
+                    self.target[2] -= (dx * right_z - dy * fwd_z) * pan_scale
+            self._dragging = True
+            self._last_x, self._last_y = cx, cy
+        else:
+            self._dragging = False
+
+    def zoom(self, yoffset: float) -> None:
+        self.distance = max(0.45, min(5.0, self.distance * (0.90 ** yoffset)))
+
+    def position(self) -> np.ndarray:
+        cp = math.cos(self.pitch)
+        sp = math.sin(self.pitch)
+        return self.target + np.array(
+            [
+                self.distance * cp * math.sin(self.yaw),
+                self.distance * sp,
+                self.distance * cp * math.cos(self.yaw),
+            ],
+            dtype=np.float32,
+        )
+
+
+@dataclass
+class RenderResources:
+    """Owns all dynamic FBOs, preview textures, and frame-cache signatures."""
+
+    sim_fbo: moderngl.Framebuffer | None = None
+    sim_tex: moderngl.Texture | None = None
+    sim_depth: moderngl.Renderbuffer | None = None
+
+    vision_tex_l: moderngl.Texture | None = None
+    vision_tex_r: moderngl.Texture | None = None
+    vision_roi_texs: list[moderngl.Texture] = field(default_factory=list)
+
+    sim_det_l_tex: moderngl.Texture | None = None
+    sim_det_r_tex: moderngl.Texture | None = None
+
+    eval_snap_tex: moderngl.Texture | None = None
+    eval_ann_tex: moderngl.Texture | None = None
+
+    pi_stream_tex: moderngl.Texture | None = None
+    cm5_vis_tex: moderngl.Texture | None = None
+
+    # Cache keys & runtime counters (previously stored in globals())
+    last_sim_sig: Any = None
+    last_vp_sig: Any = None
+    last_det_sig: Any = None
+    last_det_t: float = 0.0
+    last_det_ver: int = -1
+    last_eval_snap_sig: Any = None
+    vision_inspect_key: Any = None
+    vision_dual_sig: Any = None
+    last_ext_dual_seq: tuple[int, int] = (-1, -1)
+
+    replay_acc: float = 0.0
+    victim_frame_gen: int = 0
+    last_victim_grain: float = 0.0
+    last_victim_jpeg: int = 100
+    last_victim_mb: int = 0
+    last_victim_vig: float = 0.0
+    last_victim_ca: float = 0.0
+
+    export_gen: Any = None
+
+    def ensure_sim_fbo(self, ctx: moderngl.Context, vp_w: int, vp_h: int) -> tuple[moderngl.Framebuffer, moderngl.Texture]:
+        if self.sim_tex is None or self.sim_tex.size != (vp_w, vp_h):
+            for obj in (self.sim_fbo, self.sim_tex, self.sim_depth):
+                if obj is not None:
+                    obj.release()
+            self.sim_tex = ctx.texture((vp_w, vp_h), 4)
+            self.sim_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
+            self.sim_depth = ctx.depth_renderbuffer((vp_w, vp_h))
+            self.sim_fbo = ctx.framebuffer(
+                color_attachments=[self.sim_tex],
+                depth_attachment=self.sim_depth,
+            )
+        return self.sim_fbo, self.sim_tex  # type: ignore[return-value]
+
+    def release(self) -> None:
+        if self.export_gen is not None:
+            try:
+                self.export_gen.close()
+            except Exception:
+                pass
+            self.export_gen = None
+        for obj in (
+            self.sim_fbo,
+            self.sim_tex,
+            self.sim_depth,
+            self.vision_tex_l,
+            self.vision_tex_r,
+            self.sim_det_l_tex,
+            self.sim_det_r_tex,
+            self.eval_snap_tex,
+            self.eval_ann_tex,
+            self.pi_stream_tex,
+            self.cm5_vis_tex,
+        ):
+            if obj is not None:
+                try:
+                    obj.release()
+                except Exception:
+                    pass
+        for tex in self.vision_roi_texs:
+            try:
+                tex.release()
+            except Exception:
+                pass
+        self.vision_roi_texs.clear()
+
+
+class AppContext:
+    """Central service container owning simulation, rendering, materials, and workers."""
+
+    def __init__(
+        self,
+        ctx: moderngl.Context,
+        root_dir: Path,
+        maze: MazeData,
+        calib_path: Path | None = None,
+    ) -> None:
+        self.ctx = ctx
+        self.root_dir = root_dir
+        self.assets_dir = root_dir / "assets"
+        self.maze = maze
+
+        maze_extent = max(maze.cols, maze.rows) * maze.settings.tile_size_m
+        self.renderer = PBRRenderer(ctx, maze_extent_m=maze_extent)
+        self.debug_lines = DebugLinesRenderer(ctx)
+        self.rig = DualFisheyeRig(ctx, cube_size=320, out_width=640, out_height=480)
+        self.lighting = LightingSettings()
+        self.fisheye = FisheyeParams()
+        if calib_path is not None:
+            self.fisheye.load_calibration_json(calib_path)
+
+        self.orbit = OrbitCamera(
+            target=np.array([maze_extent * 0.5, 0.05, maze_extent * 0.5], dtype=np.float32),
+            distance=max(1.4, maze_extent * 0.95),
+        )
+        self.resources = RenderResources()
+        self.vision_worker = VisionWorker(name="LiveVisionWorker")
+
+        # Lazy PBR material registry (only loads active presets at startup; disk-cached)
+        self.materials = PBRMaterialCache()
+        self._register_material_presets()
+
+        # Upload CAD robot meshes (loaded from assets/models/robot.step, @lru_cache'd)
+        for mesh_data, rgb, rough in build_robot_meshes():
+            mat = self.renderer.upload_solid_material(
+                rgb,
+                roughness_val=rough,
+                metallic=0.35 if rough < 0.5 else 0.05,
+            )
+            item = self.renderer.create_draw_item(mesh_data, mat)
+            if item:
+                self.renderer.robot_items.append(item)
+
+        self.white_floor_item: Any = None
+        self.wall_item: Any = None
+        self.posts_item: Any = None
+        self.victim_items: dict[str, Any] = {}
+        self.robot: RobotController = RobotController(maze=maze, wall_aabbs=[])
+
+    def _register_material_presets(self) -> None:
+        plywood_dir = self.assets_dir / "textures" / "plywood"
+        alu_dir = self.assets_dir / "textures" / "aluminium"
+        alu2_dir = self.assets_dir / "textures" / "aluminium2"
+
+        # Floor presets (white variants)
+        self.materials.register(("floor", 0), lambda: generate_floor_tile_pbr("white"), metallic=0.0)
+        self.materials.register(("floor", 1), lambda: generate_floor_tile_pbr("white_gloss"), metallic=0.04)
+        self.materials.register(("floor", 2), lambda: generate_floor_tile_pbr("white_scuffed"), metallic=0.0)
+
+        # Wall presets (lazy-loaded + disk-cached 4K maps)
+        self.materials.register(("wall", 0), lambda: load_plywood_4k_pbr(plywood_dir, white_painted=True), metallic=0.0)
+        self.materials.register(("wall", 1), lambda: load_plywood_4k_pbr(plywood_dir, white_painted=False), metallic=0.0)
+        self.materials.register(("wall", 2), lambda: generate_white_wall_pbr(size=512), metallic=0.0)
+        self.materials.register(("wall", 3), lambda: generate_plaster_wall_pbr(size=512), metallic=0.0)
+
+        # Aluminum post presets (lazy-loaded + disk-cached 4K maps)
+        self.materials.register(("alu", 0), lambda: load_alu_4k_pbr(alu_dir), metallic=0.88)
+        self.materials.register(("alu", 1), lambda: load_alu_metal009_4k_pbr(alu2_dir), metallic=0.92)
+        self.materials.register(("alu", 2), lambda: generate_alu_extrusion_pbr(dark=False), metallic=0.88)
+        self.materials.register(("alu", 3), lambda: generate_alu_extrusion_pbr(dark=True), metallic=0.82)
+
+    def get_floor_mat(self, preset_idx: int) -> Any:
+        return self.materials.get(("floor", int(preset_idx)), self.renderer)
+
+    def get_wall_mat(self, preset_idx: int) -> Any:
+        return self.materials.get(("wall", int(preset_idx)), self.renderer)
+
+    def get_alu_mat(self, preset_idx: int) -> Any:
+        return self.materials.get(("alu", int(preset_idx)), self.renderer)
+
+    def get_special_floor_mat(self, ftype: str) -> Any:
+        key = ("floor_special", ftype)
+        if not self.materials.is_loaded(key):
+            metallic = 0.65 if ftype == "silver" else 0.0
+            self.materials.register(key, lambda ft=ftype: generate_floor_tile_pbr(ft), metallic=metallic)
+        return self.materials.get(key, self.renderer)
+
+    def list_available_mazes(self) -> list[str]:
+        if not self.assets_dir.exists():
+            return []
+        return sorted(
+            str(p.relative_to(self.root_dir))
+            for p in self.assets_dir.iterdir()
+            if p.is_file() and (p.name.endswith(".json") or p.name.endswith(".rcjmaze"))
+        )
+
+    def rebuild_scene(
+        self,
+        new_maze: MazeData,
+        *,
+        floor_preset_idx: int = 0,
+        wall_preset_idx: int = 0,
+        alu_preset_idx: int = 0,
+        reset_robot: bool = True,
+    ) -> str:
+        """Rebuild all static GPU meshes (including GPU-instanced 2020 posts) for ``new_maze``."""
+        for vi in self.victim_items.values():
+            vi.material.release()
+        self.renderer.clear_static_items()
+        self.victim_items.clear()
+
+        extent = max(new_maze.cols, new_maze.rows) * new_maze.settings.tile_size_m
+        self.renderer.maze_extent_m = extent
+        self.renderer.maze_center = extent * 0.5
+
+        f_meshes = build_floor_meshes(new_maze)
+        new_white_item = None
+        for ftype, mesh in f_meshes.items():
+            if len(mesh.indices) == 0:
+                continue
+            if ftype == "white":
+                item = self.renderer.create_draw_item(mesh, self.get_floor_mat(floor_preset_idx))
+                new_white_item = item
+            else:
+                item = self.renderer.create_draw_item(mesh, self.get_special_floor_mat(ftype))
+            if item:
+                self.renderer.static_items.append(item)
+
+        w_mesh, w_aabbs = build_walls_mesh(new_maze)
+        new_wall_item = self.renderer.create_draw_item(w_mesh, self.get_wall_mat(wall_preset_idx))
+        if new_wall_item:
+            self.renderer.static_items.append(new_wall_item)
+
+        # GPU-instanced 2020 aluminum posts + 12-tri box shadow proxy
+        p_template, p_instances, p_aabbs = _collect_alu_post_instances(new_maze)
+        new_posts_item = self.renderer.create_instanced_draw_item(
+            p_template,
+            p_instances,
+            self.get_alu_mat(alu_preset_idx),
+            use_box_shadow_proxy=True,
+        )
+        if new_posts_item is not None:
+            self.renderer.instanced_static_items.append(new_posts_item)
+        w_aabbs.extend(p_aabbs)
+
+        for v in new_maze.victims:
+            v_mesh = build_victim_mesh(new_maze, v)
+            v_mat = self.renderer.upload_material(generate_victim_pbr(v), metallic=0.0, repeat=False)
+            v_item = self.renderer.create_draw_item(v_mesh, v_mat)
+            if v_item:
+                self.renderer.static_items.append(v_item)
+                self.victim_items[v.id] = v_item
+
+        self.maze = new_maze
+        self.renderer.invalidate_shadow_cache()
+        self.resources.last_sim_sig = None
+        self.resources.last_vp_sig = None
+        self.white_floor_item = new_white_item
+        self.wall_item = new_wall_item
+        self.posts_item = new_posts_item
+
+        if reset_robot:
+            self.robot = RobotController(maze=new_maze, wall_aabbs=w_aabbs)
+        else:
+            self.robot.maze = new_maze
+            self.robot.wall_aabbs = w_aabbs
+
+        self.orbit.center_on_maze(new_maze, reset_distance=False)
+        return (
+            f"Loaded: {new_maze.name} ({new_maze.cols}x{new_maze.rows}, "
+            f"{len(new_maze.victims)} victims)"
+        )
+
+    def load_maze_file(
+        self,
+        target_path: Path,
+        *,
+        floor_preset_idx: int = 0,
+        wall_preset_idx: int = 0,
+        alu_preset_idx: int = 0,
+    ) -> str:
+        return self.rebuild_scene(
+            load_maze(target_path),
+            floor_preset_idx=floor_preset_idx,
+            wall_preset_idx=wall_preset_idx,
+            alu_preset_idx=alu_preset_idx,
+            reset_robot=True,
+        )
+
+    def release(self) -> None:
+        self.vision_worker.stop()
+        self.resources.release()
+        release_studio_cache(self.ctx)
+        self.materials.release()
+        self.debug_lines.release()
+        self.renderer.release()
+        self.rig.release()
