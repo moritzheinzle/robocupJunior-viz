@@ -991,8 +991,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="RCJ Rescue Maze 2027 3D Fisheye Simulator")
     parser.add_argument("--maze", type=Path, default=_default_maze_path(), help="Path to maze JSON")
     parser.add_argument("--calib", type=Path, default=None, help="Optional OpenCV fisheye JSON")
+    parser.add_argument("--ui", choices=("imgui", "qt"), default="imgui", help="UI frontend: imgui or qt (PySide6)")
     args = parser.parse_args()
-    run_app(args.maze, args.calib)
+    if args.ui == "qt":
+        from .qt_ui import run_qt_app
+
+        run_qt_app(args.maze, args.calib)
+    else:
+        run_app(args.maze, args.calib)
 
 
 if __name__ == "__main__":
