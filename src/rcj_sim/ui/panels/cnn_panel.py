@@ -7,7 +7,8 @@ from pathlib import Path
 import random as _rnd
 from typing import Any
 
-from imgui_bundle import imgui
+from imgui_bundle import imgui, implot
+import numpy as np
 
 from ...dataset.cnn_trainer import (
     MODEL_REGISTRY,
@@ -36,9 +37,9 @@ def _draw_dual_curve_chart(
     y_min: float | None = None,
     y_max: float | None = None,
     as_pct: bool = False,
-    height: float = 112.0,
+    height: float = 135.0,
 ) -> None:
-    """Draw a theme-aware, interactive multi-curve chart with axes, legend, and hover tooltip."""
+    """Draw a theme-aware, interactive ImPlot dual-curve chart with auto-fit & hover."""
     is_light = imgui.get_style().color_(imgui.Col_.window_bg).x > 0.5
     c1 = col1_light if is_light else col1_dark
     c2 = col2_light if is_light else col2_dark
@@ -46,99 +47,28 @@ def _draw_dual_curve_chart(
     def _fmt(v: float) -> str:
         return f"{v * 100.0:.1f}%" if as_pct else f"{v:.3f}"
 
-    dl = imgui.get_window_draw_list()
-    avail_w = max(180.0, imgui.get_content_region_avail().x)
-
-    imgui.text(title)
+    imgui.text(f"{title}   ")
     imgui.same_line()
-    imgui.text_disabled("  ")
-    imgui.same_line()
-    lp = imgui.get_cursor_screen_pos()
-    dl.add_circle_filled(imgui.ImVec2(lp.x + 5, lp.y + 8), 4.5, imgui.IM_COL32(*c1))
-    imgui.dummy((12, 14))
-    imgui.same_line(0, 3)
-    imgui.text(f"{lbl1}: {_fmt(s1[-1]) if s1 else '-'}")
-    imgui.same_line()
-    lp2 = imgui.get_cursor_screen_pos()
-    dl.add_circle_filled(imgui.ImVec2(lp2.x + 8, lp2.y + 8), 4.5, imgui.IM_COL32(*c2))
-    imgui.dummy((15, 14))
-    imgui.same_line(0, 3)
-    imgui.text(f"{lbl2}: {_fmt(s2[-1]) if s2 else '-'}")
+    imgui.text_colored((c1[0] / 255.0, c1[1] / 255.0, c1[2] / 255.0, 1.0), f"{lbl1}: {_fmt(s1[-1]) if s1 else '-'}")
+    imgui.same_line(spacing=14.0)
+    imgui.text_colored((c2[0] / 255.0, c2[1] / 255.0, c2[2] / 255.0, 1.0), f"{lbl2}: {_fmt(s2[-1]) if s2 else '-'}")
 
-    p0 = imgui.get_cursor_screen_pos()
-    imgui.dummy((avail_w, height))
-    p1 = imgui.ImVec2(p0.x + avail_w, p0.y + height)
-
-    bg_col = imgui.IM_COL32(250, 249, 246, 255) if is_light else imgui.IM_COL32(26, 29, 36, 235)
-    brd_col = imgui.IM_COL32(205, 200, 190, 255) if is_light else imgui.IM_COL32(70, 76, 90, 220)
-    grid_col = imgui.IM_COL32(226, 222, 214, 255) if is_light else imgui.IM_COL32(55, 60, 72, 160)
-    txt_col = imgui.IM_COL32(95, 98, 108, 255) if is_light else imgui.IM_COL32(165, 172, 185, 255)
-
-    dl.add_rect_filled(p0, p1, bg_col, 6.0)
-    dl.add_rect(p0, p1, brd_col, 6.0)
-
-    pad_l, pad_r, pad_t, pad_b = 44.0, 10.0, 8.0, 18.0
-    gx0, gy0 = p0.x + pad_l, p0.y + pad_t
-    gx1, gy1 = p1.x - pad_r, p1.y - pad_b
-    gw, gh = max(20.0, gx1 - gx0), max(20.0, gy1 - gy0)
-
-    vals = [v for v in (s1 + s2) if v == v]
-    lo = (min(vals) if vals else 0.0) if y_min is None else y_min
-    hi = (max(vals) if vals else 1.0) if y_max is None else y_max
-    if hi - lo < 1e-6:
-        hi = lo + 1.0
-
-    for frac in (0.0, 0.5, 1.0):
-        yy = gy1 - frac * gh
-        dl.add_line(imgui.ImVec2(gx0, yy), imgui.ImVec2(gx1, yy), grid_col, 1.0)
-        lbl = f"{(lo + frac * (hi - lo)) * 100:.0f}%" if as_pct else f"{lo + frac * (hi - lo):.2f}"
-        dl.add_text(imgui.ImVec2(p0.x + 5.0, yy - 7.0), txt_col, lbl)
-
-    n_max = max(len(s1), len(s2))
-    if n_max >= 1:
-        dl.add_text(imgui.ImVec2(gx0, gy1 + 2.0), txt_col, "E1")
-        if n_max > 1:
-            end_lbl = f"E{n_max}"
-            dl.add_text(imgui.ImVec2(gx1 - len(end_lbl) * 7.0, gy1 + 2.0), txt_col, end_lbl)
-
-    if len(vals) < 1:
-        return
-
-    def _plot(series: list[float], c_rgba: tuple[int, int, int, int]) -> list[imgui.ImVec2]:
-        n = len(series)
-        if n == 0:
-            return []
-        u32 = imgui.IM_COL32(*c_rgba)
-        pts: list[imgui.ImVec2] = []
-        for i, val in enumerate(series):
-            x = gx0 + (gw * (i / float(max(1, n_max - 1))) if n_max > 1 else 0.0)
-            t = max(0.0, min(1.0, (val - lo) / (hi - lo)))
-            y = gy1 - t * gh
-            pts.append(imgui.ImVec2(x, y))
-        for i in range(len(pts) - 1):
-            dl.add_line(pts[i], pts[i + 1], u32, 2.2)
-        if n <= 35:
-            for pt in pts:
-                dl.add_circle_filled(pt, 2.5, u32)
-        return pts
-
-    pts1 = _plot(s1, c1)
-    pts2 = _plot(s2, c2)
-
-    if imgui.is_item_hovered() and n_max >= 1:
-        mp = imgui.get_mouse_pos()
-        if gx0 <= mp.x <= gx1 and gy0 <= mp.y <= gy1:
-            rel = (mp.x - gx0) / gw if n_max > 1 else 0.0
-            idx = min(n_max - 1, max(0, int(round(rel * (n_max - 1)))))
-            hx = gx0 + (gw * (idx / float(max(1, n_max - 1))) if n_max > 1 else 0.0)
-            dl.add_line(imgui.ImVec2(hx, gy0), imgui.ImVec2(hx, gy1), brd_col, 1.0)
-            if idx < len(pts1):
-                dl.add_circle_filled(pts1[idx], 4.5, imgui.IM_COL32(*c1))
-            if idx < len(pts2):
-                dl.add_circle_filled(pts2[idx], 4.5, imgui.IM_COL32(*c2))
-            t1 = _fmt(s1[idx]) if idx < len(s1) else "-"
-            t2 = _fmt(s2[idx]) if idx < len(s2) else "-"
-            imgui.set_tooltip(f"Epoch {idx + 1}\n{lbl1}: {t1}\n{lbl2}: {t2}")
+    scale = 100.0 if as_pct else 1.0
+    if implot.begin_plot(f"##implot_{title}", (-1.0, height), implot.Flags_.no_title):
+        implot.setup_axes("Epoch", "%" if as_pct else "Loss", implot.AxisFlags_.auto_fit, implot.AxisFlags_.auto_fit)
+        if y_min is not None and y_max is not None:
+            implot.setup_axis_limits(implot.ImAxis_.y1, y_min * scale, y_max * scale, implot.Cond_.always)
+        if s1:
+            xs1 = np.arange(1, len(s1) + 1, dtype=np.float64)
+            ys1 = np.asarray(s1, dtype=np.float64) * scale
+            implot.set_next_line_style((c1[0] / 255.0, c1[1] / 255.0, c1[2] / 255.0, 1.0), 2.2)
+            implot.plot_line(lbl1, xs1, ys1)
+        if s2:
+            xs2 = np.arange(1, len(s2) + 1, dtype=np.float64)
+            ys2 = np.asarray(s2, dtype=np.float64) * scale
+            implot.set_next_line_style((c2[0] / 255.0, c2[1] / 255.0, c2[2] / 255.0, 1.0), 2.2)
+            implot.plot_line(lbl2, xs2, ys2)
+        implot.end_plot()
 
 
 def _draw_confusion_matrix(

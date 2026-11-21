@@ -27,6 +27,9 @@ from ..components import (
 )
 from ..state import ALU_PRESETS, FLOOR_PRESETS, UIActions, UIState, WALL_PRESETS
 from ..theme import get_palette
+from .eval_panel import draw_eval_contents
+from .maze_2d_view import draw_2d_maze_canvas
+from .maze_panel import draw_maze_editor_tabs
 
 
 def draw_fitted_cam(tex_glo: int, label: str, aspect: float, max_h: float) -> None:
@@ -433,6 +436,12 @@ def draw_sim_workspace(
 
                 imgui.end_tab_item()
 
+            # --- 2D EDIT & GEN TAB (embedded directly inside ARENA!) ---
+            if imgui.begin_tab_item(f"{fa6.ICON_FA_MAP} Edit")[0]:
+                imgui.spacing()
+                draw_maze_editor_tabs(maze, robot, ui_state, actions)
+                imgui.end_tab_item()
+
             # --- LIVE API TAB ---
             if imgui.begin_tab_item(f"{fa6.ICON_FA_SATELLITE_DISH} API")[0]:
                 imgui.spacing()
@@ -466,51 +475,71 @@ def draw_sim_workspace(
             imgui.end_tab_bar()
     imgui.end()
 
-    # Dockable 3D Viewport window + Floating Drive/Playback Pill
-    imgui.push_style_var(imgui.StyleVar_.window_padding, (0.0, 0.0))
-    vp_flags = imgui.WindowFlags_.no_scrollbar | imgui.WindowFlags_.no_scroll_with_mouse
-    vp_pos = (0.0, 0.0)
-    vp_size = (0.0, 0.0)
-    vp_open = False
-    if imgui.begin("3D Viewport", None, vp_flags):
-        vp_open = True
-        p_min = imgui.get_cursor_screen_pos()
-        avail_vp = imgui.get_content_region_avail()
-        vw = max(128, int(avail_vp.x))
-        vh = max(128, int(avail_vp.y))
-        vp_pos = (p_min.x, p_min.y)
-        vp_size = (float(vw), float(vh))
-        ui_state.sim_view_size = (vw, vh)
-        ui_state.sim_view_hovered = imgui.is_window_hovered()
-        if ui_state.sim_view_tex_glo != 0:
-            imgui.image(imgui.ImTextureRef(ui_state.sim_view_tex_glo), (float(vw), float(vh)), uv0=(0, 1), uv1=(1, 0))
+    # Dockable 3D Viewport window + Floating Drive/Playback Pill (shown in 3D or Split mode)
+    if ui_state.arena_view_mode in (0, 2):
+        imgui.push_style_var(imgui.StyleVar_.window_padding, (0.0, 0.0))
+        vp_flags = imgui.WindowFlags_.no_scrollbar | imgui.WindowFlags_.no_scroll_with_mouse
+        vp_pos = (0.0, 0.0)
+        vp_size = (0.0, 0.0)
+        vp_open = False
+        if imgui.begin("3D Viewport", None, vp_flags):
+            vp_open = True
+            p_min = imgui.get_cursor_screen_pos()
+            avail_vp = imgui.get_content_region_avail()
+            vw = max(128, int(avail_vp.x))
+            vh = max(128, int(avail_vp.y))
+            vp_pos = (p_min.x, p_min.y)
+            vp_size = (float(vw), float(vh))
+            ui_state.sim_view_size = (vw, vh)
+            ui_state.sim_view_hovered = imgui.is_window_hovered()
+            if ui_state.sim_view_tex_glo != 0:
+                imgui.image(imgui.ImTextureRef(ui_state.sim_view_tex_glo), (float(vw), float(vh)), uv0=(0, 1), uv1=(1, 0))
+        else:
+            ui_state.sim_view_hovered = False
+        imgui.end()
+        imgui.pop_style_var()
+
+        if vp_open and vp_size[0] >= 260.0 and vp_size[1] >= 160.0:
+            if _draw_floating_drive_pill(vp_pos, vp_size, robot, ui_state, actions):
+                ui_state.sim_view_hovered = False
     else:
         ui_state.sim_view_hovered = False
-    imgui.end()
-    imgui.pop_style_var()
 
-    if vp_open and vp_size[0] >= 260.0 and vp_size[1] >= 160.0:
-        if _draw_floating_drive_pill(vp_pos, vp_size, robot, ui_state, actions):
-            ui_state.sim_view_hovered = False
+    # Live 2D Maze Canvas with instant 2D->3D sync (shown in 2D Map or Split 3D+2D mode)
+    if ui_state.arena_view_mode in (1, 2):
+        if imgui.begin("2D Maze Canvas"):
+            if draw_2d_maze_canvas(maze, robot.x, robot.z, robot.yaw_rad, ui_state.editor_2d, slam_robot=robot):
+                if ui_state.editor_2d.auto_sync_3d:
+                    actions.rebuild_3d_from_maze = True
+                else:
+                    ui_state.dirty_2d = True
+        imgui.end()
 
-    # Separate detachable/dockable Left & Right Fisheye Camera windows
-    sensor_aspect = rig.out_width / max(float(rig.out_height), 1.0)
-    if imgui.begin("Left Fisheye (160°)"):
-        avail_l = imgui.get_content_region_avail()
-        if ui_state.sim_det_left_glo != 0:
-            draw_fitted_cam(rig.left.out_tex.glo, "Left Cam (4:3, 160°)", sensor_aspect, max(90.0, avail_l.y * 0.50 - 22.0))
-            imgui.separator()
-            draw_fitted_cam(ui_state.sim_det_left_glo, "Left Detection Output", 1.0, max(90.0, avail_l.y * 0.45 - 22.0))
-        else:
-            draw_fitted_cam(rig.left.out_tex.glo, "Left Cam (4:3, 160°)", sensor_aspect, max(120.0, avail_l.y - 24.0))
-    imgui.end()
+    # Toggleable Left & Right Fisheye Camera windows
+    if ui_state.arena_show_fisheye:
+        sensor_aspect = rig.out_width / max(float(rig.out_height), 1.0)
+        if imgui.begin("Left Fisheye (160°)"):
+            avail_l = imgui.get_content_region_avail()
+            if ui_state.sim_det_left_glo != 0:
+                draw_fitted_cam(rig.left.out_tex.glo, "Left Cam (4:3, 160°)", sensor_aspect, max(90.0, avail_l.y * 0.50 - 22.0))
+                imgui.separator()
+                draw_fitted_cam(ui_state.sim_det_left_glo, "Left Detection Output", 1.0, max(90.0, avail_l.y * 0.45 - 22.0))
+            else:
+                draw_fitted_cam(rig.left.out_tex.glo, "Left Cam (4:3, 160°)", sensor_aspect, max(120.0, avail_l.y - 24.0))
+        imgui.end()
 
-    if imgui.begin("Right Fisheye (160°)"):
-        avail_r = imgui.get_content_region_avail()
-        if ui_state.sim_det_right_glo != 0:
-            draw_fitted_cam(rig.right.out_tex.glo, "Right Cam (4:3, 160°)", sensor_aspect, max(90.0, avail_r.y * 0.50 - 22.0))
-            imgui.separator()
-            draw_fitted_cam(ui_state.sim_det_right_glo, "Right Detection Output", 1.0, max(90.0, avail_r.y * 0.45 - 22.0))
-        else:
-            draw_fitted_cam(rig.right.out_tex.glo, "Right Cam (4:3, 160°)", sensor_aspect, max(120.0, avail_r.y - 24.0))
-    imgui.end()
+        if imgui.begin("Right Fisheye (160°)"):
+            avail_r = imgui.get_content_region_avail()
+            if ui_state.sim_det_right_glo != 0:
+                draw_fitted_cam(rig.right.out_tex.glo, "Right Cam (4:3, 160°)", sensor_aspect, max(90.0, avail_r.y * 0.50 - 22.0))
+                imgui.separator()
+                draw_fitted_cam(ui_state.sim_det_right_glo, "Right Detection Output", 1.0, max(90.0, avail_r.y * 0.45 - 22.0))
+            else:
+                draw_fitted_cam(rig.right.out_tex.glo, "Right Cam (4:3, 160°)", sensor_aspect, max(120.0, avail_r.y - 24.0))
+        imgui.end()
+
+    # Collapsible Bottom Benchmark & Eval Drawer inside ARENA
+    if ui_state.arena_show_benchmark:
+        if imgui.begin("Benchmark & Eval"):
+            draw_eval_contents(maze, ui_state, actions, root_dir)
+        imgui.end()

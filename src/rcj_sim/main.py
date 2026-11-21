@@ -10,7 +10,7 @@ import time
 
 import cv2
 import glfw
-from imgui_bundle import imgui
+from imgui_bundle import imgui, implot
 from imgui_bundle.python_backends.glfw_backend import GlfwRenderer
 import moderngl
 import numpy as np
@@ -354,6 +354,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
 
     ctx = moderngl.create_context()
     imgui.create_context()
+    implot.create_context()
     imgui_io = imgui.get_io()
     imgui_io.config_flags |= imgui.ConfigFlags_.docking_enable
     init_ui_fonts(base_px=15.5)
@@ -751,7 +752,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                     app.robot.apply_replay_frame(0)
                     ui_state.active_workspace = 0
 
-            if ui_state.active_workspace == 6 and ui_state.eval_results:
+            if (ui_state.active_workspace == 6 or (ui_state.active_workspace == 0 and ui_state.arena_show_benchmark)) and ui_state.eval_results:
                 sel_r = ui_state.eval_results[max(0, min(ui_state.eval_selected_idx, len(ui_state.eval_results) - 1))]
                 if sel_r.victim_matches:
                     v_i = max(0, min(ui_state.eval_selected_victim_idx, len(sel_r.victim_matches) - 1))
@@ -984,6 +985,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
         ui_state.live_server.stop()
         app.release()
         impl.shutdown()
+        implot.destroy_context()
         glfw.terminate()
 
 
@@ -991,14 +993,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="RCJ Rescue Maze 2027 3D Fisheye Simulator")
     parser.add_argument("--maze", type=Path, default=_default_maze_path(), help="Path to maze JSON")
     parser.add_argument("--calib", type=Path, default=None, help="Optional OpenCV fisheye JSON")
-    parser.add_argument("--ui", choices=("imgui", "qt"), default="imgui", help="UI frontend: imgui or qt (PySide6)")
     args = parser.parse_args()
-    if args.ui == "qt":
-        from .qt_ui import run_qt_app
-
-        run_qt_app(args.maze, args.calib)
-    else:
-        run_app(args.maze, args.calib)
+    run_app(args.maze, args.calib)
 
 
 if __name__ == "__main__":

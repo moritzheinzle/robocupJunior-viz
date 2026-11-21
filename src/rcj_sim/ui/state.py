@@ -235,8 +235,18 @@ class UIState:
     pi_calib: PiCalibState = field(default_factory=PiCalibState)
     cm5_vision: CM5VisionState = field(default_factory=CM5VisionState)
     dark_theme: bool = True
-    vision_submode: int = 0  # 0=Vision Lab, 1=CM5 Hardware
-    ml_submode: int = 0      # 0=Dataset & CNN, 1=Victim Inspector
+    # 3-Studio DaVinci Resolve UX state
+    arena_view_mode: int = 0          # 0=3D View, 1=2D Map, 2=Split 3D+2D
+    arena_show_fisheye: bool = True
+    arena_show_benchmark: bool = False
+    perception_stage: int = 0         # 0=Vision Graph, 1=Victim Studio, 2=Dataset & CNN
+    hardware_stage: int = 0           # 0=CM5 Streamer, 1=Camera Calib, 2=Live API
+    cmd_palette_open: bool = False
+    cmd_palette_just_opened: bool = False
+    cmd_palette_query: str = ""
+    cmd_palette_idx: int = 0
+    vision_submode: int = 0           # legacy alias
+    ml_submode: int = 0               # legacy alias
     sim_view_tex_glo: int = 0
     sim_det_left_glo: int = 0
     sim_det_right_glo: int = 0
