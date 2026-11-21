@@ -7,7 +7,7 @@ from typing import Iterator
 
 from imgui_bundle import imgui
 
-from .theme import get_fonts, get_palette
+from .theme import RADIUS, get_fonts, get_palette
 
 
 @contextmanager
@@ -59,10 +59,10 @@ def badge(text: str, tone: str = "neutral", icon: str = "") -> None:
     p0 = imgui.get_cursor_screen_pos()
     p1 = (p0.x + w, p0.y + h)
     dl = imgui.get_window_draw_list()
-    bg_alpha = 0.20 if pal.dark else 0.14
-    bd_alpha = 0.45 if pal.dark else 0.35
-    dl.add_rect_filled(p0, p1, imgui.get_color_u32((col[0], col[1], col[2], bg_alpha)), h * 0.5)
-    dl.add_rect(p0, p1, imgui.get_color_u32((col[0], col[1], col[2], bd_alpha)), rounding=h * 0.5, thickness=1.0)
+    bg_alpha = 0.18 if pal.dark else 0.12
+    bd_alpha = 0.40 if pal.dark else 0.32
+    dl.add_rect_filled(p0, p1, imgui.get_color_u32((col[0], col[1], col[2], bg_alpha)), RADIUS)
+    dl.add_rect(p0, p1, imgui.get_color_u32((col[0], col[1], col[2], bd_alpha)), rounding=RADIUS, thickness=1.0)
     fg = col if pal.dark else (col[0] * 0.78, col[1] * 0.78, col[2] * 0.78, 1.0)
     dl.add_text((p0.x + pad_x, p0.y + pad_y), imgui.get_color_u32(fg), label)
     imgui.dummy((w, h))
@@ -102,8 +102,8 @@ def toggle_pill(
     """Rounded pill toggle button for toolbars and floating viewport HUD."""
     pal = get_palette()
     col = tone_color(tone)
-    imgui.push_style_var(imgui.StyleVar_.frame_rounding, height * 0.5)
-    imgui.push_style_var(imgui.StyleVar_.frame_padding, (11.0, 5.0))
+    imgui.push_style_var(imgui.StyleVar_.frame_rounding, RADIUS)
+    imgui.push_style_var(imgui.StyleVar_.frame_padding, (10.0, 5.0))
     if active:
         hov = (min(1.0, col[0] * 1.12), min(1.0, col[1] * 1.12), min(1.0, col[2] * 1.12), 1.0)
         imgui.push_style_color(imgui.Col_.button, col)
@@ -141,7 +141,7 @@ def section_card(
     imgui.push_style_color(imgui.Col_.child_bg, pal.card_bg)
     imgui.push_style_color(imgui.Col_.border, pal.border_subtle)
     imgui.push_style_var(imgui.StyleVar_.window_padding, (11.0, 9.0))
-    imgui.push_style_var(imgui.StyleVar_.child_rounding, 8.0)
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, RADIUS)
 
     cid = f"##card_{title}_{id_suffix}"
     opened = True
@@ -292,8 +292,8 @@ def node_chain_pills(ops: list[str]) -> None:
         col = tone_color(_op_pill_tone(label))
         p0 = imgui.get_cursor_screen_pos()
         p1 = (p0.x + pill_w, p0.y + pill_h)
-        dl.add_rect_filled(p0, p1, imgui.get_color_u32((col[0], col[1], col[2], bg_alpha)), pill_h * 0.5)
-        dl.add_rect(p0, p1, imgui.get_color_u32((col[0], col[1], col[2], bd_alpha)), rounding=pill_h * 0.5, thickness=1.0)
+        dl.add_rect_filled(p0, p1, imgui.get_color_u32((col[0], col[1], col[2], bg_alpha)), RADIUS)
+        dl.add_rect(p0, p1, imgui.get_color_u32((col[0], col[1], col[2], bd_alpha)), rounding=RADIUS, thickness=1.0)
         fg = col if pal.dark else (col[0] * 0.76, col[1] * 0.76, col[2] * 0.76, 1.0)
         dl.add_text((p0.x + pad_x, p0.y + pad_y), imgui.get_color_u32(fg), label)
         imgui.dummy((pill_w, pill_h))

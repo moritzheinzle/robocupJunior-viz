@@ -126,7 +126,7 @@ def draw_command_palette(
     imgui.set_next_window_size((w, h), imgui.Cond_.always)
     imgui.push_style_color(imgui.Col_.window_bg, pal.card_bg)
     imgui.push_style_color(imgui.Col_.border, pal.accent)
-    imgui.push_style_var(imgui.StyleVar_.window_rounding, 12.0)
+    imgui.push_style_var(imgui.StyleVar_.window_rounding, 8.0)
     imgui.push_style_var(imgui.StyleVar_.window_padding, (14.0, 12.0))
     imgui.push_style_var(imgui.StyleVar_.window_border_size, 1.5)
 

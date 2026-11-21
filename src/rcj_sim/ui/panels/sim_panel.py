@@ -49,7 +49,7 @@ def draw_fitted_cam(tex_glo: int, label: str, aspect: float, max_h: float) -> No
     p0 = imgui.get_cursor_screen_pos()
     imgui.image(imgui.ImTextureRef(tex_glo), (img_w, img_h), uv0=(0, 1), uv1=(1, 0))
     dl = imgui.get_window_draw_list()
-    dl.add_rect(p0, (p0.x + img_w, p0.y + img_h), imgui.get_color_u32(pal.border_subtle), rounding=4.0, thickness=1.0)
+    dl.add_rect(p0, (p0.x + img_w, p0.y + img_h), imgui.get_color_u32(pal.border_subtle), rounding=6.0, thickness=1.0)
 
 
 def _draw_floating_drive_pill(
@@ -82,7 +82,7 @@ def _draw_floating_drive_pill(
     imgui.set_next_window_size((pill_w, pill_h), imgui.Cond_.always)
     imgui.push_style_color(imgui.Col_.window_bg, pal.pill_bg)
     imgui.push_style_color(imgui.Col_.border, pal.border)
-    imgui.push_style_var(imgui.StyleVar_.window_rounding, 14.0)
+    imgui.push_style_var(imgui.StyleVar_.window_rounding, 8.0)
     imgui.push_style_var(imgui.StyleVar_.window_padding, (10.0, 7.0))
 
     pill_hovered = False
@@ -118,7 +118,7 @@ def _draw_floating_drive_pill(
 
         imgui.same_line(spacing=10.0)
         imgui.set_next_item_width(max(70.0, imgui.get_content_region_avail().x - 4.0))
-        imgui.push_style_var(imgui.StyleVar_.frame_rounding, 12.0)
+        imgui.push_style_var(imgui.StyleVar_.frame_rounding, 6.0)
         _, ui_state.sim_speed = imgui.slider_float("##PillSpeed", ui_state.sim_speed, 1.0, 20.0, "%.0fx")
         imgui.pop_style_var()
         if imgui.is_item_hovered():

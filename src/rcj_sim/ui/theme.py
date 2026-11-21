@@ -42,46 +42,49 @@ class ThemePalette:
     info: tuple[float, float, float, float]
 
 
+RADIUS = 6.0
+RADIUS_MODAL = 8.0
+
 DARK_PALETTE = ThemePalette(
     dark=True,
-    canvas_bg=(0.051, 0.059, 0.078, 1.0),     # #0D0F14
-    panel_bg=(0.078, 0.090, 0.122, 1.0),      # #14171F
-    card_bg=(0.106, 0.122, 0.161, 1.0),       # #1B1F29
-    input_bg=(0.141, 0.161, 0.212, 1.0),      # #242936
-    rail_bg=(0.043, 0.051, 0.071, 1.0),       # #0B0D12
-    pill_bg=(0.078, 0.090, 0.122, 0.92),      # translucent glass
-    border=(0.180, 0.208, 0.271, 1.0),        # #2E3545
-    border_subtle=(0.137, 0.157, 0.208, 0.90),  # #232835
-    text=(0.933, 0.945, 0.969, 1.0),          # #EEF1F7
-    text_muted=(0.553, 0.600, 0.686, 1.0),    # #8D99AF
-    accent=(0.231, 0.510, 0.965, 1.0),        # #3B82F6
-    accent_hover=(0.314, 0.576, 0.980, 1.0),  # #5093FA
+    canvas_bg=(0.055, 0.059, 0.067, 1.0),     # #0E0F11 neutral graphite
+    panel_bg=(0.078, 0.082, 0.094, 1.0),      # #141518
+    card_bg=(0.106, 0.114, 0.129, 1.0),       # #1B1D21
+    input_bg=(0.137, 0.149, 0.169, 1.0),      # #23262B
+    rail_bg=(0.043, 0.047, 0.055, 1.0),       # #0B0C0E
+    pill_bg=(0.078, 0.082, 0.094, 0.94),      # clean dark glass
+    border=(0.188, 0.196, 0.220, 1.0),        # #303238 neutral zinc
+    border_subtle=(0.145, 0.153, 0.173, 0.90),  # #25272C
+    text=(0.945, 0.949, 0.957, 1.0),          # #F1F2F4
+    text_muted=(0.569, 0.584, 0.620, 1.0),    # #91959E
+    accent=(0.063, 0.725, 0.506, 1.0),        # #10B981 crisp emerald
+    accent_hover=(0.204, 0.827, 0.600, 1.0),  # #34D399
     teal=(0.078, 0.722, 0.651, 1.0),          # #14B8A6
     ok=(0.133, 0.773, 0.369, 1.0),            # #22C55E
     warn=(0.961, 0.620, 0.043, 1.0),          # #F59E0B
     err=(0.937, 0.267, 0.267, 1.0),           # #EF4444
-    info=(0.220, 0.741, 0.973, 1.0),          # #38BDF8
+    info=(0.745, 0.761, 0.796, 1.0),          # #BEC2CB clean neutral silver
 )
 
 LIGHT_PALETTE = ThemePalette(
     dark=False,
-    canvas_bg=(0.914, 0.929, 0.957, 1.0),     # #E9EDF4
-    panel_bg=(0.953, 0.961, 0.976, 1.0),      # #F3F5F9
+    canvas_bg=(0.933, 0.937, 0.945, 1.0),     # #EEEFF1 neutral
+    panel_bg=(0.961, 0.965, 0.969, 1.0),      # #F5F6F7
     card_bg=(1.000, 1.000, 1.000, 1.0),       # #FFFFFF
-    input_bg=(0.906, 0.922, 0.949, 1.0),      # #E7EBF2
-    rail_bg=(0.894, 0.914, 0.945, 1.0),       # #E4E9F1
-    pill_bg=(0.980, 0.984, 0.992, 0.94),
-    border=(0.796, 0.827, 0.878, 1.0),        # #CBD3E0
-    border_subtle=(0.863, 0.886, 0.925, 0.95),  # #DCE2EC
-    text=(0.094, 0.125, 0.180, 1.0),          # #18202E
-    text_muted=(0.400, 0.455, 0.545, 1.0),    # #66748B
-    accent=(0.145, 0.388, 0.922, 1.0),        # #2563EB
-    accent_hover=(0.231, 0.510, 0.965, 1.0),
+    input_bg=(0.918, 0.922, 0.933, 1.0),      # #EAEBEE
+    rail_bg=(0.945, 0.949, 0.957, 1.0),       # #F1F2F4
+    pill_bg=(0.988, 0.988, 0.992, 0.95),
+    border=(0.820, 0.827, 0.847, 1.0),        # #D1D3D8
+    border_subtle=(0.882, 0.886, 0.902, 0.95),  # #E1E2E6
+    text=(0.094, 0.098, 0.110, 1.0),          # #18191C
+    text_muted=(0.420, 0.435, 0.471, 1.0),    # #6B6F78
+    accent=(0.020, 0.588, 0.412, 1.0),        # #059669 refined emerald
+    accent_hover=(0.063, 0.725, 0.506, 1.0),
     teal=(0.051, 0.580, 0.533, 1.0),          # #0D9488
     ok=(0.086, 0.639, 0.290, 1.0),            # #16A34A
     warn=(0.851, 0.467, 0.024, 1.0),          # #D97706
     err=(0.863, 0.149, 0.149, 1.0),           # #DC2626
-    info=(0.008, 0.518, 0.780, 1.0),          # #0284C7
+    info=(0.322, 0.337, 0.373, 1.0),          # #52565F neutral slate
 )
 
 _FONTS = ThemeFonts()
@@ -176,20 +179,20 @@ def apply_ui_theme(dark: bool = True) -> bool:
     _CURRENT_PALETTE = pal
 
     style = imgui.get_style()
-    style.window_rounding = 7.0
-    style.child_rounding = 7.0
-    style.frame_rounding = 5.0
-    style.popup_rounding = 7.0
-    style.scrollbar_rounding = 8.0
-    style.grab_rounding = 5.0
-    style.tab_rounding = 6.0
+    style.window_rounding = RADIUS
+    style.child_rounding = RADIUS
+    style.frame_rounding = RADIUS
+    style.popup_rounding = RADIUS
+    style.scrollbar_rounding = RADIUS
+    style.grab_rounding = RADIUS
+    style.tab_rounding = RADIUS
 
     style.window_padding = (12.0, 10.0)
-    style.frame_padding = (10.0, 6.0)
+    style.frame_padding = (10.0, 5.0)
     style.item_spacing = (8.0, 7.0)
     style.item_inner_spacing = (6.0, 4.0)
     style.indent_spacing = 14.0
-    style.scrollbar_size = 11.0
+    style.scrollbar_size = 10.0
     style.grab_min_size = 10.0
 
     style.window_border_size = 1.0
@@ -201,12 +204,12 @@ def apply_ui_theme(dark: bool = True) -> bool:
     style.window_title_align = (0.0, 0.5)
     style.window_menu_button_position = imgui.Dir.none
 
-    bg_hover = (0.184, 0.212, 0.275, 1.0) if dark else (0.855, 0.878, 0.914, 1.0)
-    bg_active = (0.231, 0.267, 0.341, 1.0) if dark else (0.796, 0.827, 0.875, 1.0)
-    title_bg = (0.059, 0.067, 0.090, 1.0) if dark else (0.914, 0.929, 0.953, 1.0)
-    title_act = (0.086, 0.098, 0.133, 1.0) if dark else (0.949, 0.957, 0.976, 1.0)
-    tab_dim = (0.063, 0.071, 0.094, 1.0) if dark else (0.918, 0.933, 0.957, 1.0)
-    tab_dim_sel = (0.094, 0.106, 0.141, 1.0) if dark else (0.961, 0.969, 0.984, 1.0)
+    bg_hover = (0.180, 0.192, 0.216, 1.0) if dark else (0.875, 0.882, 0.898, 1.0)
+    bg_active = (0.224, 0.239, 0.267, 1.0) if dark else (0.820, 0.827, 0.847, 1.0)
+    title_bg = (0.055, 0.059, 0.067, 1.0) if dark else (0.933, 0.937, 0.945, 1.0)
+    title_act = (0.086, 0.090, 0.102, 1.0) if dark else (0.961, 0.965, 0.969, 1.0)
+    tab_dim = (0.059, 0.063, 0.071, 1.0) if dark else (0.937, 0.941, 0.949, 1.0)
+    tab_dim_sel = (0.094, 0.098, 0.110, 1.0) if dark else (0.973, 0.976, 0.980, 1.0)
 
     style.set_color_(imgui.Col_.text, pal.text)
     style.set_color_(imgui.Col_.text_disabled, pal.text_muted)

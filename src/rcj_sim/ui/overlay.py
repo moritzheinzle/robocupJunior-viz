@@ -1,4 +1,4 @@
-"""DaVinci Resolve 3-Studio ImGui HUD: ARENA | PERCEPTION | HARDWARE + Ctrl+K Command Palette."""
+"""Clean Top-Navigation 3-Studio ImGui HUD: ARENA | PERCEPTION | HARDWARE + Ctrl+K."""
 
 from __future__ import annotations
 
@@ -25,12 +25,12 @@ from .panels.vision_ui import draw_vision_tab
 from .state import UIActions, UIState, get_dataset_roi_script_options
 from .theme import apply_ui_theme, get_palette, init_ui_fonts
 
-TOP_BAR_HEIGHT = 40.0
-BOTTOM_BAR_HEIGHT = 42.0
+TOP_BAR_HEIGHT = 44.0
+BOTTOM_BAR_HEIGHT = 24.0
 
 
 def _studio_index_for_workspace(ws: int) -> int:
-    """Map internal active_workspace (0..7) to the 3 DaVinci Resolve Studios."""
+    """Map internal active_workspace (0..7) to the 3 unified studios."""
     if ws in (0, 1, 6):
         return 0  # ARENA
     if ws in (2, 3, 4, 7):
@@ -40,11 +40,12 @@ def _studio_index_for_workspace(ws: int) -> int:
 
 def _draw_top_bar(
     win_w: int,
+    fps: float,
     maze: MazeData,
     robot: RobotController,
     ui_state: UIState,
 ) -> None:
-    """Slim 40px contextual top bar adapting to ARENA, PERCEPTION, or HARDWARE."""
+    """Clean single 44px top bar: Studios (L) | Contextual Mode (C) | Tools & FPS (R)."""
     pal = get_palette()
     studio = _studio_index_for_workspace(ui_state.active_workspace)
 
@@ -59,118 +60,124 @@ def _draw_top_bar(
     imgui.set_next_window_size((float(win_w), TOP_BAR_HEIGHT), imgui.Cond_.always)
     imgui.push_style_color(imgui.Col_.window_bg, pal.rail_bg)
     imgui.push_style_color(imgui.Col_.border, pal.border)
-    imgui.push_style_var(imgui.StyleVar_.window_padding, (14.0, 6.0))
+    imgui.push_style_var(imgui.StyleVar_.window_padding, (14.0, 8.0))
     imgui.push_style_var(imgui.StyleVar_.window_rounding, 0.0)
 
-    if imgui.begin("##TopContextBar", None, flags):
-        # Brand mark
-        imgui.align_text_to_frame_padding()
-        with bold_font():
-            imgui.text_colored(pal.accent, fa6.ICON_FA_ROBOT)
-            imgui.same_line(spacing=7.0)
-            imgui.text_colored(pal.text, "RCJ 2027")
+    if imgui.begin("##TopNavBar", None, flags):
+        # 1. Left: Primary 3-Studio Switcher
+        for idx, ic, label in (
+            (0, fa6.ICON_FA_CUBE, "Arena"),
+            (1, fa6.ICON_FA_EYE, "Perception"),
+            (2, fa6.ICON_FA_MICROCHIP, "Hardware"),
+        ):
+            if idx > 0:
+                imgui.same_line(spacing=5.0)
+            if toggle_pill(label, studio == idx, icon=ic, tone="accent", height=28.0):
+                if idx == 0:
+                    ui_state.active_workspace = 0
+                elif idx == 1:
+                    ws_map = (3, 7, 2, 4)
+                    ui_state.active_workspace = ws_map[max(0, min(3, ui_state.perception_stage))]
+                else:
+                    ui_state.active_workspace = 5
 
-        imgui.same_line(spacing=16.0)
+        # Subtle vertical divider
+        imgui.same_line(spacing=14.0)
+        imgui.text_colored(pal.border, "|")
+        imgui.same_line(spacing=14.0)
 
-        # Contextual segmented controls per studio
+        # 2. Center: Contextual mode buttons for active studio
         if studio == 0:  # ARENA
             for mode_idx, (ic, lbl) in enumerate((
-                (fa6.ICON_FA_CUBE, "3D View"),
-                (fa6.ICON_FA_MAP, "2D Map"),
-                (fa6.ICON_FA_TABLE_COLUMNS, "Split 3D+2D"),
+                (fa6.ICON_FA_CUBE, "3D"),
+                (fa6.ICON_FA_MAP, "2D"),
+                (fa6.ICON_FA_TABLE_COLUMNS, "Split"),
             )):
                 if mode_idx > 0:
-                    imgui.same_line(spacing=5.0)
+                    imgui.same_line(spacing=4.0)
                 active = ui_state.active_workspace == 0 and ui_state.arena_view_mode == mode_idx
-                if toggle_pill(lbl, active, icon=ic, height=26.0):
+                if toggle_pill(lbl, active, icon=ic, tone="accent", height=28.0):
                     ui_state.active_workspace = 0
                     if ui_state.arena_view_mode != mode_idx:
                         ui_state.arena_view_mode = mode_idx
                         ui_state.dock_inited.discard(0)
 
-            imgui.same_line(spacing=14.0)
-            if toggle_pill("Fisheye", ui_state.arena_show_fisheye, icon=fa6.ICON_FA_CAMERA, tone="teal", height=26.0, tooltip="Toggle Dual 160° Fisheye Panels"):
+            imgui.same_line(spacing=10.0)
+            if toggle_pill("Cams", ui_state.arena_show_fisheye, icon=fa6.ICON_FA_CAMERA, tone="teal", height=28.0, tooltip="Toggle Dual 160° Fisheye Panels"):
                 ui_state.arena_show_fisheye = not ui_state.arena_show_fisheye
                 ui_state.dock_inited.discard(0)
 
-            imgui.same_line(spacing=6.0)
-            if toggle_pill("Benchmark", ui_state.arena_show_benchmark, icon=fa6.ICON_FA_CHART_LINE, tone="info", height=26.0, tooltip="Toggle Bottom Benchmark & Replay Drawer"):
+            imgui.same_line(spacing=4.0)
+            if toggle_pill("Eval", ui_state.arena_show_benchmark, icon=fa6.ICON_FA_CHART_LINE, tone="teal", height=28.0, tooltip="Toggle Bottom Benchmark Drawer"):
                 ui_state.arena_show_benchmark = not ui_state.arena_show_benchmark
                 ui_state.dock_inited.discard(0)
 
         elif studio == 1:  # PERCEPTION
             for st_idx, (ws_target, ic, lbl) in enumerate((
-                (3, fa6.ICON_FA_DIAGRAM_PROJECT, "1. Vision Graph"),
-                (7, fa6.ICON_FA_DNA, "2. Evolve (GA)"),
-                (2, fa6.ICON_FA_CROSSHAIRS, "3. Victim Studio"),
-                (4, fa6.ICON_FA_BRAIN, "4. Dataset & CNN"),
+                (3, fa6.ICON_FA_DIAGRAM_PROJECT, "Vision"),
+                (7, fa6.ICON_FA_DNA, "Evolve"),
+                (2, fa6.ICON_FA_CROSSHAIRS, "Victims"),
+                (4, fa6.ICON_FA_BRAIN, "Dataset & CNN"),
             )):
                 if st_idx > 0:
-                    imgui.same_line(spacing=6.0)
-                if toggle_pill(lbl, ui_state.active_workspace == ws_target, icon=ic, height=26.0):
+                    imgui.same_line(spacing=4.0)
+                if toggle_pill(lbl, ui_state.active_workspace == ws_target, icon=ic, tone="accent", height=28.0):
                     ui_state.perception_stage = st_idx
                     ui_state.active_workspace = ws_target
 
         else:  # HARDWARE
             for hw_idx, (ic, lbl) in enumerate((
-                (fa6.ICON_FA_VIDEO, "CM5 Streamer"),
+                (fa6.ICON_FA_VIDEO, "CM5 Stream"),
                 (fa6.ICON_FA_CAMERA, "Calibration"),
-                (fa6.ICON_FA_SATELLITE_DISH, "Live Run API"),
+                (fa6.ICON_FA_SATELLITE_DISH, "Live API"),
             )):
                 if hw_idx > 0:
-                    imgui.same_line(spacing=6.0)
-                if toggle_pill(lbl, ui_state.hardware_stage == hw_idx, icon=ic, height=26.0):
+                    imgui.same_line(spacing=4.0)
+                if toggle_pill(lbl, ui_state.hardware_stage == hw_idx, icon=ic, tone="accent", height=28.0):
                     ui_state.hardware_stage = hw_idx
 
-        # Right-aligned badges + Ctrl+K button
-        right_pills: list[tuple[str, str, str]] = []
-        if robot.victim_signal.signaling:
-            right_pills.append((
-                f"BLINK: {robot.victim_signal.signal_label.upper()} ({robot.victim_signal.signal_timer_s:.1f}s)",
-                "warn" if robot.victim_signal.blink_on else "neutral",
-                fa6.ICON_FA_BOLT,
-            ))
-        if ui_state.live_server.running:
-            right_pills.append((f"API :{ui_state.live_server.port}", "ok", fa6.ICON_FA_SATELLITE_DISH))
-        if ui_state.cm5_vision._polling or ui_state.pi_calib._polling:
-            right_pills.append(("CM5 Live", "teal", fa6.ICON_FA_VIDEO))
-        right_pills.append((f"{maze.name} ({maze.cols}x{maze.rows})", "neutral", fa6.ICON_FA_BORDER_ALL))
-
-        cmd_w = 112.0
-        pills_w = sum(imgui.calc_text_size(f"{ic} {txt}" if ic else txt).x + 22.0 for txt, _, ic in right_pills)
-        total_right = pills_w + cmd_w + 18.0
-        target_x = max(imgui.get_cursor_pos_x() + 16.0, float(win_w) - total_right - 14.0)
+        # 3. Right: Ctrl+K, Theme, Layout Reset, FPS
+        right_w = 242.0
+        target_x = max(imgui.get_cursor_pos_x() + 14.0, float(win_w) - right_w - 14.0)
         imgui.same_line()
         imgui.set_cursor_pos_x(target_x)
 
-        for idx, (txt, tone, ic) in enumerate(right_pills):
-            if idx > 0:
-                imgui.same_line(spacing=6.0)
-            badge(txt, tone=tone, icon=ic)
-
-        imgui.same_line(spacing=10.0)
-        if toggle_pill("Ctrl+K", ui_state.cmd_palette_open, icon=fa6.ICON_FA_MAGNIFYING_GLASS, tone="accent", height=26.0, tooltip="Open Command Palette (Ctrl+K)"):
+        if toggle_pill("Ctrl+K", ui_state.cmd_palette_open, icon=fa6.ICON_FA_MAGNIFYING_GLASS, tone="accent", height=28.0, tooltip="Command Palette (Ctrl+K)"):
             ui_state.cmd_palette_open = not ui_state.cmd_palette_open
             ui_state.cmd_palette_query = ""
             ui_state.cmd_palette_idx = 0
             ui_state.cmd_palette_just_opened = True
+
+        imgui.same_line(spacing=5.0)
+        theme_ic = fa6.ICON_FA_SUN if ui_state.dark_theme else fa6.ICON_FA_MOON
+        if toggle_pill("", False, icon=theme_ic, height=28.0, tooltip="Toggle Dark / Light Theme"):
+            ui_state.dark_theme = not ui_state.dark_theme
+            apply_ui_theme(ui_state.dark_theme)
+
+        imgui.same_line(spacing=5.0)
+        if toggle_pill("", False, icon=fa6.ICON_FA_TABLE_COLUMNS, height=28.0, tooltip="Reset Layout"):
+            ui_state.dock_inited.discard(ui_state.active_workspace)
+
+        imgui.same_line(spacing=12.0)
+        imgui.align_text_to_frame_padding()
+        with mono_font():
+            fps_col = pal.ok if fps >= 45.0 else (pal.warn if fps >= 25.0 else pal.err)
+            imgui.text_colored(fps_col, f"{fps:3.0f} FPS")
 
     imgui.end()
     imgui.pop_style_var(2)
     imgui.pop_style_color(2)
 
 
-def _draw_bottom_studio_bar(
+def _draw_status_strip(
     win_w: int,
     win_h: int,
-    fps: float,
+    maze: MazeData,
     robot: RobotController,
     ui_state: UIState,
 ) -> None:
-    """DaVinci Resolve style 42px bottom bar: Telemetry (L) | ARENA PERCEPTION HARDWARE (C) | Utils+FPS (R)."""
+    """Minimal, quiet 24px bottom telemetry strip (no navigation buttons)."""
     pal = get_palette()
-    studio = _studio_index_for_workspace(ui_state.active_workspace)
-
     flags = (
         imgui.WindowFlags_.no_title_bar
         | imgui.WindowFlags_.no_resize
@@ -182,67 +189,36 @@ def _draw_bottom_studio_bar(
     imgui.set_next_window_size((float(win_w), BOTTOM_BAR_HEIGHT), imgui.Cond_.always)
     imgui.push_style_color(imgui.Col_.window_bg, pal.rail_bg)
     imgui.push_style_color(imgui.Col_.border, pal.border)
-    imgui.push_style_var(imgui.StyleVar_.window_padding, (14.0, 6.0))
+    imgui.push_style_var(imgui.StyleVar_.window_padding, (14.0, 4.0))
     imgui.push_style_var(imgui.StyleVar_.window_rounding, 0.0)
 
-    if imgui.begin("##BottomStudioBar", None, flags):
+    if imgui.begin("##StatusStrip", None, flags):
         mstats = robot.map_stats()
-        imgui.align_text_to_frame_padding()
         with mono_font():
-            imgui.text_colored(pal.teal if robot.auto_explore else pal.text_muted, f"{fa6.ICON_FA_COMPASS} {robot.nav_state}")
-            imgui.same_line(spacing=12.0)
-            imgui.text_colored(pal.text_muted, f"{fa6.ICON_FA_MAP_PIN} {mstats['coverage_pct']:.0f}%")
-            imgui.same_line(spacing=12.0)
-            imgui.text_colored(pal.text_muted, f"{fa6.ICON_FA_USER_INJURED} {mstats['mapped_victims']}")
-            if ui_state.tasks.has_running() or ui_state.dataset_explorer._tasks.has_running():
-                imgui.same_line(spacing=14.0)
-                imgui.text_colored(pal.info, f"{fa6.ICON_FA_SPINNER} Working...")
+            imgui.text_colored(pal.accent if robot.auto_explore else pal.text_muted, f"{robot.nav_state}")
+            imgui.same_line(spacing=14.0)
+            imgui.text_colored(pal.text_muted, f"Map {mstats['visited_tiles']}/{mstats['total_tiles']} ({mstats['coverage_pct']:.0f}%)")
+            imgui.same_line(spacing=14.0)
+            imgui.text_colored(pal.text_muted, f"Victims {mstats['mapped_victims']}")
+
+            if robot.victim_signal.signaling:
+                imgui.same_line(spacing=16.0)
+                col = pal.warn if robot.victim_signal.blink_on else pal.text_muted
+                imgui.text_colored(col, f"BLINK: {robot.victim_signal.signal_label.upper()} ({robot.victim_signal.signal_timer_s:.1f}s)")
+            elif ui_state.tasks.has_running() or ui_state.dataset_explorer._tasks.has_running():
+                imgui.same_line(spacing=16.0)
+                imgui.text_colored(pal.accent, "Background task running...")
             elif ui_state.dataset_exporting:
-                imgui.same_line(spacing=14.0)
-                imgui.text_colored(pal.info, f"{fa6.ICON_FA_DOWNLOAD} {ui_state.dataset_progress_text}")
+                imgui.same_line(spacing=16.0)
+                imgui.text_colored(pal.accent, f"Exporting {ui_state.dataset_progress_text}")
 
-        # Centered DaVinci Resolve 3-Studio Pill Switcher
-        studios = (
-            (0, fa6.ICON_FA_CUBE, "ARENA"),
-            (1, fa6.ICON_FA_EYE, "PERCEPTION"),
-            (2, fa6.ICON_FA_MICROCHIP, "HARDWARE"),
-        )
-        switcher_w = 345.0
-        center_x = max(imgui.get_cursor_pos_x() + 14.0, (float(win_w) - switcher_w) * 0.5)
-        imgui.same_line()
-        imgui.set_cursor_pos_x(center_x)
-
-        for idx, ic, label in studios:
-            if idx > 0:
-                imgui.same_line(spacing=6.0)
-            if toggle_pill(label, studio == idx, icon=ic, tone="accent", height=28.0):
-                if idx == 0:
-                    ui_state.active_workspace = 0
-                elif idx == 1:
-                    ws_map = (3, 7, 2, 4)
-                    ui_state.active_workspace = ws_map[max(0, min(3, ui_state.perception_stage))]
-                else:
-                    ui_state.active_workspace = 5
-
-        # Right-aligned Theme + Reset Layout + FPS
-        fps_str = f"{fps:4.0f} FPS"
-        right_block_w = 152.0
-        imgui.same_line()
-        imgui.set_cursor_pos_x(max(imgui.get_cursor_pos_x() + 14.0, float(win_w) - right_block_w - 14.0))
-
-        theme_ic = fa6.ICON_FA_SUN if ui_state.dark_theme else fa6.ICON_FA_MOON
-        if toggle_pill("", False, icon=theme_ic, height=26.0, tooltip="Toggle Dark / Light Theme"):
-            ui_state.dark_theme = not ui_state.dark_theme
-            apply_ui_theme(ui_state.dark_theme)
-
-        imgui.same_line(spacing=6.0)
-        if toggle_pill("", False, icon=fa6.ICON_FA_TABLE_COLUMNS, height=26.0, tooltip="Reset Workspace Layout"):
-            ui_state.dock_inited.discard(ui_state.active_workspace)
-
-        imgui.same_line(spacing=12.0)
-        with mono_font():
-            fps_col = pal.ok if fps >= 45.0 else (pal.warn if fps >= 25.0 else pal.err)
-            imgui.text_colored(fps_col, fps_str)
+            right_txt = f"{maze.name} ({maze.cols}x{maze.rows})"
+            if ui_state.live_server.running:
+                right_txt = f"API :{ui_state.live_server.port}  |  " + right_txt
+            rw = imgui.calc_text_size(right_txt).x
+            imgui.same_line()
+            imgui.set_cursor_pos_x(max(imgui.get_cursor_pos_x() + 14.0, float(win_w) - rw - 16.0))
+            imgui.text_colored(pal.text_muted, right_txt)
 
     imgui.end()
     imgui.pop_style_var(2)
@@ -255,7 +231,7 @@ def _setup_workspace_dockspace(
     win_h: int,
     ui_state: UIState,
 ) -> None:
-    """Create full-width DockSpace between the slim Top Bar and DaVinci Resolve Bottom Bar."""
+    """Create full-width DockSpace between the Top Bar and minimal Bottom Status Strip."""
     host_flags = (
         imgui.WindowFlags_.no_title_bar
         | imgui.WindowFlags_.no_collapse
@@ -301,13 +277,13 @@ def _setup_workspace_dockspace(
             else:
                 center_id = main_id
 
-            if ui_state.arena_view_mode == 2:  # Split 3D + 2D
+            if ui_state.arena_view_mode == 2:
                 _, left_vp, right_vp = db.dock_builder_split_node_py(center_id, imgui.Dir.left, 0.56)
                 db.dock_builder_dock_window("3D Viewport", left_vp)
                 db.dock_builder_dock_window("2D Maze Canvas", right_vp)
-            elif ui_state.arena_view_mode == 1:  # 2D Map
+            elif ui_state.arena_view_mode == 1:
                 db.dock_builder_dock_window("2D Maze Canvas", center_id)
-            else:  # 3D View
+            else:
                 db.dock_builder_dock_window("3D Viewport", center_id)
 
         elif ws_id == 1:
@@ -334,7 +310,7 @@ def _draw_hardware_workspace(
     ui_state: UIState,
     root_p: Path,
 ) -> None:
-    """Render HARDWARE Studio (CM5 Vision Streamer, Camera Calibration, Live Run API)."""
+    """Render HARDWARE Studio (CM5 Streamer, Calibration, Live Run API)."""
     pal = get_palette()
     imgui.set_next_window_pos((0.0, TOP_BAR_HEIGHT), imgui.Cond_.always)
     imgui.set_next_window_size((float(win_w), body_h), imgui.Cond_.always)
@@ -391,7 +367,7 @@ def draw_hud(
     rig: DualFisheyeRig,
     ui_state: UIState,
 ) -> UIActions:
-    """Render the 3-Studio DaVinci Resolve ImGui HUD across all workspaces."""
+    """Render the clean top-bar 3-Studio ImGui HUD across all workspaces."""
     ui_state.tasks.poll_completed()
     ui_state.dataset_explorer._tasks.poll_completed()
 
@@ -399,8 +375,8 @@ def draw_hud(
     body_h = max(200.0, float(win_h) - TOP_BAR_HEIGHT - BOTTOM_BAR_HEIGHT)
     root_p = Path(__file__).resolve().parents[3]
 
-    _draw_top_bar(win_w, maze, robot, ui_state)
-    _draw_bottom_studio_bar(win_w, win_h, fps, robot, ui_state)
+    _draw_top_bar(win_w, fps, maze, robot, ui_state)
+    _draw_status_strip(win_w, win_h, maze, robot, ui_state)
 
     if ui_state.active_workspace not in (4, 5, 6, 7):
         _setup_workspace_dockspace(ui_state.active_workspace, win_w, win_h, ui_state)
@@ -447,7 +423,6 @@ def draw_hud(
     elif ui_state.active_workspace == 7:
         draw_evolve_workspace(win_w, TOP_BAR_HEIGHT, body_h, ui_state, root_p, left_x=0.0)
 
-    # Global Ctrl+K Command Palette
     draw_command_palette(win_w, win_h, maze, robot, ui_state, actions)
     return actions
 
