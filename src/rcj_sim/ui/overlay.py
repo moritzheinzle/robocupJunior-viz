@@ -17,6 +17,7 @@ from .command_palette import draw_command_palette
 from .components import badge, bold_font, mono_font, primary_button, section_card, stat_row, toggle_pill
 from .panels.dataset_panel import draw_dataset_studio_tabs, load_dataset_async
 from .panels.eval_panel import draw_eval_workspace
+from .panels.evolve_panel import draw_evolve_workspace
 from .panels.maze_panel import draw_maze_workspace
 from .panels.sim_panel import draw_fitted_cam as _draw_fitted_cam, draw_sim_workspace
 from .panels.victim_panel import draw_victim_workspace
@@ -29,10 +30,10 @@ BOTTOM_BAR_HEIGHT = 42.0
 
 
 def _studio_index_for_workspace(ws: int) -> int:
-    """Map internal active_workspace (0..6) to the 3 DaVinci Resolve Studios."""
+    """Map internal active_workspace (0..7) to the 3 DaVinci Resolve Studios."""
     if ws in (0, 1, 6):
         return 0  # ARENA
-    if ws in (2, 3, 4):
+    if ws in (2, 3, 4, 7):
         return 1  # PERCEPTION
     return 2      # HARDWARE
 
@@ -100,8 +101,9 @@ def _draw_top_bar(
         elif studio == 1:  # PERCEPTION
             for st_idx, (ws_target, ic, lbl) in enumerate((
                 (3, fa6.ICON_FA_DIAGRAM_PROJECT, "1. Vision Graph"),
-                (2, fa6.ICON_FA_CROSSHAIRS, "2. Victim Studio"),
-                (4, fa6.ICON_FA_BRAIN, "3. Dataset & CNN"),
+                (7, fa6.ICON_FA_DNA, "2. Evolve (GA)"),
+                (2, fa6.ICON_FA_CROSSHAIRS, "3. Victim Studio"),
+                (4, fa6.ICON_FA_BRAIN, "4. Dataset & CNN"),
             )):
                 if st_idx > 0:
                     imgui.same_line(spacing=6.0)
@@ -217,8 +219,8 @@ def _draw_bottom_studio_bar(
                 if idx == 0:
                     ui_state.active_workspace = 0
                 elif idx == 1:
-                    ws_map = (3, 2, 4)
-                    ui_state.active_workspace = ws_map[max(0, min(2, ui_state.perception_stage))]
+                    ws_map = (3, 7, 2, 4)
+                    ui_state.active_workspace = ws_map[max(0, min(3, ui_state.perception_stage))]
                 else:
                     ui_state.active_workspace = 5
 
@@ -400,7 +402,7 @@ def draw_hud(
     _draw_top_bar(win_w, maze, robot, ui_state)
     _draw_bottom_studio_bar(win_w, win_h, fps, robot, ui_state)
 
-    if ui_state.active_workspace not in (4, 5, 6):
+    if ui_state.active_workspace not in (4, 5, 6, 7):
         _setup_workspace_dockspace(ui_state.active_workspace, win_w, win_h, ui_state)
 
     if ui_state.active_workspace == 0:
@@ -442,6 +444,8 @@ def draw_hud(
         _draw_hardware_workspace(win_w, body_h, ui_state, root_p)
     elif ui_state.active_workspace == 6:
         draw_eval_workspace(win_w, TOP_BAR_HEIGHT, body_h, maze, ui_state, actions, root_p, left_x=0.0)
+    elif ui_state.active_workspace == 7:
+        draw_evolve_workspace(win_w, TOP_BAR_HEIGHT, body_h, ui_state, root_p, left_x=0.0)
 
     # Global Ctrl+K Command Palette
     draw_command_palette(win_w, win_h, maze, robot, ui_state, actions)

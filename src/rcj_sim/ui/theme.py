@@ -44,16 +44,16 @@ class ThemePalette:
 
 DARK_PALETTE = ThemePalette(
     dark=True,
-    canvas_bg=(0.071, 0.078, 0.094, 1.0),     # #121418
-    panel_bg=(0.090, 0.102, 0.125, 1.0),      # #171A20
-    card_bg=(0.114, 0.129, 0.161, 1.0),       # #1D2129
-    input_bg=(0.145, 0.165, 0.204, 1.0),      # #252A34
-    rail_bg=(0.063, 0.071, 0.086, 1.0),       # #101216
-    pill_bg=(0.082, 0.094, 0.122, 0.90),      # translucent glass
-    border=(0.184, 0.208, 0.255, 1.0),        # #2F3541
-    border_subtle=(0.149, 0.169, 0.212, 0.85),
-    text=(0.925, 0.941, 0.965, 1.0),          # #ECF0F6
-    text_muted=(0.561, 0.608, 0.690, 1.0),    # #8F9BB0
+    canvas_bg=(0.051, 0.059, 0.078, 1.0),     # #0D0F14
+    panel_bg=(0.078, 0.090, 0.122, 1.0),      # #14171F
+    card_bg=(0.106, 0.122, 0.161, 1.0),       # #1B1F29
+    input_bg=(0.141, 0.161, 0.212, 1.0),      # #242936
+    rail_bg=(0.043, 0.051, 0.071, 1.0),       # #0B0D12
+    pill_bg=(0.078, 0.090, 0.122, 0.92),      # translucent glass
+    border=(0.180, 0.208, 0.271, 1.0),        # #2E3545
+    border_subtle=(0.137, 0.157, 0.208, 0.90),  # #232835
+    text=(0.933, 0.945, 0.969, 1.0),          # #EEF1F7
+    text_muted=(0.553, 0.600, 0.686, 1.0),    # #8D99AF
     accent=(0.231, 0.510, 0.965, 1.0),        # #3B82F6
     accent_hover=(0.314, 0.576, 0.980, 1.0),  # #5093FA
     teal=(0.078, 0.722, 0.651, 1.0),          # #14B8A6
@@ -65,14 +65,14 @@ DARK_PALETTE = ThemePalette(
 
 LIGHT_PALETTE = ThemePalette(
     dark=False,
-    canvas_bg=(0.945, 0.953, 0.969, 1.0),     # #F1F3F7
-    panel_bg=(0.969, 0.973, 0.984, 1.0),      # #F7F8FB
+    canvas_bg=(0.914, 0.929, 0.957, 1.0),     # #E9EDF4
+    panel_bg=(0.953, 0.961, 0.976, 1.0),      # #F3F5F9
     card_bg=(1.000, 1.000, 1.000, 1.0),       # #FFFFFF
-    input_bg=(0.918, 0.929, 0.949, 1.0),      # #EAEDF2
-    rail_bg=(0.925, 0.937, 0.957, 1.0),       # #ECEFF4
-    pill_bg=(0.980, 0.984, 0.992, 0.93),
-    border=(0.820, 0.843, 0.882, 1.0),        # #D1D7E1
-    border_subtle=(0.878, 0.894, 0.925, 0.90),
+    input_bg=(0.906, 0.922, 0.949, 1.0),      # #E7EBF2
+    rail_bg=(0.894, 0.914, 0.945, 1.0),       # #E4E9F1
+    pill_bg=(0.980, 0.984, 0.992, 0.94),
+    border=(0.796, 0.827, 0.878, 1.0),        # #CBD3E0
+    border_subtle=(0.863, 0.886, 0.925, 0.95),  # #DCE2EC
     text=(0.094, 0.125, 0.180, 1.0),          # #18202E
     text_muted=(0.400, 0.455, 0.545, 1.0),    # #66748B
     accent=(0.145, 0.388, 0.922, 1.0),        # #2563EB
@@ -182,10 +182,10 @@ def apply_ui_theme(dark: bool = True) -> bool:
     style.popup_rounding = 7.0
     style.scrollbar_rounding = 8.0
     style.grab_rounding = 5.0
-    style.tab_rounding = 5.0
+    style.tab_rounding = 6.0
 
     style.window_padding = (12.0, 10.0)
-    style.frame_padding = (9.0, 5.0)
+    style.frame_padding = (10.0, 6.0)
     style.item_spacing = (8.0, 7.0)
     style.item_inner_spacing = (6.0, 4.0)
     style.indent_spacing = 14.0
@@ -197,13 +197,16 @@ def apply_ui_theme(dark: bool = True) -> bool:
     style.frame_border_size = 0.0 if dark else 1.0
     style.popup_border_size = 1.0
     style.tab_bar_border_size = 1.0
+    style.tab_bar_overline_size = 2.0
     style.window_title_align = (0.0, 0.5)
     style.window_menu_button_position = imgui.Dir.none
 
-    bg_hover = (0.192, 0.218, 0.271, 1.0) if dark else (0.867, 0.886, 0.918, 1.0)
-    bg_active = (0.243, 0.275, 0.341, 1.0) if dark else (0.804, 0.831, 0.875, 1.0)
-    title_bg = (0.078, 0.086, 0.106, 1.0) if dark else (0.933, 0.945, 0.965, 1.0)
-    title_act = (0.102, 0.114, 0.141, 1.0) if dark else (0.957, 0.965, 0.980, 1.0)
+    bg_hover = (0.184, 0.212, 0.275, 1.0) if dark else (0.855, 0.878, 0.914, 1.0)
+    bg_active = (0.231, 0.267, 0.341, 1.0) if dark else (0.796, 0.827, 0.875, 1.0)
+    title_bg = (0.059, 0.067, 0.090, 1.0) if dark else (0.914, 0.929, 0.953, 1.0)
+    title_act = (0.086, 0.098, 0.133, 1.0) if dark else (0.949, 0.957, 0.976, 1.0)
+    tab_dim = (0.063, 0.071, 0.094, 1.0) if dark else (0.918, 0.933, 0.957, 1.0)
+    tab_dim_sel = (0.094, 0.106, 0.141, 1.0) if dark else (0.961, 0.969, 0.984, 1.0)
 
     style.set_color_(imgui.Col_.text, pal.text)
     style.set_color_(imgui.Col_.text_disabled, pal.text_muted)
@@ -248,8 +251,12 @@ def apply_ui_theme(dark: bool = True) -> bool:
     style.set_color_(imgui.Col_.tab_hovered, bg_hover)
     style.set_color_(imgui.Col_.tab_selected, pal.card_bg)
     style.set_color_(imgui.Col_.tab_selected_overline, pal.accent)
-    style.set_color_(imgui.Col_.tab_dimmed, title_bg)
-    style.set_color_(imgui.Col_.tab_dimmed_selected, pal.panel_bg)
+    style.set_color_(imgui.Col_.tab_dimmed, tab_dim)
+    style.set_color_(imgui.Col_.tab_dimmed_selected, tab_dim_sel)
+    style.set_color_(
+        imgui.Col_.tab_dimmed_selected_overline,
+        (pal.accent[0], pal.accent[1], pal.accent[2], 0.35),
+    )
 
     style.set_color_(imgui.Col_.plot_histogram, pal.teal)
     style.set_color_(imgui.Col_.plot_histogram_hovered, pal.accent)

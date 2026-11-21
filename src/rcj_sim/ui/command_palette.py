@@ -54,8 +54,9 @@ def _build_commands(
     cmds: list[ImGuiCommand] = [
         ImGuiCommand("Switch to ARENA Studio", "Studio", fa6.ICON_FA_CUBE, "1", lambda: setattr(ui_state, "active_workspace", 0)),
         ImGuiCommand("Switch to PERCEPTION — Vision Node Graph", "Studio", fa6.ICON_FA_DIAGRAM_PROJECT, "2", lambda: (setattr(ui_state, "perception_stage", 0), setattr(ui_state, "active_workspace", 3))),
-        ImGuiCommand("Switch to PERCEPTION — Victim Studio", "Studio", fa6.ICON_FA_CROSSHAIRS, "", lambda: (setattr(ui_state, "perception_stage", 1), setattr(ui_state, "active_workspace", 2))),
-        ImGuiCommand("Switch to PERCEPTION — Dataset & CNN", "Studio", fa6.ICON_FA_BRAIN, "", lambda: (setattr(ui_state, "perception_stage", 2), setattr(ui_state, "active_workspace", 4))),
+        ImGuiCommand("Switch to PERCEPTION — Evolve (Genetic Algorithm)", "Studio", fa6.ICON_FA_DNA, "", lambda: (setattr(ui_state, "perception_stage", 1), setattr(ui_state, "active_workspace", 7))),
+        ImGuiCommand("Switch to PERCEPTION — Victim Studio", "Studio", fa6.ICON_FA_CROSSHAIRS, "", lambda: (setattr(ui_state, "perception_stage", 2), setattr(ui_state, "active_workspace", 2))),
+        ImGuiCommand("Switch to PERCEPTION — Dataset & CNN", "Studio", fa6.ICON_FA_BRAIN, "", lambda: (setattr(ui_state, "perception_stage", 3), setattr(ui_state, "active_workspace", 4))),
         ImGuiCommand("Switch to HARDWARE Studio (CM5 & API)", "Studio", fa6.ICON_FA_MICROCHIP, "3", lambda: setattr(ui_state, "active_workspace", 5)),
         ImGuiCommand("Arena: 3D View Only", "View", fa6.ICON_FA_CUBE, "", lambda: _set_arena_mode(0)),
         ImGuiCommand("Arena: 2D Maze Editor Only", "View", fa6.ICON_FA_MAP, "", lambda: _set_arena_mode(1)),

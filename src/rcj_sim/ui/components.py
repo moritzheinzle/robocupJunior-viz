@@ -220,3 +220,81 @@ def stat_row(items: list[tuple[str, str, str]]) -> None:
             imgui.pop_style_color(2)
         imgui.end_table()
     imgui.spacing()
+
+
+def _op_pill_tone(op_name: str) -> str:
+    """Map an OpenCV / pipeline op name to a harmonious semantic palette tone."""
+    low = op_name.lower()
+    if any(k in low for k in ("contour", "roi", "detect", "circle", "blob", "crop", "bbox", "victim", "match")):
+        return "ok"
+    if any(k in low for k in ("thresh", "otsu", "canny", "sobel", "laplac", "edge", "adaptive", "mask")):
+        return "warn"
+    if any(k in low for k in ("morph", "erode", "dilate", "open", "close", "kernel")):
+        return "teal"
+    if any(k in low for k in ("gray", "hsv", "lab", "rgb", "bgr", "blur", "gauss", "median", "bilateral", "clahe", "norm")):
+        return "info"
+    if any(k in low for k in ("warp", "undistort", "fisheye", "resize", "flip", "rot", "input", "source")):
+        return "accent"
+    tones = ("accent", "teal", "info", "warn", "ok")
+    return tones[sum(ord(ch) for ch in low) % len(tones)]
+
+
+def _draw_chain_arrow(height: float) -> None:
+    """Draw a crisp vector right-arrow inline between node pills."""
+    pal = get_palette()
+    arrow_w = 12.0
+    p0 = imgui.get_cursor_screen_pos()
+    cy = p0.y + height * 0.5
+    col = imgui.get_color_u32(pal.text_muted)
+    dl = imgui.get_window_draw_list()
+    dl.add_line((p0.x + 1.0, cy), (p0.x + arrow_w - 3.5, cy), col, 1.4)
+    dl.add_triangle_filled(
+        (p0.x + arrow_w - 1.0, cy),
+        (p0.x + arrow_w - 5.5, cy - 3.2),
+        (p0.x + arrow_w - 5.5, cy + 3.2),
+        col,
+    )
+    imgui.dummy((arrow_w, height))
+
+
+def node_chain_pills(ops: list[str]) -> None:
+    """Render a horizontal wrapping flow of colored rounded op pills separated by arrows."""
+    pal = get_palette()
+    if not ops:
+        imgui.text_colored(pal.text_muted, "No pipeline ops")
+        return
+
+    avail_w = max(80.0, imgui.get_content_region_avail().x)
+    pad_x, pad_y = 8.0, 3.0
+    arrow_w = 12.0
+    gap = 4.0
+    cur_x = 0.0
+    dl = imgui.get_window_draw_list()
+    bg_alpha = 0.20 if pal.dark else 0.13
+    bd_alpha = 0.48 if pal.dark else 0.38
+
+    for idx, raw_op in enumerate(ops):
+        label = str(raw_op).strip() or "Op"
+        txt_sz = imgui.calc_text_size(label)
+        pill_w = txt_sz.x + pad_x * 2.0
+        pill_h = txt_sz.y + pad_y * 2.0
+
+        if idx > 0:
+            needed = gap + arrow_w + gap + pill_w
+            if cur_x > 0.0 and (cur_x + needed) > avail_w:
+                cur_x = 0.0
+            else:
+                imgui.same_line(spacing=gap)
+                _draw_chain_arrow(pill_h)
+                imgui.same_line(spacing=gap)
+                cur_x += gap + arrow_w + gap
+
+        col = tone_color(_op_pill_tone(label))
+        p0 = imgui.get_cursor_screen_pos()
+        p1 = (p0.x + pill_w, p0.y + pill_h)
+        dl.add_rect_filled(p0, p1, imgui.get_color_u32((col[0], col[1], col[2], bg_alpha)), pill_h * 0.5)
+        dl.add_rect(p0, p1, imgui.get_color_u32((col[0], col[1], col[2], bd_alpha)), rounding=pill_h * 0.5, thickness=1.0)
+        fg = col if pal.dark else (col[0] * 0.76, col[1] * 0.76, col[2] * 0.76, 1.0)
+        dl.add_text((p0.x + pad_x, p0.y + pad_y), imgui.get_color_u32(fg), label)
+        imgui.dummy((pill_w, pill_h))
+        cur_x += pill_w

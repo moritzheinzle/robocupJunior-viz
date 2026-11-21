@@ -124,6 +124,8 @@ class RenderResources:
 
     eval_snap_tex: moderngl.Texture | None = None
     eval_ann_tex: moderngl.Texture | None = None
+    evolve_preview_tex: moderngl.Texture | None = None
+    last_evolve_preview_key: Any = None
 
     pi_stream_tex: moderngl.Texture | None = None
     cm5_vis_tex: moderngl.Texture | None = None
@@ -180,6 +182,7 @@ class RenderResources:
             self.sim_det_r_tex,
             self.eval_snap_tex,
             self.eval_ann_tex,
+            self.evolve_preview_tex,
             self.pi_stream_tex,
             self.cm5_vis_tex,
         ):

@@ -399,6 +399,8 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 or (ui_state.active_workspace == 3 and ui_state.vision.source_mode in (1, 2, 3))
             )
             eval_active = ui_state.eval_session is not None and not getattr(ui_state.eval_session, "done", True)
+            evolve_sess = ui_state.evolve.session
+            evolve_active = evolve_sess is not None and bool(getattr(evolve_sess.snapshot(), "running", False))
             any_active_work = (
                 robot.auto_explore
                 or ui_state.replay_playing
@@ -409,6 +411,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 or ui_state.dataset_explorer.train_state.training
                 or ui_state.tasks.has_running()
                 or eval_active
+                or evolve_active
                 or ui_state.live_server.running
             )
             if any_active_work:
@@ -773,6 +776,95 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                         else:
                             ui_state.eval_ann_glo = 0
 
+            # Genetic Vision Evolver actions & live champion preview texture sync
+            ev = ui_state.evolve
+            if ev.request_build_benchmark:
+                ev.request_build_benchmark = False
+                from .vision.genetic_evolver import (
+                    build_3d_benchmark_pack,
+                    build_cached_maze_benchmark,
+                    build_synthetic_benchmark_pack,
+                )
+                try:
+                    if ev.benchmark_mode_idx == 0:
+                        ev.samples = build_3d_benchmark_pack(
+                            maze=app.maze,
+                            renderer=app.renderer,
+                            rig=app.rig,
+                            fisheye=app.fisheye,
+                            robot_model=robot_model,
+                            wall_aabbs=app.robot.wall_aabbs,
+                            lighting=app.lighting,
+                            num_samples=int(ev.num_samples),
+                            holdout_frac=float(ev.holdout_frac),
+                        )
+                    elif ev.benchmark_mode_idx == 1:
+                        ev.samples = build_cached_maze_benchmark(
+                            maze=app.maze,
+                            renderer=app.renderer,
+                            rig=app.rig,
+                            wall_aabbs=app.robot.wall_aabbs,
+                            lighting=app.lighting,
+                            fisheye=app.fisheye,
+                            max_sim_s=float(ev.maze_sim_s),
+                            holdout_frac=float(ev.holdout_frac),
+                        )
+                    else:
+                        ev.samples = build_synthetic_benchmark_pack(
+                            num_samples=int(ev.num_samples),
+                            holdout_frac=float(ev.holdout_frac),
+                        )
+                    ev.preview_sample_idx = 0
+                    res.last_evolve_preview_key = None
+                    ev.status_msg = f"Benchmark ready: {len(ev.samples)} labeled samples."
+                except Exception as exc:
+                    ev.status_msg = f"Benchmark build error: {exc}"
+
+            if ev.session is not None:
+                ev_snap = ev.session.snapshot()
+                active_ind = ev_snap.champion
+                if 0 <= ev.selected_pareto_idx < len(ev_snap.pareto_front):
+                    active_ind = ev_snap.pareto_front[ev.selected_pareto_idx]
+
+                if ev.request_load_champion and active_ind is not None:
+                    ev.request_load_champion = False
+                    ev_graph = active_ind.genome.to_vision_graph()
+                    ev_graph.active_calib = app.fisheye
+                    ui_state.vision.active_tab.graph = ev_graph
+                    ui_state.vision.active_tab.name = f"Evolved G{ev_snap.generation}"
+                    ui_state.perception_stage = 0
+                    ui_state.active_workspace = 3
+                    ev.status_msg = f"Loaded Gen {ev_snap.generation} champion into Vision Lab."
+
+                if ev.request_export_cpp and active_ind is not None:
+                    ev.request_export_cpp = False
+                    from .vision.cpp_export import export_graph_to_cpp
+                    cpp_code = export_graph_to_cpp(active_ind.genome.to_vision_graph())
+                    out_cpp = root_dir / "assets" / "vision_pipelines" / "evolved_champion.cpp"
+                    out_cpp.parent.mkdir(parents=True, exist_ok=True)
+                    out_cpp.write_text(cpp_code, encoding="utf-8")
+                    ev.status_msg = f"Exported C++ -> {out_cpp.name} ({len(cpp_code)} bytes)"
+
+                if ev.request_save_json and active_ind is not None:
+                    ev.request_save_json = False
+                    from .vision.graph import save_vision_graph
+                    out_json = root_dir / "assets" / "vision_pipelines" / "evolved_champion.json"
+                    out_json.parent.mkdir(parents=True, exist_ok=True)
+                    save_vision_graph(active_ind.genome.to_vision_graph(), out_json)
+                    ev.status_msg = f"Saved preset -> {out_json.name}"
+
+                if ui_state.active_workspace == 7 and active_ind is not None and ev.samples:
+                    s_idx = max(0, min(ev.preview_sample_idx, len(ev.samples) - 1))
+                    ev.preview_sample_idx = s_idx
+                    prev_key = (id(active_ind.genome), s_idx, ev_snap.generation)
+                    if res.last_evolve_preview_key != prev_key:
+                        res.last_evolve_preview_key = prev_key
+                        from .vision.genetic_evolver import render_champion_preview
+                        prev_bgr, prev_info = render_champion_preview(active_ind.genome, ev.samples[s_idx])
+                        res.evolve_preview_tex = upload_bgr_to_gl_texture(ctx, res.evolve_preview_tex, prev_bgr)
+                        ev.preview_tex_glo = res.evolve_preview_tex.glo
+                        ev.preview_info = prev_info
+
             if actions.center_camera:
                 app.orbit.center_on_maze(app.maze, reset_distance=True)
 
@@ -980,6 +1072,11 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
             impl.render(imgui.get_draw_data())
             glfw.swap_buffers(window)
     finally:
+        if ui_state.evolve.session is not None:
+            try:
+                ui_state.evolve.session.stop()
+            except Exception:
+                pass
         stop_pi_stream_polling(ui_state.pi_calib)
         stop_cm5_vision_polling(ui_state.cm5_vision)
         ui_state.live_server.stop()

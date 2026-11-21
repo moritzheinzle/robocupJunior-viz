@@ -21,6 +21,8 @@ from ...vision_pipeline import (
     load_vision_graph,
     save_vision_graph,
 )
+from ..components import badge, bold_font, mono_font, primary_button, toggle_pill
+from ..theme import fa6, get_palette
 from .file_browser import FileBrowserState, draw_file_browser_modal, open_file_browser
 
 SOURCE_MODES = [
@@ -327,23 +329,76 @@ def _draw_node_params(node: VisionNode) -> None:
     imgui.pop_item_width()
 
 
-def _draw_fitted_image(tex_glo: int, label: str, aspect: float, max_h: float) -> None:
-    imgui.text(label)
-    if tex_glo == 0:
-        imgui.text_disabled("Waiting for frame...")
-        return
-    avail = imgui.get_content_region_avail()
-    aw = max(64.0, avail.x)
-    ah = max(48.0, min(max_h, avail.y))
-    if aw / ah > aspect:
-        img_h = ah
-        img_w = img_h * aspect
-    else:
-        img_w = aw
-        img_h = img_w / aspect
-    cur_x = imgui.get_cursor_pos_x()
-    imgui.set_cursor_pos_x(cur_x + (aw - img_w) * 0.5)
-    imgui.image(imgui.ImTextureRef(tex_glo), (img_w, img_h), uv0=(0, 1), uv1=(1, 0))
+def _live_detection_label(graph: VisionGraph) -> str:
+    """Extract the most relevant live detection/classification string from graph nodes."""
+    priority = ("cognitive_rings", "onnx_classifier", "smiley_algo")
+    for op in priority:
+        for node in graph.nodes.values():
+            if node.op == op and not node.bypass and node.last_info:
+                info = node.last_info.strip()
+                if info and info.lower() not in ("skipped", "none", "-"):
+                    return info
+    return ""
+
+
+def _draw_fitted_image(
+    tex_glo: int,
+    label: str,
+    aspect: float,
+    max_h: float,
+    *,
+    icon: str = "",
+    header_col: tuple[float, float, float, float] | None = None,
+    card_id: str = "##VisionCamCard",
+    dark_theme: bool = True,
+) -> None:
+    pal = get_palette(dark_theme)
+    card_h = max(130.0, max_h)
+    imgui.push_style_color(imgui.Col_.child_bg, pal.canvas_bg)
+    imgui.push_style_color(imgui.Col_.border, pal.border_subtle)
+    imgui.push_style_var(imgui.StyleVar_.window_padding, (10.0, 8.0))
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, 7.0)
+
+    if imgui.begin_child(card_id, (0.0, card_h), imgui.ChildFlags_.borders):
+        hdr = f"{icon}  {label}" if icon else label
+        with bold_font():
+            imgui.text_colored(header_col or pal.text, hdr)
+        imgui.separator()
+
+        avail = imgui.get_content_region_avail()
+        if tex_glo == 0:
+            msg = "Waiting for frame..."
+            ts = imgui.calc_text_size(msg)
+            imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + max(0.0, (avail.x - ts.x) * 0.5))
+            imgui.set_cursor_pos_y(imgui.get_cursor_pos_y() + max(0.0, (avail.y - ts.y) * 0.5))
+            imgui.text_colored(pal.text_muted, msg)
+        else:
+            aw = max(64.0, avail.x)
+            ah = max(48.0, avail.y)
+            safe_aspect = max(0.2, float(aspect))
+            if aw / ah > safe_aspect:
+                img_h = ah
+                img_w = img_h * safe_aspect
+            else:
+                img_w = aw
+                img_h = img_w / safe_aspect
+            cur_x = imgui.get_cursor_pos_x()
+            cur_y = imgui.get_cursor_pos_y()
+            imgui.set_cursor_pos_x(cur_x + (aw - img_w) * 0.5)
+            imgui.set_cursor_pos_y(cur_y + (ah - img_h) * 0.5)
+            p0 = imgui.get_cursor_screen_pos()
+            imgui.image(imgui.ImTextureRef(tex_glo), (img_w, img_h), uv0=(0, 1), uv1=(1, 0))
+            dl = imgui.get_window_draw_list()
+            dl.add_rect(
+                p0,
+                (p0.x + img_w, p0.y + img_h),
+                imgui.get_color_u32(pal.border),
+                rounding=2.0,
+                thickness=1.0,
+            )
+    imgui.end_child()
+    imgui.pop_style_var(2)
+    imgui.pop_style_color(2)
 
 
 def _ensure_editor(state: VisionState) -> None:
@@ -378,103 +433,192 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
     if not imgui.get_io().want_capture_keyboard and imgui.is_key_pressed(imgui.Key.n, False):
         capture_victim = True
 
+    pal = get_palette(dark_theme)
     root_p = Path(__file__).resolve().parents[4]
 
     # ---- WINDOW 1: Dual Camera Displays + ROI Crops ----
     if imgui.begin("Vision Cameras"):
-        imgui.push_item_width(220.0)
-        ch, new_src = imgui.combo("Source##vsrc", src_mode, SOURCE_MODES)
+        # Compact source & mode toolbar
+        imgui.align_text_to_frame_padding()
+        imgui.text_colored(pal.text_muted, f"{fa6.ICON_FA_CAMERA} Source")
+        imgui.same_line(spacing=6.0)
+        imgui.push_item_width(215.0)
+        ch, new_src = imgui.combo("##vsrc", src_mode, SOURCE_MODES)
         imgui.pop_item_width()
         if ch:
             state.source_mode = new_src
             state.graph.set_source_mode(new_src)
 
         if state.source_mode == 0:
-            imgui.same_line()
-            if imgui.button("Next Victim (N)"):
+            imgui.same_line(spacing=8.0)
+            if primary_button("Next Victim (N)", fa6.ICON_FA_SHUFFLE, width=0.0, height=26.0, tone="accent"):
                 capture_victim = True
         elif state.source_mode == 1:
-            imgui.same_line()
-            _, state.dual_show_raw = imgui.checkbox("Show Raw", state.dual_show_raw)
+            imgui.same_line(spacing=8.0)
+            if toggle_pill(
+                "Show Raw",
+                state.dual_show_raw,
+                icon=fa6.ICON_FA_EYE,
+                tone="teal",
+                height=26.0,
+                tooltip="Show raw dual camera feed",
+            ):
+                state.dual_show_raw = not state.dual_show_raw
 
-        imgui.same_line()
-        _, state.inspect_selected_node = imgui.checkbox("Inspect Node", state.inspect_selected_node)
+        imgui.same_line(spacing=8.0)
+        if toggle_pill(
+            "Inspect Node",
+            state.inspect_selected_node,
+            icon=fa6.ICON_FA_MAGNIFYING_GLASS,
+            tone="info",
+            height=26.0,
+            tooltip="Preview the selected node's intermediate output",
+        ):
+            state.inspect_selected_node = not state.inspect_selected_node
 
-        info_parts = [f"ROIs: {state.graph.last_roi_count}", f"Pipeline: {state.graph.last_total_ms:.1f} ms"]
+        # Semantic status badge strip
+        det_lbl = _live_detection_label(state.graph)
+        badge(f"{len(state.graph.nodes)} nodes", tone="neutral", icon=fa6.ICON_FA_CIRCLE_NODES)
+        if det_lbl:
+            imgui.same_line(spacing=6.0)
+            badge(det_lbl, tone="ok", icon=fa6.ICON_FA_CROSSHAIRS)
+        imgui.same_line(spacing=6.0)
+        badge(
+            f"ROIs: {state.graph.last_roi_count}",
+            tone="teal" if state.graph.last_roi_count > 0 else "neutral",
+            icon=fa6.ICON_FA_EXPAND,
+        )
+        imgui.same_line(spacing=6.0)
+        badge(f"{state.graph.last_total_ms:.1f} ms", tone="info", icon=fa6.ICON_FA_CLOCK)
         if state.inspect_selected_node and state.selected_node_id in state.graph.nodes:
             sel_n = state.graph.nodes[state.selected_node_id]
-            info_parts.append(f"Inspecting: {sel_n.title}")
-        imgui.text_colored((0.05, 0.55, 0.82, 1.0), "  |  ".join(info_parts))
+            imgui.same_line(spacing=6.0)
+            badge(f"Inspect: {sel_n.title}", tone="accent", icon=fa6.ICON_FA_EYE)
+
         imgui.separator()
 
         avail = imgui.get_content_region_avail()
         has_rois = len(state.graph.last_rois) > 0 and len(state.roi_crop_glos) > 0
-        roi_strip_h = 98.0 if has_rois else 0.0
-        max_h = max(120.0, avail.y - roi_strip_h - 32.0)
+        roi_strip_h = 112.0 if has_rois else 0.0
+        max_h = max(135.0, avail.y - roi_strip_h - 6.0)
 
         if imgui.begin_table("##VisionCamPair", 2, imgui.TableFlags_.sizing_stretch_same):
             imgui.table_next_row()
             imgui.table_set_column_index(0)
-            _draw_fitted_image(state.left_tex_glo, state.left_label, 4.0 / 3.0, max_h)
+            _draw_fitted_image(
+                state.left_tex_glo,
+                state.left_label,
+                4.0 / 3.0,
+                max_h,
+                icon=fa6.ICON_FA_CAMERA,
+                header_col=pal.info,
+                card_id="##VisionCamLeft",
+                dark_theme=dark_theme,
+            )
             imgui.table_set_column_index(1)
-            _draw_fitted_image(state.right_tex_glo, state.right_label, state.right_aspect, max_h)
+            _draw_fitted_image(
+                state.right_tex_glo,
+                state.right_label,
+                state.right_aspect,
+                max_h,
+                icon=fa6.ICON_FA_DIAGRAM_PROJECT,
+                header_col=pal.teal,
+                card_id="##VisionCamRight",
+                dark_theme=dark_theme,
+            )
             imgui.end_table()
 
         if has_rois:
             imgui.separator()
-            imgui.text("Detected ROI Crops:")
+            with bold_font():
+                imgui.text_colored(pal.text_muted, f"{fa6.ICON_FA_CROSSHAIRS}  Detected ROI Crops")
             n_show = min(len(state.graph.last_rois), len(state.roi_crop_glos), 4)
             if imgui.begin_table("##ROICrops", n_show, imgui.TableFlags_.sizing_stretch_same):
                 imgui.table_next_row()
                 for idx in range(n_show):
                     imgui.table_set_column_index(idx)
                     r = state.graph.last_rois[idx]
-                    imgui.image(imgui.ImTextureRef(state.roi_crop_glos[idx]), (56, 56), uv0=(0, 1), uv1=(1, 0))
-                    imgui.same_line()
-                    imgui.text_disabled(
-                        f"#{idx + 1}\nA:{int(r['area'])}\nAsp:{r['aspect']:.2f}\nC:{r['circ']:.2f}"
-                    )
+                    imgui.push_style_color(imgui.Col_.child_bg, pal.input_bg)
+                    imgui.push_style_color(imgui.Col_.border, pal.border_subtle)
+                    imgui.push_style_var(imgui.StyleVar_.window_padding, (6.0, 6.0))
+                    imgui.push_style_var(imgui.StyleVar_.child_rounding, 6.0)
+                    if imgui.begin_child(f"##roi_card_{idx}", (0.0, 72.0), imgui.ChildFlags_.borders):
+                        p0 = imgui.get_cursor_screen_pos()
+                        imgui.image(imgui.ImTextureRef(state.roi_crop_glos[idx]), (56.0, 56.0), uv0=(0, 1), uv1=(1, 0))
+                        imgui.get_window_draw_list().add_rect(
+                            p0,
+                            (p0.x + 56.0, p0.y + 56.0),
+                            imgui.get_color_u32(pal.border),
+                            rounding=2.0,
+                            thickness=1.0,
+                        )
+                        imgui.same_line(spacing=8.0)
+                        with mono_font():
+                            imgui.text_colored(
+                                pal.text_muted,
+                                f"#{idx + 1}\nA:{int(r['area'])}\nAsp:{r['aspect']:.2f}\nC:{r['circ']:.2f}",
+                            )
+                    imgui.end_child()
+                    imgui.pop_style_var(2)
+                    imgui.pop_style_color(2)
                 imgui.end_table()
     imgui.end()
 
     # ---- WINDOW 2: 2D OpenCV Node Graph ----
     if imgui.begin("Vision Node Graph"):
+        # Clean prototype tab bar
         close_idx: int | None = None
         for idx, tab in enumerate(state.tabs):
             if idx > 0:
-                imgui.same_line()
+                imgui.same_line(spacing=5.0)
             is_act = idx == state.active_tab_idx
             if is_act:
-                imgui.push_style_color(imgui.Col_.button, (0.24, 0.26, 0.30, 1.0) if not dark_theme else (0.27, 0.34, 0.44, 1.0))
-                imgui.push_style_color(imgui.Col_.text, (0.98, 0.98, 0.96, 1.0))
-            if imgui.button(f"{tab.name}##vtab{idx}"):
+                imgui.push_style_color(imgui.Col_.button, pal.accent)
+                imgui.push_style_color(imgui.Col_.button_hovered, pal.accent_hover)
+                imgui.push_style_color(imgui.Col_.button_active, pal.accent)
+                imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
+            if imgui.button(f"{fa6.ICON_FA_DIAGRAM_PROJECT}  {tab.name}##vtab{idx}"):
                 state.active_tab_idx = idx
             if is_act:
-                imgui.pop_style_color(2)
+                imgui.pop_style_color(4)
             if len(state.tabs) > 1:
                 imgui.same_line(spacing=2.0)
-                if imgui.small_button(f"x##vtabc{idx}"):
+                if imgui.small_button(f"{fa6.ICON_FA_XMARK}##vtabc{idx}"):
                     close_idx = idx
         if close_idx is not None:
             state.close_tab(close_idx)
-        imgui.same_line()
-        if imgui.small_button("+ Tab"):
+
+        imgui.same_line(spacing=8.0)
+        if imgui.small_button(f"{fa6.ICON_FA_PLUS} Tab"):
             state.add_tab(clone_current=False)
-        imgui.same_line()
-        if imgui.small_button("Clone"):
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("New prototype graph tab")
+        imgui.same_line(spacing=4.0)
+        if imgui.small_button(f"{fa6.ICON_FA_CLONE} Clone"):
             state.add_tab(clone_current=True)
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Clone active graph into a new tab")
+
+        if state.status_msg:
+            imgui.same_line(spacing=10.0)
+            st_tone = "err" if "err" in state.status_msg.lower() else "info"
+            badge(state.status_msg, tone=st_tone)
+
         imgui.separator()
 
-        if imgui.button("+ Add Node"):
+        # Streamlined graph & I/O toolbar
+        if primary_button("Add Node", fa6.ICON_FA_PLUS, width=0.0, height=26.0, tone="accent"):
             imgui.open_popup("##AddVisionNodePopup")
         if imgui.begin_popup("##AddVisionNodePopup"):
             _draw_add_node_menu(state, (260.0, 160.0))
             imgui.end_popup()
 
-        imgui.same_line()
-        imgui.push_item_width(185.0)
+        imgui.same_line(spacing=6.0)
+        imgui.push_item_width(178.0)
         p_ch, new_p = imgui.combo("##PresetCombo", state.preset_idx, VISION_PRESETS)
         imgui.pop_item_width()
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Load built-in pipeline preset")
         if p_ch:
             state.preset_idx = new_p
             state.graph = build_preset_graph(new_p)
@@ -483,24 +627,30 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
             state.pending_fit = True
             state.status_msg = f"Preset: {VISION_PRESETS[new_p]}"
 
-        imgui.same_line()
-        if imgui.button("Fit View"):
+        imgui.same_line(spacing=6.0)
+        if imgui.button(f"{fa6.ICON_FA_EXPAND} Fit##vis_fit", (0.0, 26.0)):
             state.pending_fit = True
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Fit node graph to viewport")
 
-        imgui.same_line()
-        imgui.push_item_width(135.0)
+        imgui.same_line(spacing=10.0)
+        imgui.push_item_width(130.0)
         _, state.preset_name = imgui.input_text("##PresetName", state.preset_name)
         imgui.pop_item_width()
+
         presets_dir = root_p / "assets" / "vision_pipelines"
-        imgui.same_line()
-        if imgui.button("Save"):
+        imgui.same_line(spacing=5.0)
+        if imgui.button(f"{fa6.ICON_FA_FLOPPY_DISK} Save JSON##vis_save", (0.0, 26.0)):
             try:
                 save_vision_graph(state.graph, presets_dir / state.preset_name)
                 state.status_msg = f"Saved {state.preset_name}"
             except Exception as exc:
                 state.status_msg = f"Save err: {exc}"
-        imgui.same_line()
-        if imgui.button("Load"):
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Save current graph to JSON")
+
+        imgui.same_line(spacing=5.0)
+        if imgui.button(f"{fa6.ICON_FA_FOLDER_OPEN} Load JSON##vis_load", (0.0, 26.0)):
             try:
                 state.graph = load_vision_graph(presets_dir / state.preset_name)
                 state.source_mode = state.graph.get_source_mode()
@@ -508,8 +658,11 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
                 state.status_msg = f"Loaded {state.preset_name}"
             except Exception as exc:
                 state.status_msg = f"Load err: {exc}"
-        imgui.same_line()
-        if imgui.button("Browse...##vis_io"):
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Load graph from JSON filename")
+
+        imgui.same_line(spacing=4.0)
+        if imgui.button(f"{fa6.ICON_FA_SLIDERS}##vis_io", (0.0, 26.0)):
             presets_dir.mkdir(parents=True, exist_ok=True)
 
             def _on_pick_graph(rel_p: str) -> None:
@@ -531,16 +684,22 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
                 extensions=(".json",),
                 on_select=_on_pick_graph,
             )
-        imgui.same_line()
-        if imgui.button("Export C++"):
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Browse saved vision pipeline JSON files")
+
+        imgui.same_line(spacing=8.0)
+        if imgui.button(f"{fa6.ICON_FA_FILE_CODE} Export C++", (0.0, 26.0)):
             try:
                 cpp_name = Path(state.preset_name).stem + ".cpp"
                 export_graph_to_cpp(state.graph, presets_dir / cpp_name)
                 state.status_msg = f"Exported {cpp_name}"
             except Exception as exc:
                 state.status_msg = f"C++ err: {exc}"
-        imgui.same_line()
-        if imgui.button("Deploy C++ -> CM5"):
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Export graph to standalone OpenCV C++ code")
+
+        imgui.same_line(spacing=6.0)
+        if primary_button("Deploy CM5", fa6.ICON_FA_MICROCHIP, width=0.0, height=26.0, tone="teal"):
             state.status_msg = "Deploying C++ to CM5..."
             g_snap = VisionGraph.from_dict(state.graph.to_dict())
 
@@ -551,28 +710,26 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
                     state.status_msg = f"CM5 deploy err: {exc}"
 
             threading.Thread(target=_bg_deploy, daemon=True).start()
-
-        if state.status_msg:
-            imgui.same_line()
-            imgui.text_disabled(state.status_msg)
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Export & deploy C++ pipeline directly to Raspberry Pi CM5")
 
         _ensure_editor(state)
         ed.set_current_editor(state.editor_ctx)
 
         if not dark_theme:
-            ed.push_style_color(ed.StyleColor.bg, imgui.ImVec4(0.96, 0.95, 0.93, 1.0))
-            ed.push_style_color(ed.StyleColor.grid, imgui.ImVec4(0.86, 0.85, 0.82, 0.85))
-            ed.push_style_color(ed.StyleColor.node_bg, imgui.ImVec4(0.99, 0.98, 0.97, 0.97))
-            ed.push_style_color(ed.StyleColor.node_border, imgui.ImVec4(0.76, 0.75, 0.72, 1.0))
+            ed.push_style_color(ed.StyleColor.bg, imgui.ImVec4(*pal.canvas_bg))
+            ed.push_style_color(ed.StyleColor.grid, imgui.ImVec4(0.84, 0.86, 0.90, 0.85))
+            ed.push_style_color(ed.StyleColor.node_bg, imgui.ImVec4(pal.card_bg[0], pal.card_bg[1], pal.card_bg[2], 0.98))
+            ed.push_style_color(ed.StyleColor.node_border, imgui.ImVec4(*pal.border))
         else:
-            ed.push_style_color(ed.StyleColor.bg, imgui.ImVec4(0.06, 0.09, 0.16, 1.0))
-            ed.push_style_color(ed.StyleColor.grid, imgui.ImVec4(0.16, 0.21, 0.29, 0.85))
-            ed.push_style_color(ed.StyleColor.node_bg, imgui.ImVec4(0.12, 0.16, 0.23, 0.96))
-            ed.push_style_color(ed.StyleColor.node_border, imgui.ImVec4(0.24, 0.30, 0.39, 1.0))
-        ed.push_style_color(ed.StyleColor.hov_node_border, imgui.ImVec4(0.05, 0.65, 0.91, 1.0))
-        ed.push_style_color(ed.StyleColor.sel_node_border, imgui.ImVec4(0.01, 0.52, 0.78, 1.0))
-        ed.push_style_color(ed.StyleColor.hov_link_border, imgui.ImVec4(0.05, 0.65, 0.91, 1.0))
-        ed.push_style_color(ed.StyleColor.sel_link_border, imgui.ImVec4(0.95, 0.62, 0.12, 1.0))
+            ed.push_style_color(ed.StyleColor.bg, imgui.ImVec4(*pal.canvas_bg))
+            ed.push_style_color(ed.StyleColor.grid, imgui.ImVec4(0.15, 0.17, 0.22, 0.85))
+            ed.push_style_color(ed.StyleColor.node_bg, imgui.ImVec4(pal.card_bg[0], pal.card_bg[1], pal.card_bg[2], 0.96))
+            ed.push_style_color(ed.StyleColor.node_border, imgui.ImVec4(*pal.border))
+        ed.push_style_color(ed.StyleColor.hov_node_border, imgui.ImVec4(*pal.info))
+        ed.push_style_color(ed.StyleColor.sel_node_border, imgui.ImVec4(*pal.accent))
+        ed.push_style_color(ed.StyleColor.hov_link_border, imgui.ImVec4(*pal.info))
+        ed.push_style_color(ed.StyleColor.sel_link_border, imgui.ImVec4(*pal.warn))
 
         ed.push_style_var(ed.StyleVar.node_rounding, 8.0)
         ed.push_style_var(ed.StyleVar.node_border_width, 1.5)
@@ -616,23 +773,26 @@ def draw_vision_tab(state: VisionState, dark_theme: bool = False) -> bool:
             dl.add_circle_filled((dot_sp.x + 5.0, dot_sp.y + 8.0), 4.5, imgui.get_color_u32(hcol))
             imgui.dummy((12.0, 14.0))
             imgui.same_line(spacing=4.0)
-            imgui.text_colored(hcol, node.title)
+            with bold_font():
+                imgui.text_colored(hcol, node.title)
             if node.inputs and node.outputs:
                 imgui.same_line()
                 was_bypass = node.bypass
                 if was_bypass:
-                    imgui.push_style_color(imgui.Col_.button, (0.85, 0.50, 0.12, 1.0))
+                    imgui.push_style_color(imgui.Col_.button, pal.warn)
+                    imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
                 if imgui.small_button(f"B##b{node.id}"):
                     node.bypass = not node.bypass
                     state.graph.mark_dirty()
                 if was_bypass:
-                    imgui.pop_style_color()
+                    imgui.pop_style_color(2)
             if node.op not in ("source", "output"):
                 imgui.same_line()
-                if imgui.small_button(f"x##d{node.id}"):
+                if imgui.small_button(f"{fa6.ICON_FA_XMARK}##d{node.id}"):
                     to_delete.append(node.id)
             if node.last_info:
-                imgui.text_colored((0.18, 0.78, 0.48, 1.0), node.last_info)
+                with mono_font():
+                    imgui.text_colored(pal.ok, node.last_info)
 
             max_pins = max(len(node.inputs), len(node.outputs))
             for idx in range(max_pins):

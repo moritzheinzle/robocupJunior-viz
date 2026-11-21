@@ -14,6 +14,7 @@ from ..pi_calib_hub import PiCalibState
 from ..victim_presets import list_victim_presets
 from ..vision_pipeline import VISION_PRESETS, VisionGraph, build_preset_graph, load_vision_graph
 from .panels.dataset_panel import DatasetExplorerState
+from .panels.evolve_panel import EvolveUIState
 from .panels.file_browser import FileBrowserState
 from .panels.maze_2d_view import Editor2DState
 from .panels.vision_ui import VisionState
@@ -232,6 +233,7 @@ class UIState:
     live_server: LiveRunServer = field(default_factory=LiveRunServer)
     dataset_explorer: DatasetExplorerState = field(default_factory=DatasetExplorerState)
     vision: VisionState = field(default_factory=VisionState)
+    evolve: EvolveUIState = field(default_factory=EvolveUIState)
     pi_calib: PiCalibState = field(default_factory=PiCalibState)
     cm5_vision: CM5VisionState = field(default_factory=CM5VisionState)
     dark_theme: bool = True
