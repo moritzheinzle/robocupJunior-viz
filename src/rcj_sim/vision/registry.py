@@ -110,6 +110,85 @@ EvalFn = Callable[[VisionNode, EvalContext], np.ndarray | None]
 CppEmitFn = Callable[[VisionNode, CppEmitContext], None]
 
 
+ParamSpec = dict[str, Any]
+
+
+def int_param(min: int, max: int, step: int = 1, *, label: str | None = None,
+              odd: bool = False, visible_if: dict[str, Any] | None = None) -> ParamSpec:
+    """Integer slider spec. ``odd`` marks kernel sizes that must be odd."""
+    return _mk("int", min, max, step, label, odd, visible_if)
+
+
+def float_param(min: float, max: float, step: float = 0.01, *, label: str | None = None,
+                visible_if: dict[str, Any] | None = None) -> ParamSpec:
+    """Float slider spec."""
+    return _mk("float", min, max, step, label, False, visible_if)
+
+
+def bool_param(*, label: str | None = None, visible_if: dict[str, Any] | None = None) -> ParamSpec:
+    """Checkbox spec."""
+    return _mk("bool", None, None, None, label, False, visible_if)
+
+
+def str_param(*, label: str | None = None, visible_if: dict[str, Any] | None = None) -> ParamSpec:
+    """Free text spec (e.g. file path)."""
+    return _mk("str", None, None, None, label, False, visible_if)
+
+
+def enum_param(labels: list[str], values: list[Any] | None = None, *, label: str | None = None,
+               visible_if: dict[str, Any] | None = None) -> ParamSpec:
+    """Enum spec. ``values`` defaults to the indices 0..n-1 (int-coded enums)."""
+    vals = list(range(len(labels))) if values is None else list(values)
+    out = _mk("enum", None, None, None, label, False, visible_if)
+    out["options"] = [{"value": v, "label": lb} for v, lb in zip(vals, labels)]
+    return out
+
+
+def _mk(kind, lo, hi, step, label, odd, visible_if) -> ParamSpec:
+    out: ParamSpec = {"type": kind}
+    if lo is not None:
+        out.update(min=lo, max=hi, step=step)
+    if odd:
+        out["odd"] = True
+    if label:
+        out["label"] = label
+    if visible_if:
+        # {"param": name, "in": [values]}: widget only shown while that param has one of the values
+        out["visible_if"] = visible_if
+    return out
+
+
+def validate_params_spec(op: str, default_params: dict[str, Any], params_spec: dict[str, ParamSpec]) -> list[str]:
+    """Return a list of problems between default_params and params_spec (empty when consistent)."""
+    errs: list[str] = []
+    for k in default_params:
+        if k not in params_spec:
+            errs.append(f"{op}.{k}: missing spec")
+    for k, sp in params_spec.items():
+        if k not in default_params:
+            errs.append(f"{op}.{k}: spec without default")
+            continue
+        v, t = default_params[k], sp.get("type")
+        if t == "bool":
+            ok = isinstance(v, bool)
+        elif t == "int":
+            ok = isinstance(v, int) and not isinstance(v, bool) and sp["min"] <= v <= sp["max"]
+        elif t == "float":
+            ok = isinstance(v, (int, float)) and not isinstance(v, bool) and sp["min"] <= v <= sp["max"]
+        elif t == "enum":
+            ok = v in [o["value"] for o in sp.get("options", [])]
+        elif t == "str":
+            ok = isinstance(v, str)
+        else:
+            ok = False
+        if not ok:
+            errs.append(f"{op}.{k}: default {v!r} invalid for spec {sp}")
+        vi = sp.get("visible_if")
+        if vi and vi.get("param") not in default_params:
+            errs.append(f"{op}.{k}: visible_if refers to unknown param")
+    return errs
+
+
 @dataclass
 class NodeSpec:
     """Metadata and execution/export hooks for a registered VisionGraph node."""
@@ -122,6 +201,7 @@ class NodeSpec:
     default_params: dict[str, Any]
     eval_fn: EvalFn
     cpp_emit_fn: CppEmitFn | None = None
+    params_spec: dict[str, ParamSpec] = field(default_factory=dict)
 
     def as_catalog_tuple(
         self,
@@ -148,6 +228,7 @@ def register_node(
     outputs: list[tuple[str, str]],
     default_params: dict[str, Any] | None = None,
     cpp_emit_fn: CppEmitFn | None = None,
+    params_spec: dict[str, ParamSpec] | None = None,
 ) -> Callable[[EvalFn], EvalFn]:
     """Decorator to register a vision node implementation in NODE_REGISTRY."""
 
@@ -161,6 +242,7 @@ def register_node(
             default_params=dict(default_params or {}),
             eval_fn=fn,
             cpp_emit_fn=cpp_emit_fn,
+            params_spec=dict(params_spec or {}),
         )
         if op not in NODE_REGISTRY:
             _NODE_ORDER.append(op)
