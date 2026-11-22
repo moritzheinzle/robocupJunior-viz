@@ -25,7 +25,6 @@ import {
   Switch,
   Table,
   Tabs,
-  Toaster,
   Tooltip,
   chartSeries,
   mazeTiles,
@@ -447,7 +446,6 @@ export function Gallery() {
           </div>
         </Block>
       </main>
-      <Toaster />
     </div>
   )
 }
