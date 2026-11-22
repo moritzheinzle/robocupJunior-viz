@@ -101,7 +101,7 @@ def read_metrics(run_dir: Path, since: int = 0) -> tuple[list[dict[str, Any]], i
         return [], since
     out: list[dict[str, Any]] = []
     n = 0
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8", errors="replace") as f:
         for raw in f:
             if not raw.endswith("\n"):
                 break
@@ -109,9 +109,14 @@ def read_metrics(run_dir: Path, since: int = 0) -> tuple[list[dict[str, Any]], i
             if n <= since:
                 continue
             try:
-                out.append(json.loads(raw))
+                row = json.loads(raw)
             except ValueError:
                 log.warning("skipping corrupt metrics line %d in %s", n, path)
+                continue
+            if isinstance(row, dict):
+                out.append(row)
+            else:
+                log.warning("skipping non-object metrics line %d in %s", n, path)
     return out, max(n, since)
 
 
@@ -184,17 +189,56 @@ class RunStore:
         index: dict[str, RunRecord] = {}
         for p in self.root.iterdir():
             f = p / "run.json"
-            if not f.is_file():
+            if p.is_symlink() or p.name.startswith(".") or not f.is_file():
                 continue
             try:
-                rec = RunRecord.model_validate_json(f.read_text(encoding="utf-8"))
+                rec = RunRecord.model_validate_json(f.read_text(encoding="utf-8", errors="replace"))
             except (OSError, ValueError) as exc:
-                log.warning("skipping unreadable run %s: %s", p.name, exc)
-                continue
+                rec = self._salvage(p, f)
+                if rec is None:
+                    log.warning("skipping unreadable run %s: %s", p.name, exc)
+                    continue
+                log.warning("run %s has an incomplete run.json, showing it with defaults: %s", p.name, exc)
+            if rec.id != p.name:
+                rec = rec.model_copy(update={"id": p.name})  # the directory name is the identity
             index[p.name] = rec
         with self._lock:
             self._index = index
         return len(index)
+
+    @staticmethod
+    def _salvage(run_dir: Path, run_json: Path) -> RunRecord | None:
+        """Best-effort record from a ``run.json`` with missing or invalid fields (None if it is not a JSON object)."""
+        try:
+            raw = json.loads(run_json.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(raw, dict):
+            return None
+        parts = run_dir.name.split("_")
+        data: dict[str, Any] = {"id": run_dir.name}
+        data["kind"] = raw["kind"] if isinstance(raw.get("kind"), str) and raw["kind"] else (parts[1] if len(parts) >= 3 else "unknown")
+        data["created"] = raw["created"] if isinstance(raw.get("created"), (int, float)) else run_json.stat().st_mtime
+        for key, typ in (("name", str), ("notes", str), ("config", dict), ("summary", dict), ("inputs", dict), ("tags", list), ("parents", list)):
+            if isinstance(raw.get(key), typ):
+                data[key] = raw[key]
+        if raw.get("status") in ("running", "succeeded", "failed", "cancelled"):
+            data["status"] = raw["status"]
+        if isinstance(raw.get("ended"), (int, float)):
+            data["ended"] = raw["ended"]
+        if isinstance(raw.get("git"), dict):
+            data["git"] = {k: v for k, v in raw["git"].items() if k in ("sha", "dirty")}
+        for _ in range(3):  # drop whichever field still fails validation
+            try:
+                return RunRecord.model_validate(data)
+            except ValueError as exc:
+                bad = {str(e["loc"][0]) for e in getattr(exc, "errors", lambda: [])() if e.get("loc")}
+                bad -= {"id", "kind", "created"}
+                if not bad:
+                    return None
+                for k in bad:
+                    data.pop(k, None)
+        return None
 
     def mark_interrupted(self) -> list[str]:
         """Runs still ``running`` at server start belong to jobs that died with the previous process."""
@@ -264,11 +308,24 @@ class RunStore:
         return new
 
     def delete(self, run_id: str) -> None:
+        """Remove a run directory. Refuses running runs and never touches anything outside the runs root."""
         with self._lock:
             rec = self._index[run_id]
             if rec.status == "running":
                 raise RuntimeError("run is still running")
-            shutil.rmtree(self.root / run_id, ignore_errors=True)
+            target = self.root / run_id
+            root = self.root.resolve()
+            if "/" in run_id or "\\" in run_id or run_id in ("", ".", ".."):
+                raise RuntimeError(f"refusing to delete unsafe run id {run_id!r}")
+            if target.is_symlink():
+                target.unlink()  # drop the link only, never follow it
+            elif target.exists():
+                if target.resolve().parent != root:
+                    raise RuntimeError("refusing to delete a directory outside the runs root")
+                # rename first (atomic) so a half-failed rmtree never leaves a run that looks alive
+                trash = self.root / f".deleting_{run_id}_{secrets.token_hex(3)}"
+                os.replace(target, trash)
+                shutil.rmtree(trash, ignore_errors=True)
             del self._index[run_id]
         self._changed(run_id, "deleted")
 
@@ -314,6 +371,43 @@ class RunStore:
             out.append(r.model_copy(deep=True))
         out.sort(key=lambda r: (r.created, r.id), reverse=True)
         return out
+
+    def query(
+        self,
+        *,
+        kind: str | None = None,
+        tag: str | None = None,
+        status: str | None = None,
+        q: str | None = None,
+        limit: int = 50,
+        cursor: tuple[float, str] | None = None,
+    ) -> tuple[list[RunRecord], int, tuple[float, str] | None]:
+        """Filtered, newest-first page from the in-memory index (no disk access).
+
+        Returns ``(items, total_matching, next_cursor)``. ``cursor`` is the ``(created, id)`` of the last item of the
+        previous page: ordering is the total order ``(created, id)`` descending, so pages stay stable while runs are
+        added. Only the returned page is copied."""
+        needle = q.lower() if q else None
+        with self._lock:
+            recs = list(self._index.values())
+        hits = []
+        for r in recs:
+            if kind and r.kind != kind:
+                continue
+            if status and r.status != status:
+                continue
+            if tag and tag not in r.tags:
+                continue
+            if needle and not any(needle in s.lower() for s in (r.id, r.name, r.notes, *r.tags)):
+                continue
+            hits.append(r)
+        hits.sort(key=lambda r: (r.created, r.id), reverse=True)
+        total = len(hits)
+        if cursor is not None:
+            hits = [r for r in hits if (r.created, r.id) < cursor]
+        page = hits[:limit]
+        nxt = (page[-1].created, page[-1].id) if len(hits) > limit and page else None
+        return [r.model_copy(deep=True) for r in page], total, nxt
 
     def metrics(self, run_id: str, since: int = 0) -> tuple[list[dict[str, Any]], int]:
         return read_metrics(self.run_dir(run_id), since)
