@@ -26,6 +26,7 @@ from .data_api import register_data
 from .data_generate import register_data_generate
 from .datasets_api import register_datasets
 from .eval_api import register_eval
+from .evolve_api import register_evolve
 from .tester_api import register_tester
 from .train_api import register_train
 from .maze_api import register_maze
@@ -137,6 +138,7 @@ def create_app(
     register_train(app, engine, settings, runs)
     register_tester(app, engine, runs, dataset_store)
     register_vision(app, engine, tabs, allowed_roots, dataset_store)
+    register_evolve(app, engine, tabs, allowed_roots)
     register_maze(app, engine, settings, state_dir, allowed_roots)
     register_runs(app, runs)
     register_eval(app, engine, runs)

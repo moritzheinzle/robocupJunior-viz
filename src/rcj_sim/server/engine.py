@@ -25,6 +25,7 @@ from ..core.sim_tick import step_sim
 from .arena_streams import ARENA_SPECS, STREAM_CAM_L, STREAM_CAM_R, STREAM_MAIN, ArenaStreams
 from .data_streams import DATA_SPECS, DataStreams
 from .detection import DetectionService
+from .evolve_service import EvolveService
 from .jobs import GL_BUDGET_IDLE_S, GL_BUDGET_INTERACTIVE_S, JobManager
 from .streams import StreamHub
 from .topics import TopicBus
@@ -198,6 +199,7 @@ class Engine:
         self.arena_apply: Callable[..., None] | None = None
         self._arena_applied: tuple | None = None
         self.jobs = JobManager(self.topics, on_gl_call=self.call, wake=self._wake.set)
+        self.evolve = EvolveService(self.hub, self.jobs, self._wake.set)
         self._cmds: queue.SimpleQueue[tuple[Callable[[AppContext], Any], Future]] = queue.SimpleQueue()
         self._thread: threading.Thread | None = None
         self._ready = threading.Event()
@@ -239,6 +241,7 @@ class Engine:
         self.hub.close()
         self.detection.close()
         self.vision.close()
+        self.evolve.close()
 
     def __enter__(self) -> Engine:
         return self.start()
@@ -468,3 +471,7 @@ class Engine:
                 self.vision.tick(app)
             except Exception:
                 log.exception("vision stream tick failed")
+            try:
+                self.evolve.tick()
+            except Exception:
+                log.exception("evolve stream tick failed")
