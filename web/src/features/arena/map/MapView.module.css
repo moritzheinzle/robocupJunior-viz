@@ -1,10 +1,39 @@
+.wrap {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+}
+
+.toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: 40px;
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .root {
   position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--surface);
   cursor: grab;
   touch-action: none;
 }
@@ -17,31 +46,4 @@
   position: absolute;
   inset: 0;
   display: block;
-}
-
-.floors {
-  position: absolute;
-  left: var(--space-2);
-  top: var(--space-2);
-  background: var(--bg);
-}
-
-.fit {
-  position: absolute;
-  right: var(--space-2);
-  top: var(--space-2);
-  background: var(--bg);
-}
-
-.hint {
-  position: absolute;
-  left: var(--space-2);
-  bottom: var(--space-2);
-  padding: 4px var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  pointer-events: none;
 }

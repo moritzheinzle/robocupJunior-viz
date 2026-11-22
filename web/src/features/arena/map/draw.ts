@@ -1,4 +1,4 @@
-import { mazeLines, mazeTiles, rampColor, victimTypes } from '../../../ds/data-colors'
+import { mazeLines, mazeTiles, victimTypes } from '../../../ds/data-colors'
 import type { ResolvedTheme } from '../../../ds/theme'
 import { DELTA, DIRS, WALL_BIT, type Dir, type MapModel, type MapTile } from './model'
 
@@ -95,6 +95,7 @@ export function drawMap(
 ): void {
   const { palette: pal, theme } = opt
   const lines = mazeLines[theme]
+  const lines0 = mazeLines.light
   const s = view.scale
   ctx.clearRect(0, 0, size.w, size.h)
   ctx.fillStyle = pal.bg
@@ -157,15 +158,32 @@ export function drawMap(
 
   const level = model.floors.find((f) => f.level === opt.floor)
 
-  // SLAM overlay under the walls: visited shading
+  // SLAM overlay under the walls: visited tiles get a neutral dark veil (tiles keep rule colours in both themes)
   if (opt.showOverlay && overlay) {
-    ctx.fillStyle = rampColor(0.55, theme)
-    ctx.globalAlpha = 0.22
+    ctx.fillStyle = lines0.wall
+    ctx.globalAlpha = 0.1
     for (const [c, r, f] of overlay.visited) {
       if (f !== opt.floor) continue
       const [x, y] = tileToScreen(view, c, r)
       ctx.fillRect(x, y, s, s)
     }
+    ctx.globalAlpha = 1
+    // ToF-mapped walls: a neutral grey halo that the solid walls are drawn over
+    ctx.strokeStyle = pal.muted
+    ctx.globalAlpha = 0.6
+    ctx.lineCap = 'round'
+    ctx.lineWidth = Math.max(5, s * 0.14)
+    ctx.beginPath()
+    for (const [c, r, f, mask] of overlay.walls) {
+      if (f !== opt.floor) continue
+      for (const d of DIRS) {
+        if (!(mask & WALL_BIT[d])) continue
+        const [x0, y0, x1, y1] = wallSegment(view, c, r, d)
+        ctx.moveTo(x0, y0)
+        ctx.lineTo(x1, y1)
+      }
+    }
+    ctx.stroke()
     ctx.globalAlpha = 1
   }
 
@@ -229,21 +247,8 @@ export function drawMap(
     }
   }
 
-  // SLAM: ToF-mapped walls and mapped victims
+  // SLAM: mapped victims
   if (opt.showOverlay && overlay) {
-    ctx.strokeStyle = rampColor(0.75, theme)
-    ctx.lineWidth = Math.max(2, s * 0.09)
-    ctx.beginPath()
-    for (const [c, r, f, mask] of overlay.walls) {
-      if (f !== opt.floor) continue
-      for (const d of DIRS) {
-        if (!(mask & WALL_BIT[d])) continue
-        const [x0, y0, x1, y1] = wallSegment(view, c, r, d)
-        ctx.moveTo(x0, y0)
-        ctx.lineTo(x1, y1)
-      }
-    }
-    ctx.stroke()
     for (const v of overlay.victims) {
       if (v.floor !== opt.floor) continue
       const d = (v.side || 'N').charAt(0).toUpperCase() as Dir
