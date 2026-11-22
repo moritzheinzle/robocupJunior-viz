@@ -331,3 +331,55 @@ def test_run_without_files_in_detail(client) -> None:
     (h.dir / "artifacts").rmdir()
     d = client.get(f"/api/runs/{h.id}").json()
     assert d["artifacts"] == [] and d["metrics_info"]["rows"] == 0
+
+
+# -- review regressions ------------------------------------------------------------------------------------------------
+
+
+def test_delete_does_not_hold_the_store_lock_while_removing_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import shutil
+    import threading
+
+    store = RunStore(tmp_path / "runs")
+    h = mk(store)
+    real, free = shutil.rmtree, []
+
+    def rmtree(path, **kw):
+        def probe() -> None:
+            got = store._lock.acquire(blocking=False)
+            free.append(got)
+            if got:
+                store._lock.release()
+
+        t = threading.Thread(target=probe)
+        t.start()
+        t.join()
+        real(path, **kw)
+
+    monkeypatch.setattr("rcj_sim.server.runs.shutil.rmtree", rmtree)
+    store.delete(h.id)
+    assert free == [True] and not list((tmp_path / "runs").iterdir())
+
+
+def test_interrupted_delete_is_cleaned_up_on_start(tmp_path: Path) -> None:
+    root = tmp_path / "runs"
+    (root / ".deleting_x_abc" / "artifacts").mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep")
+    (root / ".deleting_link").symlink_to(outside)
+    RunStore(root)
+    assert not (root / ".deleting_x_abc").exists() and (outside / "keep.txt").exists()
+
+
+def test_metrics_info_is_cached_until_the_file_changes(tmp_path: Path) -> None:
+    from rcj_sim.server import runs_query as rq
+    from rcj_sim.server.runs import append_metric
+
+    append_metric(tmp_path, event="epoch", epoch=1)
+    assert rq.metrics_info(tmp_path)["rows"] == 1
+    hits = rq._scan_metrics.cache_info().hits
+    rq.metrics_info(tmp_path)["events"]["tampered"] = 1  # callers get their own copy
+    assert rq._scan_metrics.cache_info().hits == hits + 1 and "tampered" not in rq.metrics_info(tmp_path)["events"]
+    append_metric(tmp_path, event="epoch", epoch=2)
+    assert rq.metrics_info(tmp_path)["rows"] == 2

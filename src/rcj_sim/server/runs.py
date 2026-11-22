@@ -182,6 +182,9 @@ class RunStore:
         self._lock = threading.RLock()
         self._index: dict[str, RunRecord] = {}
         self.root.mkdir(parents=True, exist_ok=True)
+        for p in self.root.glob(".deleting_*"):  # a delete interrupted by a crash
+            if p.is_dir() and not p.is_symlink():
+                shutil.rmtree(p, ignore_errors=True)
         self.rescan()
 
     def rescan(self) -> int:
@@ -309,6 +312,7 @@ class RunStore:
 
     def delete(self, run_id: str) -> None:
         """Remove a run directory. Refuses running runs and never touches anything outside the runs root."""
+        trash: Path | None = None
         with self._lock:
             rec = self._index[run_id]
             if rec.status == "running":
@@ -325,8 +329,9 @@ class RunStore:
                 # rename first (atomic) so a half-failed rmtree never leaves a run that looks alive
                 trash = self.root / f".deleting_{run_id}_{secrets.token_hex(3)}"
                 os.replace(target, trash)
-                shutil.rmtree(trash, ignore_errors=True)
             del self._index[run_id]
+        if trash is not None:  # outside the lock: a big run must not stall every other store call
+            shutil.rmtree(trash, ignore_errors=True)
         self._changed(run_id, "deleted")
 
     def handle(self, run_id: str) -> RunHandle:

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import mimetypes
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -127,6 +129,16 @@ def _is_num(v: Any) -> bool:
 
 
 def metrics_info(run_dir: Path) -> dict[str, Any]:
+    """Row count, keys and events. Cached on the file's size and mtime: the run detail is polled while a job runs."""
+    try:
+        st = (run_dir / "metrics.jsonl").stat()
+    except OSError:
+        return {"rows": 0, "keys": [], "events": {}}
+    return copy.deepcopy(_scan_metrics(run_dir, st.st_size, st.st_mtime_ns))
+
+
+@lru_cache(maxsize=64)
+def _scan_metrics(run_dir: Path, _size: int, _mtime_ns: int) -> dict[str, Any]:
     rows = 0
     keys: set[str] = set()
     events: Counter[str] = Counter()
