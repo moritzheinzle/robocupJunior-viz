@@ -1,0 +1,29 @@
+.track {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--active);
+}
+
+.bar {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary-bg);
+  transition: width var(--dur) var(--ease);
+}
+
+.indeterminate {
+  position: absolute;
+  width: 35%;
+  animation: slide 1.2s var(--ease) infinite;
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
