@@ -356,13 +356,19 @@ class ArenaStreams:
             "fps": self.fps(),
         }
 
+    def note_maze(self, maze: Any) -> int:
+        """Return the current ``maze_rev``, bumping it when ``maze`` is a new object (engine thread)."""
+        if self._maze_ref is not maze:
+            self._maze_ref = maze
+            self.maze_rev += 1
+            self._map_hash = None  # republish ``arena.map`` for the new maze
+        return self.maze_rev
+
     def build_map(self, app: AppContext) -> dict[str, Any]:
         """Compact SLAM map for the client-side 2D view (see :class:`schemas.arena.ArenaMap`)."""
         r = app.robot
         maze = app.maze
-        if self._maze_ref is not maze:
-            self._maze_ref = maze
-            self.maze_rev += 1
+        self.note_maze(maze)
         bits = {"north": 1, "east": 2, "south": 4, "west": 8}
         walls = [
             [int(c), int(rw), int(f), sum(bits.get(side, 0) for side in sides)]
