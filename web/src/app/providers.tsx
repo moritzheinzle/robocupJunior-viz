@@ -14,6 +14,7 @@ function EventsBridge() {
       socket.subscribeTopic('events', (data) => {
         const kind = (data as { kind?: string } | null)?.kind
         if (kind === 'settings.changed') void queryClient.invalidateQueries({ queryKey: ['settings'] })
+        else if (kind === 'datasets.changed') void queryClient.invalidateQueries({ queryKey: ['datasets'] })
         else if (kind === 'runs.changed') void queryClient.invalidateQueries({ queryKey: ['runs'] })
       }),
     [],

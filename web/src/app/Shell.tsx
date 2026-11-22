@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Redirect, Route, Switch, useLocation } from 'wouter'
 import { Arena } from '../features/arena/Arena'
+import { Data, DataCommands } from '../features/data/Data'
 import { Maze } from '../features/maze/Maze'
 import { SectionPlaceholder } from '../features/sections/Placeholder'
 import { setSectionScope } from '../lib/hotkeys'
@@ -29,7 +30,7 @@ export function Shell() {
           <Switch>
             {SECTIONS.map((sec) => (
               <Route key={sec.id} path={`/${sec.id}/*?`}>
-                {sec.id === 'arena' ? <Arena /> : sec.id === 'maze' ? <Maze /> : <SectionPlaceholder section={sec} />}
+                {sec.id === 'arena' ? <Arena /> : sec.id === 'maze' ? <Maze /> : sec.id === 'data' ? <Data /> : <SectionPlaceholder section={sec} />}
               </Route>
             ))}
             <Route>
@@ -39,6 +40,7 @@ export function Shell() {
         </main>
         <StatusBar />
       </div>
+      <DataCommands />
       <Palette />
       <HelpDialog />
       <SettingsDialog />

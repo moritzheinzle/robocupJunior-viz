@@ -101,6 +101,31 @@ async function mazeAction(page, a) {
   await page.waitForTimeout(500)
 }
 
+// Data actions: `dcap` captures a victim view, `drun` starts a long Fast 2D generation and waits for its progress bar,
+// `ddone` runs a short one to completion (its dataset is `shots_demo`, under the gitignored datasets/).
+async function dataAction(page, a) {
+  if (a === 'dcap') {
+    await page.keyboard.press('n')
+    await page.waitForSelector('[data-testid=studio-overlay]', { timeout: 30000 })
+    await page.keyboard.press('n')
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=studio-history] button').length >= 2, undefined, { timeout: 30000 })
+  } else if (a === 'drun' || a === 'ddone') {
+    await page.getByRole('combobox', { name: 'Dataset' }).click()
+    await page.getByRole('option', { name: 'New dataset…' }).click()
+    const name = page.getByRole('textbox', { name: 'New dataset name' })
+    await name.fill('shots_demo')
+    await name.press('Enter')
+    const samples = page.getByRole('textbox', { name: 'Samples' })
+    await samples.fill(a === 'drun' ? '100000' : '300')
+    await samples.press('Enter')
+    await page.waitForTimeout(300)
+    await page.getByTestId('gen-start').click()
+    if (a === 'drun') await page.getByTestId('gen-progress').waitFor({ timeout: 15000 })
+    else await page.getByTestId('gen-result').waitFor({ timeout: 60000 })
+    await page.waitForTimeout(1200)
+  }
+}
+
 const browser = await chromium.launch()
 try {
   for (const theme of themes) {
@@ -148,6 +173,8 @@ try {
           await page.waitForTimeout(800)
         } else if (['tile', 'issues', 'gen', 'open', 'victim', 'paint', 'floor'].includes(a)) {
           await mazeAction(page, a)
+        } else if (['dcap', 'drun', 'ddone'].includes(a)) {
+          await dataAction(page, a)
         } else if (a === 'auto') {
           await page.click('[data-testid=arena-reset]')
           await page.click('[data-testid=arena-auto]')
@@ -159,6 +186,7 @@ try {
       await page.screenshot({ path: file, fullPage: true })
       console.log(file)
       if (acts.includes('auto')) await page.click('[data-testid=arena-auto]') // leave the server idle
+      if (acts.includes('drun')) await page.getByTestId('gen-cancel').click()
       if (split) {
         for (const el of await page.locator('section[id]').all()) {
           const id = await el.getAttribute('id')
