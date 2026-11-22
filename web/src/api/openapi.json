@@ -16,6 +16,9 @@
           "arena": {
             "$ref": "#/components/schemas/ArenaSettings"
           },
+          "data": {
+            "$ref": "#/components/schemas/DataSettings"
+          },
           "robot": {
             "$ref": "#/components/schemas/RobotSettings"
           },
@@ -395,6 +398,121 @@
         "title": "CalibBoard",
         "type": "object"
       },
+      "CaptureResponse": {
+        "properties": {
+          "bbox": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bbox"
+          },
+          "capture_seq": {
+            "title": "Capture Seq",
+            "type": "integer"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "h": {
+            "title": "H",
+            "type": "integer"
+          },
+          "kind": {
+            "default": "victim",
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "lighting": {
+            "$ref": "#/components/schemas/VictimLightingMeta"
+          },
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "ms": {
+            "title": "Ms",
+            "type": "number"
+          },
+          "noise": {
+            "$ref": "#/components/schemas/VictimNoiseMeta"
+          },
+          "noise_applied": {
+            "title": "Noise Applied",
+            "type": "boolean"
+          },
+          "pose": {
+            "$ref": "#/components/schemas/VictimPoseMeta"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "studio_config": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Studio Config"
+          },
+          "victim_id": {
+            "title": "Victim Id",
+            "type": "string"
+          },
+          "victim_subtype": {
+            "title": "Victim Subtype",
+            "type": "string"
+          },
+          "victim_type": {
+            "title": "Victim Type",
+            "type": "string"
+          },
+          "w": {
+            "title": "W",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "capture_seq",
+          "seed",
+          "w",
+          "h",
+          "label",
+          "victim_id",
+          "victim_type",
+          "victim_subtype",
+          "mode",
+          "category",
+          "location",
+          "pose",
+          "lighting",
+          "noise",
+          "noise_applied",
+          "ms"
+        ],
+        "title": "CaptureResponse",
+        "type": "object"
+      },
       "CommandResult": {
         "properties": {
           "ok": {
@@ -404,6 +522,15 @@
           }
         },
         "title": "CommandResult",
+        "type": "object"
+      },
+      "DataSettings": {
+        "properties": {
+          "studio": {
+            "$ref": "#/components/schemas/StudioSettings"
+          }
+        },
+        "title": "DataSettings",
         "type": "object"
       },
       "DeleteResult": {
@@ -1987,6 +2114,90 @@
         "title": "LightingSettings",
         "type": "object"
       },
+      "LightingVarianceSettings": {
+        "properties": {
+          "diffuser_jitter": {
+            "default": true,
+            "title": "Diffuser Jitter",
+            "type": "boolean"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "exposure_max": {
+            "default": 1.85,
+            "maximum": 2.5,
+            "minimum": 0.8,
+            "step": 0.05,
+            "title": "Exposure Max",
+            "type": "number"
+          },
+          "exposure_min": {
+            "default": 1.15,
+            "maximum": 1.5,
+            "minimum": 0.5,
+            "step": 0.05,
+            "title": "Exposure Min",
+            "type": "number"
+          },
+          "kelvin_max": {
+            "default": 7000.0,
+            "maximum": 8500.0,
+            "minimum": 4000.0,
+            "step": 50,
+            "title": "Kelvin Max",
+            "type": "number",
+            "unit": "K"
+          },
+          "kelvin_min": {
+            "default": 3600.0,
+            "maximum": 6000.0,
+            "minimum": 2700.0,
+            "step": 50,
+            "title": "Kelvin Min",
+            "type": "number",
+            "unit": "K"
+          },
+          "led_max": {
+            "default": 3.4,
+            "maximum": 4.5,
+            "minimum": 0.5,
+            "step": 0.05,
+            "title": "Led Max",
+            "type": "number"
+          },
+          "led_min": {
+            "default": 1.1,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "step": 0.05,
+            "title": "Led Min",
+            "type": "number"
+          },
+          "overhead_scale_max": {
+            "default": 1.95,
+            "maximum": 3.0,
+            "minimum": 0.5,
+            "step": 0.05,
+            "title": "Overhead Scale Max",
+            "type": "number",
+            "unit": "x"
+          },
+          "overhead_scale_min": {
+            "default": 0.65,
+            "maximum": 1.5,
+            "minimum": 0.1,
+            "step": 0.05,
+            "title": "Overhead Scale Min",
+            "type": "number",
+            "unit": "x"
+          }
+        },
+        "title": "LightingVarianceSettings",
+        "type": "object"
+      },
       "LightsResult": {
         "properties": {
           "lights": {
@@ -2558,6 +2769,84 @@
         "title": "MetricEntry",
         "type": "object"
       },
+      "NoiseVarianceSettings": {
+        "properties": {
+          "cam_grain_max": {
+            "default": 8.0,
+            "maximum": 25.0,
+            "minimum": 0.0,
+            "step": 0.1,
+            "title": "Cam Grain Max",
+            "type": "number"
+          },
+          "cam_grain_min": {
+            "default": 0.0,
+            "maximum": 15.0,
+            "minimum": 0.0,
+            "step": 0.1,
+            "title": "Cam Grain Min",
+            "type": "number"
+          },
+          "chromatic_max": {
+            "default": 1.0,
+            "maximum": 2.5,
+            "minimum": 0.0,
+            "step": 0.1,
+            "title": "Chromatic Max",
+            "type": "number",
+            "unit": "px"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "jpeg_quality_min": {
+            "default": 85,
+            "maximum": 100.0,
+            "minimum": 40.0,
+            "step": 1,
+            "title": "Jpeg Quality Min",
+            "type": "integer",
+            "unit": "q"
+          },
+          "motion_blur_max": {
+            "default": 3,
+            "maximum": 9.0,
+            "minimum": 0.0,
+            "step": 1,
+            "title": "Motion Blur Max",
+            "type": "integer",
+            "unit": "px"
+          },
+          "surface_noise_max": {
+            "default": 0.45,
+            "maximum": 1.5,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Surface Noise Max",
+            "type": "number"
+          },
+          "surface_noise_min": {
+            "default": 0.0,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Surface Noise Min",
+            "type": "number"
+          },
+          "vignette_max": {
+            "default": 0.25,
+            "maximum": 0.65,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Vignette Max",
+            "type": "number"
+          }
+        },
+        "title": "NoiseVarianceSettings",
+        "type": "object"
+      },
       "ObstacleDoc": {
         "additionalProperties": false,
         "properties": {
@@ -2769,6 +3058,39 @@
           "server_time_ms"
         ],
         "title": "PongMsg",
+        "type": "object"
+      },
+      "PoseRangeSettings": {
+        "properties": {
+          "dist_max_cm": {
+            "default": 14.0,
+            "maximum": 22.0,
+            "minimum": 2.5,
+            "step": 0.1,
+            "title": "Dist Max Cm",
+            "type": "number",
+            "unit": "cm"
+          },
+          "dist_min_cm": {
+            "default": 2.0,
+            "maximum": 14.0,
+            "minimum": 1.5,
+            "step": 0.1,
+            "title": "Dist Min Cm",
+            "type": "number",
+            "unit": "cm"
+          },
+          "yaw_max_deg": {
+            "default": 24.0,
+            "maximum": 45.0,
+            "minimum": 0.0,
+            "step": 1,
+            "title": "Yaw Max Deg",
+            "type": "number",
+            "unit": "deg"
+          }
+        },
+        "title": "PoseRangeSettings",
         "type": "object"
       },
       "RampDoc": {
@@ -3400,6 +3722,62 @@
         "title": "SmileyStyleDoc",
         "type": "object"
       },
+      "SmileyStyleSettings": {
+        "description": "The one shared smiley-style variance config (victim studio and Fast 2D generation).",
+        "properties": {
+          "color_mode": {
+            "default": 0,
+            "enum_labels": {
+              "0": "High-Contrast All",
+              "1": "Dark / Charcoal Only",
+              "2": "Vibrant Colors",
+              "3": "Low-Contrast / Pastel"
+            },
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "step": 1,
+            "title": "Color Mode",
+            "type": "integer"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "rot_max_deg": {
+            "default": 45.0,
+            "maximum": 180.0,
+            "minimum": 0.0,
+            "step": 1,
+            "title": "Rot Max Deg",
+            "type": "number",
+            "unit": "deg"
+          },
+          "stroke_max": {
+            "default": 7.2,
+            "maximum": 9.5,
+            "minimum": 1.5,
+            "step": 0.1,
+            "title": "Stroke Max",
+            "type": "number"
+          },
+          "stroke_min": {
+            "default": 1.6,
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "step": 0.1,
+            "title": "Stroke Min",
+            "type": "number"
+          },
+          "vary_eye_shape": {
+            "default": true,
+            "title": "Vary Eye Shape",
+            "type": "boolean"
+          }
+        },
+        "title": "SmileyStyleSettings",
+        "type": "object"
+      },
       "SpeedBumpDoc": {
         "additionalProperties": false,
         "properties": {
@@ -3646,6 +4024,144 @@
         "title": "StreamUnsubMsg",
         "type": "object"
       },
+      "StudioSettings": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/VictimCategory",
+            "default": "all",
+            "enum_labels": {
+              "all": "All Victims",
+              "cognitive": "Valid Cognitive",
+              "fake": "Fake / Decoys",
+              "smiley": "Valid Smileys"
+            }
+          },
+          "classes_preset": {
+            "default": 2,
+            "enum_labels": {
+              "0": "4-Class CNN (happy/sad/neutral + unknown)",
+              "1": "5-Class CNN (happy/sad/neutral + cognitive + unknown)",
+              "2": "All (Individual Fake Classes)",
+              "3": "Valid Smileys (happy/sad/neutral)",
+              "4": "happy only",
+              "5": "sad only",
+              "6": "neutral only",
+              "7": "Cognitive Targets Only (1-5 rings)",
+              "8": "Unknown / Invalid Geometry Only"
+            },
+            "maximum": 8.0,
+            "minimum": 0.0,
+            "step": 1,
+            "title": "Classes Preset",
+            "type": "integer"
+          },
+          "include_wall_fakes": {
+            "default": false,
+            "title": "Include Wall Fakes",
+            "type": "boolean"
+          },
+          "lighting": {
+            "$ref": "#/components/schemas/LightingVarianceSettings"
+          },
+          "noise": {
+            "$ref": "#/components/schemas/NoiseVarianceSettings"
+          },
+          "pose": {
+            "$ref": "#/components/schemas/PoseRangeSettings"
+          },
+          "smiley": {
+            "$ref": "#/components/schemas/SmileyStyleSettings"
+          },
+          "studio_3tile": {
+            "default": false,
+            "title": "Studio 3Tile",
+            "type": "boolean"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "vary_image": {
+            "default": true,
+            "title": "Vary Image",
+            "type": "boolean"
+          }
+        },
+        "title": "StudioSettings",
+        "type": "object"
+      },
+      "StudioVictim": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "subtype": {
+            "title": "Subtype",
+            "type": "string"
+          },
+          "tile": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Tile",
+            "type": "array"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "wall_side": {
+            "title": "Wall Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "subtype",
+          "tile",
+          "wall_side",
+          "category"
+        ],
+        "title": "StudioVictim",
+        "type": "object"
+      },
+      "StudioVictims": {
+        "properties": {
+          "class_presets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Class Presets",
+            "type": "array"
+          },
+          "victims": {
+            "items": {
+              "$ref": "#/components/schemas/StudioVictim"
+            },
+            "title": "Victims",
+            "type": "array"
+          }
+        },
+        "required": [
+          "victims",
+          "class_presets"
+        ],
+        "title": "StudioVictims",
+        "type": "object"
+      },
       "SubMsg": {
         "properties": {
           "t": {
@@ -3852,6 +4368,16 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VictimCategory": {
+        "enum": [
+          "all",
+          "smiley",
+          "cognitive",
+          "fake"
+        ],
+        "title": "VictimCategory",
+        "type": "string"
+      },
       "VictimDoc": {
         "additionalProperties": false,
         "properties": {
@@ -3952,6 +4478,232 @@
           "subtype"
         ],
         "title": "VictimDoc",
+        "type": "object"
+      },
+      "VictimFrameMeta": {
+        "description": "Meta block of a ``data.victim`` frame and the body of the capture response.",
+        "properties": {
+          "bbox": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bbox"
+          },
+          "capture_seq": {
+            "title": "Capture Seq",
+            "type": "integer"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "h": {
+            "title": "H",
+            "type": "integer"
+          },
+          "kind": {
+            "default": "victim",
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "lighting": {
+            "$ref": "#/components/schemas/VictimLightingMeta"
+          },
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "noise": {
+            "$ref": "#/components/schemas/VictimNoiseMeta"
+          },
+          "noise_applied": {
+            "title": "Noise Applied",
+            "type": "boolean"
+          },
+          "pose": {
+            "$ref": "#/components/schemas/VictimPoseMeta"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "studio_config": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Studio Config"
+          },
+          "victim_id": {
+            "title": "Victim Id",
+            "type": "string"
+          },
+          "victim_subtype": {
+            "title": "Victim Subtype",
+            "type": "string"
+          },
+          "victim_type": {
+            "title": "Victim Type",
+            "type": "string"
+          },
+          "w": {
+            "title": "W",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "capture_seq",
+          "seed",
+          "w",
+          "h",
+          "label",
+          "victim_id",
+          "victim_type",
+          "victim_subtype",
+          "mode",
+          "category",
+          "location",
+          "pose",
+          "lighting",
+          "noise",
+          "noise_applied"
+        ],
+        "title": "VictimFrameMeta",
+        "type": "object"
+      },
+      "VictimLightingMeta": {
+        "properties": {
+          "exposure": {
+            "title": "Exposure",
+            "type": "number"
+          },
+          "kelvin": {
+            "title": "Kelvin",
+            "type": "number"
+          },
+          "led": {
+            "title": "Led",
+            "type": "number"
+          },
+          "surface_noise": {
+            "title": "Surface Noise",
+            "type": "number"
+          }
+        },
+        "required": [
+          "led",
+          "exposure",
+          "kelvin",
+          "surface_noise"
+        ],
+        "title": "VictimLightingMeta",
+        "type": "object"
+      },
+      "VictimNoiseMeta": {
+        "properties": {
+          "chromatic_px": {
+            "title": "Chromatic Px",
+            "type": "number"
+          },
+          "grain": {
+            "title": "Grain",
+            "type": "number"
+          },
+          "jpeg_quality": {
+            "title": "Jpeg Quality",
+            "type": "integer"
+          },
+          "motion_blur_k": {
+            "title": "Motion Blur K",
+            "type": "integer"
+          },
+          "vignette": {
+            "title": "Vignette",
+            "type": "number"
+          }
+        },
+        "required": [
+          "grain",
+          "jpeg_quality",
+          "motion_blur_k",
+          "vignette",
+          "chromatic_px"
+        ],
+        "title": "VictimNoiseMeta",
+        "type": "object"
+      },
+      "VictimPoseMeta": {
+        "properties": {
+          "dist_cm": {
+            "title": "Dist Cm",
+            "type": "number"
+          },
+          "height_cm": {
+            "title": "Height Cm",
+            "type": "number"
+          },
+          "yaw_deg": {
+            "title": "Yaw Deg",
+            "type": "number"
+          }
+        },
+        "required": [
+          "dist_cm",
+          "height_cm",
+          "yaw_deg"
+        ],
+        "title": "VictimPoseMeta",
+        "type": "object"
+      },
+      "VictimPresetNames": {
+        "properties": {
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Names",
+            "type": "array"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "title": "VictimPresetNames",
+        "type": "object"
+      },
+      "VictimPresetSave": {
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "VictimPresetSave",
         "type": "object"
       },
       "WallPosDoc": {
@@ -4111,6 +4863,9 @@
             ],
             "title": "Client"
           },
+          "data_victim_meta": {
+            "$ref": "#/components/schemas/VictimFrameMeta"
+          },
           "event": {
             "discriminator": {
               "mapping": {
@@ -4201,6 +4956,7 @@
           "arena_state",
           "arena_map",
           "arena_meta",
+          "data_victim_meta",
           "jobs",
           "job_detail",
           "job_log",
@@ -4896,6 +5652,206 @@
           }
         },
         "summary": "Get State"
+      }
+    },
+    "/api/data/presets/victim": {
+      "get": {
+        "operationId": "list_presets_api_data_presets_victim_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VictimPresetNames"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Presets"
+      },
+      "post": {
+        "description": "Save the current ``data.studio`` settings under ``body.name``.",
+        "operationId": "save_preset_api_data_presets_victim_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VictimPresetSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VictimPresetNames"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Preset"
+      }
+    },
+    "/api/data/presets/victim/{name}": {
+      "delete": {
+        "operationId": "delete_preset_api_data_presets_victim__name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VictimPresetNames"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Preset"
+      }
+    },
+    "/api/data/presets/victim/{name}/apply": {
+      "post": {
+        "description": "Load a preset and patch ``data.studio`` with it.",
+        "operationId": "apply_preset_api_data_presets_victim__name__apply_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apply Preset"
+      }
+    },
+    "/api/data/studio/capture": {
+      "post": {
+        "description": "Render a new victim view with the current ``data.studio`` settings; the frame goes out on ``data.victim``.",
+        "operationId": "capture_api_data_studio_capture_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "seed",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seed"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Capture"
+      }
+    },
+    "/api/data/studio/victims": {
+      "get": {
+        "description": "The victims of the current maze (for the target picker).",
+        "operationId": "victims_api_data_studio_victims_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioVictims"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Victims"
       }
     },
     "/api/eval": {
