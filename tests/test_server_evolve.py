@@ -340,6 +340,7 @@ def test_pause_resume_burst_and_single_run(client: TestClient, slow_eval: dict) 
     assert wait_for(lambda: detail(client, job)["state"] == "paused", 10)
     done = detail(client, job)["gen_done"]
     time.sleep(0.6)
+    assert client.app.state.engine.jobs.detail(job)["state"] == "paused"  # type: ignore[attr-defined]  # pushed to subscribers
     assert detail(client, job)["gen_done"] == done and detail(client, job)["state"] == "paused"  # nothing new started
     assert client.post(f"/api/evolve/{job}/resume").status_code == 200
     assert wait_for(lambda: detail(client, job)["state"] == "running" and detail(client, job)["gen_done"] > done, 10)

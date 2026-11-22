@@ -62,7 +62,7 @@ export function Chart({ title, data, series, yRange, percent, height = 180, xMax
       legend: { live: true },
       scales: {
         x: { time: false, range: (_u, min, max) => [Math.min(min, 1), Math.max(max, latest.current.xMax || 0, 2)] },
-        y: yRange ? { range: () => yRange } : { range: (_u, min, max) => [Math.max(0, min * 0.9), max * 1.05 || 1] },
+        y: yRange ? { range: () => yRange } : { range: (_u, min, max) => [min < 0 ? min * 1.1 : min * 0.9, max > 0 ? max * 1.05 : max * 0.95 || 1] }, // fitness can be negative
       },
       axes: [
         { stroke: faint, font, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid, width: 1 }, incrs: epochIncrs, values: (_u, vals) => vals.map((v) => String(v)) },

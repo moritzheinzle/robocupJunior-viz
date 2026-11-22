@@ -158,8 +158,8 @@ export function EvolveFollower(): null {
     if (jobId && conn === 'open') void refresh(jobId)
   }, [jobId, conn])
 
-  // The server does not push the moment it reaches `paused` (the publish is rate limited and nothing follows while paused),
-  // so a requested pause or resume is polled until it has happened.
+  // The server pushes `paused` and the resume, but a push can be missed around a reconnect: while a request is open, also
+  // poll, so the button can never stay on "Pausing…".
   useEffect(() => {
     if (!jobId || !pending) return
     const t = setInterval(() => void refresh(jobId), PENDING_POLL_MS)
