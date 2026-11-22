@@ -61,7 +61,11 @@ function ErrorList({ rows, dataset }: { rows: ErrorRow[]; dataset: string }) {
               className={cx(s.errRow, sel === e.id && s.errRowOn)}
               style={{ transform: `translateY(${it.start}px)`, height: ROW }}
               data-testid="error-row"
-              onClick={() => set({ source: 'sample', dataset, sampleId: e.id, classFilter: '' })}
+              onClick={() => {
+                const t = useTester.getState()
+                const samePage = t.dataset === dataset && !t.classFilter // otherwise the page index means something else
+                set({ source: 'sample', dataset, sampleId: e.id, classFilter: '', page: samePage ? t.page : 0 })
+              }}
               title="Inspect this sample in the tester"
             >
               <img src={sampleUrl(dataset, e.id)} alt={`Sample ${e.id}`} loading="lazy" />
@@ -91,6 +95,11 @@ function EvalResults({ runId, done, dataset }: { runId: string; done: boolean; d
   if (!done) return null
   return (
     <div className={s.evalResults} data-testid="eval-results">
+      {sm && (
+        <div className={s.muted} data-testid="eval-source">
+          Results for {sm.model} on {sm.dataset}
+        </div>
+      )}
       {sm && (
         <div className={s.stats}>
           <Stat label="Accuracy" value={(sm.accuracy * 100).toFixed(1)} unit="%" />
