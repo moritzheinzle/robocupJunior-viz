@@ -13,6 +13,7 @@ import moderngl
 import numpy as np
 
 from ...dataset.cnn_trainer import TrainState
+from ...dataset.explorer import write_dataset_files
 from ...vision_pipeline import upload_bgr_to_gl_texture
 from ..tasks import BackgroundTaskManager
 from .file_browser import FileBrowserState, draw_file_browser_modal, open_file_browser
@@ -240,13 +241,7 @@ def _prepare_persist_payload(state: DatasetExplorerState) -> tuple[list[str], li
 
 
 def _write_persist_payload(ds_path: Path, meta_lines: list[str], images: list[np.ndarray], labels: list[str]) -> None:
-    if not ds_path.exists():
-        return
-    (ds_path / "metadata.jsonl").write_text("\n".join(meta_lines) + ("\n" if meta_lines else ""), encoding="utf-8")
-    if images:
-        np.savez_compressed(ds_path / "dataset.npz", images=np.stack(images, axis=0), labels=np.array(labels))
-    else:
-        (ds_path / "dataset.npz").unlink(missing_ok=True)
+    write_dataset_files(ds_path, meta_lines, images, labels)  # native size kept; shared with the web explorer
 
 
 def _persist_dataset(state: DatasetExplorerState, ds_path: Path) -> None:
