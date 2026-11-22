@@ -283,6 +283,13 @@ class StreamHub:
         self._wake()
         return True
 
+    def force(self, key: str) -> None:
+        """Make the next render request of ``key`` a forced keyframe (e.g. after the content changed)."""
+        with self._lock:
+            st = self._streams[key]
+            st.forced = st.keyframe = True
+        self._wake()
+
     def ack(self, client: Any, sid: int, seq: int | None = None) -> bool:  # noqa: ARG002
         with self._lock:
             sub = self._subs.get(sid)

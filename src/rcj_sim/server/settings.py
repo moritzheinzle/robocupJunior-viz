@@ -31,6 +31,7 @@ from .schemas.arena import (
     SceneSettings,
     SignalSettings,
 )
+from .schemas.data import DataSettings
 from .topics import TopicBus
 
 log = logging.getLogger(__name__)
@@ -98,6 +99,7 @@ class AppSettings(_Section):
     schema_version: int = SCHEMA_VERSION
     robot: RobotSettings = Field(default_factory=RobotSettings)
     arena: ArenaSettings = Field(default_factory=ArenaSettings)
+    data: DataSettings = Field(default_factory=DataSettings)
     # Later chunks register their sections here (data, train, eval, evolve, vision, ...).
 
 
