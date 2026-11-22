@@ -55,14 +55,17 @@ export function MapView({ showOverlay = true }: { showOverlay?: boolean }) {
   }, [])
 
   // fit on first layout and whenever the maze changes
+  // refit on maze change and pane resize until the user pans or zooms by hand
+  const manual = useRef(false)
   const fitted = useRef<unknown>(null)
   useEffect(() => {
     if (!model || size.w < 2) return
-    if (fitted.current !== model || view == null) {
+    if (fitted.current !== model) {
       fitted.current = model
-      setView(fitView(model, size.w, size.h))
+      manual.current = false
     }
-  }, [model, size.w, size.h, view])
+    if (!manual.current) setView(fitView(model, size.w, size.h))
+  }, [model, size.w, size.h])
 
   const robotFloor = model && pose ? floorAtHeight(model, pose.y) : 0
   // an out-of-range floor selection (new maze) falls back to the ground floor
@@ -98,6 +101,7 @@ export function MapView({ showOverlay = true }: { showOverlay?: boolean }) {
     const down = (e: PointerEvent) => {
       el.setPointerCapture(e.pointerId)
       drag = { x: e.clientX, y: e.clientY }
+      manual.current = true
     }
     const move = (e: PointerEvent) => {
       if (!drag) return
@@ -111,6 +115,7 @@ export function MapView({ showOverlay = true }: { showOverlay?: boolean }) {
     }
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
+      manual.current = true
       const r = el.getBoundingClientRect()
       const f = Math.exp(-Math.max(-3, Math.min(3, e.deltaY / 100)) * 0.18)
       setView((v) => (v ? zoomAt(v, e.clientX - r.left, e.clientY - r.top, f) : v))
@@ -129,23 +134,29 @@ export function MapView({ showOverlay = true }: { showOverlay?: boolean }) {
     }
   }, [])
 
-  const refit = useCallback(() => model && size.w > 1 && setView(fitView(model, size.w, size.h)), [model, size])
+  const refit = useCallback(() => {
+    manual.current = false
+    if (model && size.w > 1) setView(fitView(model, size.w, size.h))
+  }, [model, size])
 
   return (
-    <div ref={root} className={s.root} data-testid="map2d" data-ready={ready ? '1' : undefined} onDoubleClick={refit}>
-      <canvas ref={canvas} className={s.canvas} style={{ width: size.w, height: size.h }} />
-      {model && model.floors.length > 1 && (
-        <Segmented
-          size="sm"
-          className={s.floors}
-          aria-label="Floor"
-          value={String(activeFloor)}
-          onChange={(v) => setFloor(Number(v))}
-          options={model.floors.map((f) => ({ value: String(f.level), label: `F${f.level}`, title: f.name }))}
-        />
-      )}
-      <IconButton className={s.fit} size="sm" variant="default" label="Fit to view" icon={<Maximize />} onClick={refit} />
-      <div className={s.hint}>Drag pan · Scroll zoom · Double-click fit</div>
+    <div className={s.wrap} data-testid="map2d" data-ready={ready ? '1' : undefined}>
+      <div className={s.toolbar}>
+        {model && model.floors.length > 1 && (
+          <Segmented
+            size="sm"
+            aria-label="Floor"
+            value={String(activeFloor)}
+            onChange={(v) => setFloor(Number(v))}
+            options={model.floors.map((f) => ({ value: String(f.level), label: `F${f.level}`, title: f.name }))}
+          />
+        )}
+        <span className={s.hint}>Drag pan · Scroll zoom · Double-click fit</span>
+        <IconButton size="sm" variant="default" label="Fit to view" icon={<Maximize />} onClick={refit} />
+      </div>
+      <div ref={root} className={s.root} onDoubleClick={refit}>
+        <canvas ref={canvas} className={s.canvas} style={{ width: size.w, height: size.h }} />
+      </div>
     </div>
   )
 }

@@ -44,18 +44,20 @@ export function CamStrip() {
           overlay={overlay ? (meta, size) => <DetectionOverlay meta={meta} size={size} /> : undefined}
         >
           <span className={s.camLabel}>{c.label}</span>
+          {c.key.endsWith('right') && (
+            <IconButton
+            className={s.detToggle}
+            size="sm"
+            variant="default"
+            label={overlay ? 'Hide detections' : 'Show detections'}
+            icon={<ScanSearch />}
+            active={overlay}
+            onClick={toggle}
+            data-testid="det-toggle"
+          />
+          )}
         </StreamCanvas>
       ))}
-      <IconButton
-        className={s.detToggle}
-        size="sm"
-        variant="default"
-        label={overlay ? 'Hide detections' : 'Show detections'}
-        icon={<ScanSearch />}
-        active={overlay}
-        onClick={toggle}
-        data-testid="det-toggle"
-      />
     </div>
   )
 }

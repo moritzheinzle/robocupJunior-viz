@@ -11,8 +11,10 @@ type ArenaState = components['schemas']['ArenaState']
 /** Slim transport bar over the bottom of the viewport; visible while the server holds a recorded run. */
 export function ReplayBar() {
   const sim = useTopic<ArenaState, ArenaState['sim'] | undefined>('arena.state', (st) => st?.sim)
+  const auto = useTopic<ArenaState, boolean>('arena.state', (st) => st?.nav.auto ?? false)
   const last = useRef(0)
-  if (!sim || sim.replay_len < 2) return null
+  // While auto-explore runs the frames are the live trail; the bar is for a loaded or finished recording.
+  if (!sim || sim.replay_len < 2 || (auto && !sim.replay_playing)) return null
   const seek = (idx: number) => {
     const now = performance.now()
     if (now - last.current < 50) return

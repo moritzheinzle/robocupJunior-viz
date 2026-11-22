@@ -116,6 +116,7 @@ export function Arena() {
       <div className={s.body}>
         <div className={s.left}>
           <div className={s.stage}>
+            <div className={s.views}>
             {view === '3d' && <Viewport3D />}
             {view === '2d' && (
               <div className={s.mapFrame}>
@@ -130,6 +131,7 @@ export function Arena() {
                 </div>
               </SplitPane>
             )}
+            </div>
             <ReplayBar />
           </div>
           {cams && <CamStrip />}
