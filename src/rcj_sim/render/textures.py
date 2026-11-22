@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import os
+import threading
 from pathlib import Path
 from typing import Any, Callable
 import numpy as np
@@ -34,6 +35,8 @@ class PBRMaterialCache:
     def __init__(self) -> None:
         self._factories: dict[Any, tuple[Callable[[], PBRTextureSet], float, bool]] = {}
         self._materials: dict[Any, Any] = {}
+        self._prefetched: dict[Any, PBRTextureSet] = {}
+        self._lock = threading.Lock()
 
     def register(
         self,
@@ -49,10 +52,26 @@ class PBRMaterialCache:
         if mat is not None:
             return mat
         loader, metallic, repeat = self._factories[key]
-        pbr = loader()
+        with self._lock:
+            pbr = self._prefetched.pop(key, None)
+        if pbr is None:
+            pbr = loader()
         mat = renderer.upload_material(pbr, metallic=metallic, repeat=repeat)
         self._materials[key] = mat
         return mat
+
+    def prefetch(self, key: Any) -> None:
+        """Run the (CPU-only) loader ahead of :meth:`get` on any thread, so ``get`` only uploads."""
+        with self._lock:
+            if key in self._materials or key in self._prefetched or key not in self._factories:
+                return
+            loader = self._factories[key][0]
+        pbr = loader()
+        with self._lock:
+            self._prefetched.setdefault(key, pbr)
+
+    def is_registered(self, key: Any) -> bool:
+        return key in self._factories
 
     def is_loaded(self, key: Any) -> bool:
         return key in self._materials
@@ -64,6 +83,7 @@ class PBRMaterialCache:
             except Exception:
                 pass
         self._materials.clear()
+        self._prefetched.clear()
 
 
 def _source_signature(paths: list[Path]) -> tuple[tuple[str, int, int], ...]:

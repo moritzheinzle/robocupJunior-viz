@@ -40,6 +40,19 @@ from .maze_schema import MazeData, load_maze
 from .robot_controller import RobotController
 
 
+@dataclass
+class PreparedScene:
+    """CPU-side result of :meth:`AppContext.prepare_scene` (no GL objects)."""
+
+    maze: MazeData
+    floor_meshes: dict[str, Any] = field(default_factory=dict)
+    wall_mesh: Any = None
+    wall_aabbs: list[Any] = field(default_factory=list)
+    post_template: Any = None
+    post_instances: Any = None
+    victims: list[tuple[str, Any, Any]] = field(default_factory=list)  # (victim id, mesh, PBRTextureSet)
+
+
 class OrbitCamera:
     """Smooth 3rd-person orbit camera around the maze / robot."""
 
@@ -320,12 +333,19 @@ class AppContext:
     def get_alu_mat(self, preset_idx: int) -> Any:
         return self.materials.get(("alu", int(preset_idx)), self.renderer)
 
-    def get_special_floor_mat(self, ftype: str) -> Any:
+    def _register_special_floor(self, ftype: str) -> tuple[str, str]:
         key = ("floor_special", ftype)
-        if not self.materials.is_loaded(key):
+        if not self.materials.is_loaded(key) and not self.materials.is_registered(key):
             metallic = 0.65 if ftype == "silver" else 0.0
             self.materials.register(key, lambda ft=ftype: generate_floor_tile_pbr(ft), metallic=metallic)
-        return self.materials.get(key, self.renderer)
+        return key
+
+    def prefetch_special_floor(self, ftype: str) -> None:
+        """Generate the CPU texture set of a coloured floor tile (thread-safe, no GL)."""
+        self.materials.prefetch(self._register_special_floor(ftype))
+
+    def get_special_floor_mat(self, ftype: str) -> Any:
+        return self.materials.get(self._register_special_floor(ftype), self.renderer)
 
     def list_available_mazes(self) -> list[str]:
         if not self.assets_dir.exists():
@@ -334,6 +354,124 @@ class AppContext:
             str(p.relative_to(self.root_dir))
             for p in self.assets_dir.iterdir()
             if p.is_file() and (p.name.endswith(".json") or p.name.endswith(".rcjmaze"))
+        )
+
+    def prepare_scene(
+        self,
+        new_maze: MazeData,
+        *,
+        floor_preset_idx: int = 0,
+        wall_preset_idx: int = 0,
+        alu_preset_idx: int = 0,
+    ) -> PreparedScene:
+        """CPU half of a scene rebuild: meshes, post instances, victim meshes and textures (numpy only).
+
+        Touches no GL object, so it may run on any thread (the web server runs it on the io pool). Material
+        presets that are not on the GPU yet are generated/loaded from the disk cache here (``prefetch``), so the
+        engine thread only has to upload them.
+        """
+        prep = PreparedScene(maze=new_maze)
+        prep.floor_meshes = {k: m for k, m in build_floor_meshes(new_maze).items() if len(m.indices) > 0}
+        prep.wall_mesh, prep.wall_aabbs = build_walls_mesh(new_maze)
+        prep.post_template, prep.post_instances, post_aabbs = _collect_alu_post_instances(new_maze)
+        prep.wall_aabbs = list(prep.wall_aabbs) + list(post_aabbs)
+        prep.victims = [
+            (v.id, build_victim_mesh(new_maze, v), generate_victim_pbr(v)) for v in new_maze.victims
+        ]
+        for ftype in prep.floor_meshes:
+            if ftype != "white":
+                self.prefetch_special_floor(ftype)
+        for key in (("floor", int(floor_preset_idx)), ("wall", int(wall_preset_idx)), ("alu", int(alu_preset_idx))):
+            self.materials.prefetch(key)
+        return prep
+
+    def upload_scene(
+        self,
+        prep: PreparedScene,
+        *,
+        floor_preset_idx: int = 0,
+        wall_preset_idx: int = 0,
+        alu_preset_idx: int = 0,
+        reset_robot: bool = True,
+    ) -> str:
+        """GL half of a scene rebuild (engine/GL thread only): create buffers and textures, swap, free the old ones.
+
+        The new GPU objects are built first and swapped in at the end, so a failure leaves the previous scene
+        intact (the partial new objects are released); the old static items and victim textures are released
+        after the swap (no leak across rebuilds).
+        """
+        new_maze = prep.maze
+        r = self.renderer
+        new_static: list[Any] = []
+        new_instanced: list[Any] = []
+        new_victims: dict[str, Any] = {}
+        new_victim_mats: list[Any] = []
+        try:
+            new_white_item = None
+            for ftype, mesh in prep.floor_meshes.items():
+                mat = self.get_floor_mat(floor_preset_idx) if ftype == "white" else self.get_special_floor_mat(ftype)
+                item = r.create_draw_item(mesh, mat)
+                if item:
+                    new_static.append(item)
+                    if ftype == "white":
+                        new_white_item = item
+            new_wall_item = r.create_draw_item(prep.wall_mesh, self.get_wall_mat(wall_preset_idx))
+            if new_wall_item:
+                new_static.append(new_wall_item)
+            new_posts_item = r.create_instanced_draw_item(
+                prep.post_template,
+                prep.post_instances,
+                self.get_alu_mat(alu_preset_idx),
+                use_box_shadow_proxy=True,
+            )
+            if new_posts_item is not None:
+                new_instanced.append(new_posts_item)
+            for vid, v_mesh, v_pbr in prep.victims:
+                v_mat = r.upload_material(v_pbr, metallic=0.0, repeat=False)
+                v_item = r.create_draw_item(v_mesh, v_mat)
+                if v_item:
+                    new_victim_mats.append(v_mat)
+                    new_static.append(v_item)
+                    new_victims[vid] = v_item
+                else:
+                    v_mat.release()
+        except BaseException:
+            for it in (*new_static, *new_instanced):
+                it.release()
+            for m in new_victim_mats:
+                m.release()
+            raise
+
+        # swap, then free the previous scene
+        old_victim_mats = [vi.material for vi in self.victim_items.values()]
+        r.clear_static_items()
+        for m in old_victim_mats:
+            m.release()
+        r.static_items.extend(new_static)
+        r.instanced_static_items.extend(new_instanced)
+        self.victim_items = new_victims
+        extent = max(new_maze.cols, new_maze.rows) * new_maze.settings.tile_size_m
+        r.maze_extent_m = extent
+        r.maze_center = extent * 0.5
+
+        self.maze = new_maze
+        r.invalidate_shadow_cache()
+        self.resources.last_sim_sig = None
+        self.resources.last_vp_sig = None
+        self.white_floor_item = new_white_item
+        self.wall_item = new_wall_item
+        self.posts_item = new_posts_item
+
+        if reset_robot:
+            self.robot = RobotController(maze=new_maze, wall_aabbs=prep.wall_aabbs)
+        else:
+            self.robot.maze = new_maze
+            self.robot.wall_aabbs = prep.wall_aabbs
+
+        self.orbit.center_on_maze(new_maze, reset_distance=False)
+        return (
+            f"Loaded: {new_maze.name} ({new_maze.cols}x{new_maze.rows}, "
+            f"{len(new_maze.victims)} victims)"
         )
 
     def rebuild_scene(
@@ -345,73 +483,9 @@ class AppContext:
         alu_preset_idx: int = 0,
         reset_robot: bool = True,
     ) -> str:
-        """Rebuild all static GPU meshes (including GPU-instanced 2020 posts) for ``new_maze``."""
-        for vi in self.victim_items.values():
-            vi.material.release()
-        self.renderer.clear_static_items()
-        self.victim_items.clear()
-
-        extent = max(new_maze.cols, new_maze.rows) * new_maze.settings.tile_size_m
-        self.renderer.maze_extent_m = extent
-        self.renderer.maze_center = extent * 0.5
-
-        f_meshes = build_floor_meshes(new_maze)
-        new_white_item = None
-        for ftype, mesh in f_meshes.items():
-            if len(mesh.indices) == 0:
-                continue
-            if ftype == "white":
-                item = self.renderer.create_draw_item(mesh, self.get_floor_mat(floor_preset_idx))
-                new_white_item = item
-            else:
-                item = self.renderer.create_draw_item(mesh, self.get_special_floor_mat(ftype))
-            if item:
-                self.renderer.static_items.append(item)
-
-        w_mesh, w_aabbs = build_walls_mesh(new_maze)
-        new_wall_item = self.renderer.create_draw_item(w_mesh, self.get_wall_mat(wall_preset_idx))
-        if new_wall_item:
-            self.renderer.static_items.append(new_wall_item)
-
-        # GPU-instanced 2020 aluminum posts + 12-tri box shadow proxy
-        p_template, p_instances, p_aabbs = _collect_alu_post_instances(new_maze)
-        new_posts_item = self.renderer.create_instanced_draw_item(
-            p_template,
-            p_instances,
-            self.get_alu_mat(alu_preset_idx),
-            use_box_shadow_proxy=True,
-        )
-        if new_posts_item is not None:
-            self.renderer.instanced_static_items.append(new_posts_item)
-        w_aabbs.extend(p_aabbs)
-
-        for v in new_maze.victims:
-            v_mesh = build_victim_mesh(new_maze, v)
-            v_mat = self.renderer.upload_material(generate_victim_pbr(v), metallic=0.0, repeat=False)
-            v_item = self.renderer.create_draw_item(v_mesh, v_mat)
-            if v_item:
-                self.renderer.static_items.append(v_item)
-                self.victim_items[v.id] = v_item
-
-        self.maze = new_maze
-        self.renderer.invalidate_shadow_cache()
-        self.resources.last_sim_sig = None
-        self.resources.last_vp_sig = None
-        self.white_floor_item = new_white_item
-        self.wall_item = new_wall_item
-        self.posts_item = new_posts_item
-
-        if reset_robot:
-            self.robot = RobotController(maze=new_maze, wall_aabbs=w_aabbs)
-        else:
-            self.robot.maze = new_maze
-            self.robot.wall_aabbs = w_aabbs
-
-        self.orbit.center_on_maze(new_maze, reset_distance=False)
-        return (
-            f"Loaded: {new_maze.name} ({new_maze.cols}x{new_maze.rows}, "
-            f"{len(new_maze.victims)} victims)"
-        )
+        """Prepare + upload on the calling (GL) thread; the ImGui app uses this, the web server splits the two."""
+        presets = dict(floor_preset_idx=floor_preset_idx, wall_preset_idx=wall_preset_idx, alu_preset_idx=alu_preset_idx)
+        return self.upload_scene(self.prepare_scene(new_maze, **presets), reset_robot=reset_robot, **presets)
 
     def load_maze_file(
         self,
