@@ -147,13 +147,13 @@ def test_debounced_write_and_flush_on_close(tmp_path: Path) -> None:
 def test_concurrent_patches_serialise(tmp_path: Path) -> None:
     st = SettingsStore(tmp_path / "s.json", debounce_s=0.05)
     seen: list[int] = []
-    st.add_listener(lambda new, _old, _p: seen.append(new.arena.floor_preset_idx))
+    st.add_listener(lambda new, _old, _p: seen.append(new.robot.connection.vision_port))
     barrier = threading.Barrier(8)
 
     def worker(base: int) -> None:
         barrier.wait()
         for i in range(25):
-            st.apply_patch({"arena": {"floor_preset_idx": base * 100 + i + 1}})
+            st.apply_patch({"robot": {"connection": {"vision_port": base * 100 + i + 1}}})
 
     ts = [threading.Thread(target=worker, args=(b,)) for b in range(8)]
     [t.start() for t in ts]
@@ -161,8 +161,8 @@ def test_concurrent_patches_serialise(tmp_path: Path) -> None:
     st.close()
     # every listener call saw the value that was just applied, and the file holds the last one applied
     assert len(seen) == 200
-    assert json.loads((tmp_path / "s.json").read_text())["arena"]["floor_preset_idx"] == seen[-1]
-    assert st.get().arena.floor_preset_idx == seen[-1]
+    assert json.loads((tmp_path / "s.json").read_text())["robot"]["connection"]["vision_port"] == seen[-1]
+    assert st.get().robot.connection.vision_port == seen[-1]
 
 
 def test_queue_patch_coalesces_latest_wins(tmp_path: Path) -> None:

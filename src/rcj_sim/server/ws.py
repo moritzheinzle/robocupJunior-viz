@@ -166,6 +166,9 @@ def _handle(engine: Engine, client: WsClient, msg: Any, settings: SettingsStore 
         if msg.topic == "arena.state":
             engine.arena.reset_state_hash()
             engine.wake()
+        elif msg.topic == "arena.map":
+            engine.arena.reset_map_hash()
+            engine.wake()
     elif isinstance(msg, UnsubMsg):
         engine.topics.unsubscribe(client, msg.topic)
     elif isinstance(msg, InputKeyMsg):

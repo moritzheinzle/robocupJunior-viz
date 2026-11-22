@@ -23,6 +23,14 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .schemas.arena import (
+    DriveSettings,
+    LensSettings,
+    LightingSettings,
+    PidSettings,
+    SceneSettings,
+    SignalSettings,
+)
 from .topics import TopicBus
 
 log = logging.getLogger(__name__)
@@ -71,14 +79,19 @@ class RobotSettings(_Section):
 
 
 class ArenaSettings(_Section):
+    """Arena view toggles + the DTO sections applied to the live ``AppContext`` (see ``apply_arena_settings``)."""
+
     show_debug_rays: bool = True
     show_3d_map: bool = True
     follow_robot: bool = False
-    wall_preset_idx: int = Field(0, ge=0)
-    alu_preset_idx: int = Field(0, ge=0)
-    floor_preset_idx: int = Field(0, ge=0)
     last_maze: str | None = None
-    sim_speed: float = Field(1.0, ge=1.0, le=20.0)
+    sim_speed: float = Field(1.0, ge=1.0, le=20.0, json_schema_extra={"step": 1, "unit": "x"})
+    scene: SceneSettings = Field(default_factory=SceneSettings)
+    drive: DriveSettings = Field(default_factory=DriveSettings)
+    pid: PidSettings = Field(default_factory=PidSettings)
+    signal: SignalSettings = Field(default_factory=SignalSettings)
+    lighting: LightingSettings = Field(default_factory=LightingSettings)
+    lens: LensSettings = Field(default_factory=LensSettings)
 
 
 class AppSettings(_Section):
@@ -324,21 +337,3 @@ class SettingsStore:
         if t is not None:
             t.join(2.0)
         self.flush()
-
-
-def apply_arena_settings(engine: Any, s: AppSettings) -> None:
-    """Push the arena section into the engine (view toggles on the engine thread via ``engine.call``)."""
-    a = s.arena
-
-    def _apply(_app: Any) -> None:
-        v = engine.arena.view
-        v.show_debug_rays = a.show_debug_rays
-        v.show_3d_map = a.show_3d_map
-        v.follow_robot = a.follow_robot
-        v.wall_preset_idx = a.wall_preset_idx
-        v.alu_preset_idx = a.alu_preset_idx
-        v.floor_preset_idx = a.floor_preset_idx
-        engine.sim_speed = a.sim_speed
-
-    fut = engine.call(_apply)
-    fut.add_done_callback(lambda f: f.exception() and log.debug("arena settings not applied: %s", f.exception()))
