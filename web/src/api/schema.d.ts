@@ -1262,8 +1262,51 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Runs */
+        /**
+         * List Runs
+         * @description Every matching run, newest first, in full. Prefer ``/api/runs/page`` for a long history.
+         */
         get: operations["list_runs_api_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare Runs
+         * @description Config diff (dotted paths) and metrics aligned on one x for 2-4 distinct runs.
+         */
+        post: operations["compare_runs_api_runs_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runs Page
+         * @description Lightweight, newest-first page straight from the in-memory index (no metrics are read).
+         */
+        get: operations["list_runs_page_api_runs_page_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1283,7 +1326,10 @@ export interface paths {
         get: operations["get_run_api_runs__run_id__get"];
         put?: never;
         post?: never;
-        /** Delete Run */
+        /**
+         * Delete Run
+         * @description Delete a finished run. 409 while it runs, and 409 listing ``dependents`` (child runs) unless ``force=true``.
+         */
         delete: operations["delete_run_api_runs__run_id__delete"];
         options?: never;
         head?: never;
@@ -1300,7 +1346,10 @@ export interface paths {
         };
         /**
          * Run Artifact
-         * @description Serve one file from ``runs/<id>/artifacts/`` (the path may not leave that directory).
+         * @description Serve one file of ``runs/<id>/artifacts/`` with Range support (streamed in chunks, never loaded whole).
+         *
+         *     The path may not leave that directory (``..``, absolute, backslashes, symlink escapes -> 400/404). HTML, SVG,
+         *     JS and XML are sent as attachments; every response carries ``nosniff`` and a sandbox CSP.
          */
         get: operations["run_artifact_api_runs__run_id__artifacts__path__get"];
         put?: never;
@@ -1924,6 +1973,15 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** ArtifactInfo */
+        ArtifactInfo: {
+            /** Media Type */
+            media_type: string;
+            /** Name */
+            name: string;
+            /** Size */
+            size: number;
+        };
         /**
          * BenchmarkBuild
          * @description Answer of ``POST /api/evolve/benchmarks``: ``job`` is null when the benchmark was already cached (``cached``) or
@@ -2209,6 +2267,111 @@ export interface components {
              */
             ok: boolean;
         };
+        /** CompareMetrics */
+        CompareMetrics: {
+            /** Downsampled */
+            downsampled: boolean;
+            /** Event */
+            event: string;
+            /** Events */
+            events: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /**
+             * Series
+             * @description metric key -> run id -> values aligned with ``x`` (null = missing).
+             */
+            series: {
+                [key: string]: {
+                    [key: string]: (number | null)[];
+                };
+            };
+            /** Total Points */
+            total_points: number;
+            /** X */
+            x: number[];
+            /** X Key */
+            x_key: string;
+        };
+        /** CompareRequest */
+        CompareRequest: {
+            /**
+             * Event
+             * @description Metric event to align (default: the one most runs have).
+             */
+            event?: string | null;
+            /** Ids */
+            ids: string[];
+            /**
+             * Max Points
+             * @default 500
+             */
+            max_points: number;
+            /**
+             * X
+             * @description x axis key (default: epoch, generation, step, else row index).
+             */
+            x?: string | null;
+        };
+        /** CompareResult */
+        CompareResult: {
+            /** Config Diff */
+            config_diff: components["schemas"]["ConfigDiffEntry"][];
+            metrics: components["schemas"]["CompareMetrics"];
+            /** Runs */
+            runs: components["schemas"]["CompareRun"][];
+        };
+        /** CompareRun */
+        CompareRun: {
+            /** Created */
+            created?: number | null;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Missing
+             * @default false
+             */
+            missing: boolean;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Status */
+            status?: ("running" | "succeeded" | "failed" | "cancelled") | null;
+            /** Summary */
+            summary?: {
+                [key: string]: unknown;
+            };
+        };
+        /** ConfigDiffEntry */
+        ConfigDiffEntry: {
+            /**
+             * Equal
+             * @description True when every run has the path and all values are equal.
+             */
+            equal: boolean;
+            /**
+             * Path
+             * @description Dotted path into ``config``.
+             */
+            path: string;
+            /** Present */
+            present: {
+                [key: string]: boolean;
+            };
+            /**
+             * Values
+             * @description Value per run id; null when absent (see ``present``).
+             */
+            values: {
+                [key: string]: unknown;
+            };
+        };
         /** DataSettings */
         DataSettings: {
             generate?: components["schemas"]["GenerateSettings"];
@@ -2251,6 +2414,11 @@ export interface components {
              * @default true
              */
             deleted: boolean;
+            /**
+             * Dependents
+             * @default []
+             */
+            dependents: string[];
             /** Id */
             id: string;
         };
@@ -3883,6 +4051,20 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** MetricsInfo */
+        MetricsInfo: {
+            /**
+             * Events
+             * @description Row count per ``event`` value (``default`` = rows without an event).
+             */
+            events: {
+                [key: string]: number;
+            };
+            /** Keys */
+            keys: string[];
+            /** Rows */
+            rows: number;
+        };
         /** MutationResult */
         MutationResult: {
             /** Changed */
@@ -4502,6 +4684,94 @@ export interface components {
             scripts: components["schemas"]["RoiScript"][];
         };
         /**
+         * RunDetail
+         * @description ``RunRecord`` plus artifacts, lineage and a metrics overview (``parents`` stays the id list).
+         */
+        RunDetail: {
+            /** Artifacts */
+            artifacts?: components["schemas"]["ArtifactInfo"][];
+            /**
+             * Artifacts Truncated
+             * @default false
+             */
+            artifacts_truncated: boolean;
+            /** Children */
+            children?: components["schemas"]["RunRef"][];
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** Created */
+            created: number;
+            /** Ended */
+            ended?: number | null;
+            git?: components["schemas"]["GitInfo"];
+            /** Id */
+            id: string;
+            /** Inputs */
+            inputs?: {
+                [key: string]: unknown;
+            };
+            /** Kind */
+            kind: string;
+            metrics_info: components["schemas"]["MetricsInfo"];
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Parent Runs */
+            parent_runs?: components["schemas"]["RunRef"][];
+            /** Parents */
+            parents?: string[];
+            /**
+             * Status
+             * @default running
+             * @enum {string}
+             */
+            status: "running" | "succeeded" | "failed" | "cancelled";
+            /** Summary */
+            summary?: {
+                [key: string]: unknown;
+            };
+            /** Tags */
+            tags?: string[];
+        };
+        /**
+         * RunListItem
+         * @description One row of the runs table: everything comes from the in-memory index, never from metrics.jsonl.
+         */
+        RunListItem: {
+            /** Created */
+            created: number;
+            /** Ended */
+            ended?: number | null;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Parents */
+            parents?: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "succeeded" | "failed" | "cancelled";
+            /** Summary */
+            summary?: {
+                [key: string]: unknown;
+            };
+            /** Tags */
+            tags?: string[];
+        };
+        /**
          * RunMetricsResponse
          * @description ``GET /api/runs/{id}/metrics``: pass ``next`` back as ``since`` to poll incrementally.
          */
@@ -4515,7 +4785,25 @@ export interface components {
             /** Next */
             next: number;
         };
-        /** RunPatch */
+        /** RunPage */
+        RunPage: {
+            /** Items */
+            items: components["schemas"]["RunListItem"][];
+            /**
+             * Next Cursor
+             * @description Pass as ``cursor`` for the next page; null on the last page.
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description Runs matching the filters (not just this page).
+             */
+            total: number;
+        };
+        /**
+         * RunPatch
+         * @description Editable metadata. Names are 1-200 chars, tags 1-40 chars (max 32, deduplicated), notes up to 20000 chars.
+         */
         RunPatch: {
             /** Name */
             name?: string | null;
@@ -4567,6 +4855,27 @@ export interface components {
             };
             /** Tags */
             tags?: string[];
+        };
+        /** RunRef */
+        RunRef: {
+            /** Created */
+            created?: number | null;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind?: string | null;
+            /**
+             * Missing
+             * @default false
+             */
+            missing: boolean;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Status */
+            status?: ("running" | "succeeded" | "failed" | "cancelled") | null;
         };
         /** RunsChanged */
         RunsChanged: {
@@ -7774,6 +8083,7 @@ export interface operations {
                 kind?: string | null;
                 tag?: string | null;
                 q?: string | null;
+                status?: string | null;
             };
             header?: never;
             path?: never;
@@ -7788,6 +8098,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunRecord"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_runs_api_runs_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompareRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_page_api_runs_page_get: {
+        parameters: {
+            query?: {
+                kind?: string | null;
+                tag?: string | null;
+                status?: string | null;
+                q?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunPage"];
                 };
             };
             /** @description Validation Error */
@@ -7818,7 +8197,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunRecord"];
+                    "application/json": components["schemas"]["RunDetail"];
                 };
             };
             /** @description Validation Error */
@@ -7834,7 +8213,9 @@ export interface operations {
     };
     delete_run_api_runs__run_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                force?: boolean;
+            };
             header?: never;
             path: {
                 run_id: string;
