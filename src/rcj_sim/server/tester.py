@@ -3,7 +3,7 @@ pad, and the whole-dataset evaluation job. No FastAPI imports (routes live in ``
 
 Models are addressed by an id: a path (relative to the project, or absolute) inside ``models/`` or the runs directory,
 or ``run:<run_id>`` for the ``model.onnx`` artifact of a train run. The cache key is ``(path, mtime_ns)``, so a retrained
-file is reloaded transparently. The cv2 ``Net`` is not thread-safe: each cached model has a lock around setInput/forward.
+file is reloaded transparently (the key also covers the labels sidecar's mtime). The cv2 ``Net`` is not thread-safe: each cached model has a lock around setInput/forward.
 Evaluation jobs load their own private ``Net`` and never contend with the interactive pad.
 
 Evaluation records a run of kind ``eval-model`` (not ``eval``: that kind is the maze evaluation, whose summary and
@@ -66,12 +66,23 @@ class LoadedModel:
         return self.net.preprocess
 
 
+def _labels_mtime_ns(path: Path) -> int:
+    """mtime of the sidecar :func:`read_labels_meta` would read (0 when there is none)."""
+    for p in (path.with_suffix(".labels.json"), path.with_name("labels.json")):
+        try:
+            return p.stat().st_mtime_ns
+        except OSError:
+            continue
+    return 0
+
+
 class ModelCache:
-    """LRU of loaded models keyed by ``(path, mtime_ns)``."""
+    """LRU of loaded models keyed by ``(path, onnx mtime_ns, labels mtime_ns)``: the export replaces the two files one
+    after the other, so a load in between must not stay cached with the wrong class names."""
 
     def __init__(self, size: int = CACHE_SIZE) -> None:
         self.size = size
-        self._items: OrderedDict[tuple[str, int], LoadedModel] = OrderedDict()
+        self._items: OrderedDict[tuple[str, int, int], LoadedModel] = OrderedDict()
         self._lock = threading.Lock()
         self.loads = 0  # how often a model was actually read from disk (tests)
 
@@ -80,7 +91,7 @@ class ModelCache:
             mtime = path.stat().st_mtime_ns
         except OSError:
             raise ModelNotFound(f"model file not found: {path}") from None
-        key = (str(path), mtime)
+        key = (str(path), mtime, _labels_mtime_ns(path))  # stamped before loading: a later change forces a reload
         with self._lock:
             hit = self._items.get(key)
             if hit is not None:
@@ -106,7 +117,7 @@ class ModelCache:
         except OSError:
             return False
         with self._lock:
-            return (str(path), mtime) in self._items
+            return (str(path), mtime, _labels_mtime_ns(path)) in self._items
 
 
 class TesterService:
