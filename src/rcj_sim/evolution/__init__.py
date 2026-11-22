@@ -14,6 +14,10 @@ from ..vision.genetic_evolver import (
     build_3d_benchmark_pack,
     build_cached_maze_benchmark,
     build_synthetic_benchmark_pack,
+    drain_benchmark,
+    iter_build_3d_benchmark_pack,
+    iter_build_cached_maze_benchmark,
+    iter_build_synthetic_benchmark_pack,
 )
 from .cgp_backend import StagedCGPNSGA2Backend, StagedROIGenome, compute_pareto_front
 from .contracts import (
@@ -88,7 +92,11 @@ __all__ = [
     "build_cached_maze_benchmark",
     "build_synthetic_benchmark_pack",
     "compute_pareto_front",
+    "drain_benchmark",
     "get_backend",
+    "iter_build_3d_benchmark_pack",
+    "iter_build_cached_maze_benchmark",
+    "iter_build_synthetic_benchmark_pack",
     "list_backends",
     "register_backend",
     "render_candidate_preview",
