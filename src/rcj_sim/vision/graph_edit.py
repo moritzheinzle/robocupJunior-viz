@@ -41,7 +41,14 @@ class ParamError(GraphError):
 
 
 def _is_num(v: Any) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    if isinstance(v, bool):
+        return False
+    return isinstance(v, int) or (isinstance(v, float) and math.isfinite(v))  # no isfinite(int): huge ints overflow
+
+
+def _same_value(a: Any, b: Any) -> bool:
+    """Equal as JSON sees it: browsers send ``1.0`` back as ``1``, but a bool is never a number."""
+    return isinstance(a, bool) == isinstance(b, bool) and a == b
 
 
 def coerce_param(spec: dict[str, Any], value: Any) -> Any:
@@ -222,16 +229,27 @@ def validate_graph_dict(data: Any, previous: VisionGraph | None = None, *, check
                 errs.append(f"node {nd['id']}: unknown op {nd['op']!r}")
                 continue
             old = prev_nodes.get(nd["id"])
-            baseline = old.params if old is not None and old.op == nd["op"] else spec.default_params
+            same_node = old is not None and old.op == nd["op"]
+            baseline = old.params if same_node else spec.default_params
             params = nd.get("params", {})
+            stale: set[str] = set()
             for key, value in list(params.items()):
+                if key in baseline and _same_value(baseline[key], value):
+                    params[key] = baseline[key]  # keeps the stored type, so eval and C++ output stay identical
+                    continue
                 pspec = spec.params_spec.get(key)
-                if pspec is None or (key in baseline and baseline[key] == value and type(baseline[key]) is type(value)):
+                if pspec is None:
                     continue
                 try:
                     params[key] = coerce_param(pspec, value)
                 except ParamError as exc:
                     errs.append(f"node {nd['id']} ({nd['op']}).{key}: {exc.errors[0]}")
+                    continue
+                if same_node:  # an edited visible param must not stay overridden by an unchanged legacy key
+                    stale.update(k for k in SHADOWED_PARAMS.get(nd["op"], {}).get(key, ())
+                                 if k in params and k in baseline and _same_value(baseline[k], params[k]))
+            for key in stale:
+                del params[key]
         if errs:
             raise GraphError(errs)
     try:

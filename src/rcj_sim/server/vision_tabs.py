@@ -112,14 +112,19 @@ class VisionTabs:
         for t in doc["tabs"]:
             try:
                 graph = validate_graph_dict(t["graph"], None, check_params=False)  # lenient: legacy values load as-is
+                inspect = t.get("inspect_node")
                 tab = Tab(str(t["id"]), str(t.get("name", t["id"])), graph, TabSource(**t.get("source", {})),
-                          t.get("inspect_node"), int(t.get("rev", 1)))
+                          inspect if inspect in graph.nodes else None, int(t.get("rev", 1)))
             except (KeyError, TypeError, ValueError) as exc:
                 log.warning("skipping unreadable vision tab in %s: %s", self.path, exc)
                 continue
             self._tabs[tab.id] = tab
         self.active = str(doc.get("active", ""))
-        self._next = max(int(doc.get("next_id", 1)), 1 + max((int(i[1:]) for i in self._tabs if i[1:].isdigit()), default=0))
+        try:
+            stored_next = int(doc.get("next_id", 1))
+        except (TypeError, ValueError):
+            stored_next = 1  # tab ids stay unique through the max below
+        self._next = max(stored_next, 1 + max((int(i[1:]) for i in self._tabs if i[1:].isdigit()), default=0))
 
     def _doc(self) -> dict[str, Any]:
         return {
@@ -317,9 +322,9 @@ class VisionTabs:
         """Replace the graph. :class:`GraphError` (cycle, bad structure, invalid changed params) leaves it untouched."""
         with self.lock:
             tab = self.get(tab_id)
+            self._drain_locked()  # first: a queued slider value bumps the revision, so a stale PUT cannot overwrite it
             if base_rev is not None and base_rev != tab.rev:
                 raise StaleRevision(f"tab {tab_id} is at revision {tab.rev}, not {base_rev}")
-            self._drain_locked()
             tab.graph = validate_graph_dict(data, tab.graph)
             if tab.inspect_node not in tab.graph.nodes:
                 tab.inspect_node = None

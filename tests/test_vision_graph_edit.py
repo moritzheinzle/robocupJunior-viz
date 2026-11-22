@@ -171,3 +171,92 @@ def test_patch_without_legacy_key_and_other_nodes_unchanged() -> None:
     ell = _node(g, "ellipse_filter")
     assert apply_param_patch(g, ell.id, "min_circularity", 0.6)["dropped"] == []
     assert ell.params["min_circularity"] == 0.6
+
+
+def test_put_keeps_untouched_legacy_value_as_a_browser_sends_it() -> None:
+    prev = build_default_smiley_graph()
+    node = _node(prev, "clahe")
+    node.params["clip_limit"] = 99.0  # out of range, legacy
+    doc = json.loads(json.dumps(prev.to_dict()).replace("99.0", "99"))  # JS has no 99.0
+    got = validate_graph_dict(doc, prev)
+    assert got.nodes[node.id].params["clip_limit"] == 99.0
+    assert isinstance(got.nodes[node.id].params["clip_limit"], float)
+
+
+def test_put_edit_of_visible_param_drops_unchanged_legacy_key() -> None:
+    prev = build_default_smiley_graph()
+    ell = _node(prev, "ellipse_filter")
+    ell.params["min_circ"] = 0.42
+    doc = copy.deepcopy(prev.to_dict())
+    unchanged = validate_graph_dict(copy.deepcopy(doc), prev)
+    assert unchanged.nodes[ell.id].params["min_circ"] == 0.42  # an untouched save keeps the override
+    next(n for n in doc["nodes"] if n["id"] == ell.id)["params"]["min_circularity"] = 0.7
+    got = validate_graph_dict(doc, prev).nodes[ell.id].params
+    assert got["min_circularity"] == 0.7 and "min_circ" not in got
+
+
+def test_huge_number_is_rejected_not_a_crash() -> None:
+    g = build_default_smiley_graph()
+    with pytest.raises(GraphError):
+        apply_param_patch(g, _node(g, "clahe").id, "tile_grid", 10**400)
+
+
+def test_tabs_file_with_bad_next_id_still_loads(tmp_path: Path) -> None:
+    from rcj_sim.server.vision_tabs import VisionTabs
+
+    p = tmp_path / "tabs.json"
+    graph = build_default_smiley_graph().to_dict()
+    p.write_text(json.dumps({"active": "t3", "next_id": "x", "tabs": [{"id": "t3", "graph": graph, "inspect_node": 9999}]}))
+    tabs = VisionTabs(p)
+    try:
+        assert tabs.get("t3").inspect_node is None
+        assert tabs.add().id == "t4"
+    finally:
+        tabs.close()
+
+
+def test_queued_slider_value_makes_a_stale_put_conflict() -> None:
+    from rcj_sim.server.vision_tabs import StaleRevision, VisionTabs
+
+    tabs = VisionTabs(None)
+    tab = tabs.get(tabs.active)
+    rev, doc = tab.rev, copy.deepcopy(tab.graph.to_dict())
+    clahe = next((n for n in tab.graph.nodes.values() if n.op == "clahe"), None) or _node(tab.graph, "blur")
+    key, value = ("tile_grid", 9) if clahe.op == "clahe" else ("sigma", 2.0)
+    tabs.queue_param(tab.id, clahe.id, key, value)
+    with pytest.raises(StaleRevision):
+        tabs.put_graph(tab.id, doc, base_rev=rev)
+    assert tabs.get(tab.id).graph.nodes[clahe.id].params[key] == value
+
+
+def test_dataset_source_never_blocks_the_caller() -> None:
+    import threading
+    import time
+
+    from rcj_sim.server.vision_streams import DatasetSource
+
+    release, woke = threading.Event(), threading.Event()
+
+    class Ds:
+        name, rev = "d", "r1"
+
+        def image(self, _idx: int) -> np.ndarray:
+            return np.zeros((32, 32), np.uint8)
+
+    class Store:
+        def get(self, _name: str) -> Ds:
+            release.wait(5)
+            return Ds()
+
+    src = DatasetSource(Store(), woke.set)
+    try:
+        params = {"dataset": "d", "sample": 1}
+        t0 = time.monotonic()
+        assert src.signature(params, None) is None  # the store is still blocked
+        assert time.monotonic() - t0 < 0.2
+        release.set()
+        assert woke.wait(5)
+        assert src.signature(params, None) == ("dataset", "d", "r1", 1)
+        assert src.grab(params, None).bgr.shape == (32, 32, 3)
+    finally:
+        src.close()
