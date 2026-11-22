@@ -395,6 +395,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/data/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate
+         * @description Start a generation job from ``data.generate`` (or the posted settings) and record a ``dataset`` run.
+         */
+        post: operations["generate_api_data_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/presets/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Gen Presets */
+        get: operations["list_gen_presets_api_data_presets_generate_get"];
+        put?: never;
+        /**
+         * Save Gen Preset
+         * @description Save the current ``data.generate`` (+ ``data.studio.smiley``) as a user preset in ``datasets/presets``.
+         */
+        post: operations["save_gen_preset_api_data_presets_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/presets/generate/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Gen Preset */
+        delete: operations["delete_gen_preset_api_data_presets_generate__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/presets/generate/{name}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Gen Preset */
+        post: operations["apply_gen_preset_api_data_presets_generate__name__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/data/presets/victim": {
         parameters: {
             query?: never;
@@ -453,6 +528,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/data/roi-scripts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Roi Scripts */
+        get: operations["roi_scripts_api_data_roi_scripts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/data/studio/capture": {
         parameters: {
             query?: never;
@@ -485,6 +577,142 @@ export interface paths {
          * @description The victims of the current maze (for the target picker).
          */
         get: operations["victims_api_data_studio_victims_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Datasets
+         * @description Directories under ``datasets/`` that hold a ``metadata.jsonl`` or ``dataset.npz``.
+         */
+        get: operations["list_datasets_api_datasets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Dataset */
+        get: operations["get_dataset_api_datasets__name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{name}/atlas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Atlas
+         * @description A PNG atlas of the filtered samples ``[offset, offset+limit)``, ``cols`` per row, cells of ``size`` px
+         *     (row-major; ids come from ``/samples`` with the same filter). Cacheable: the ETag is derived from the dataset
+         *     ``rev`` and the query; pass ``rev`` to get a far-future ``Cache-Control``.
+         */
+        get: operations["atlas_api_datasets__name__atlas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{name}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete */
+        post: operations["delete_api_datasets__name__delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{name}/relabel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Relabel
+         * @description Set ``label`` on the samples ``ids`` (moves their files; metadata and npz are rewritten).
+         */
+        post: operations["relabel_api_datasets__name__relabel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{name}/samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Samples
+         * @description Metadata rows of the samples matching the filter (``id`` = position in the dataset).
+         */
+        get: operations["list_samples_api_datasets__name__samples_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{name}/samples/{sample_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sample Image
+         * @description The full-size sample as PNG at its native resolution.
+         */
+        get: operations["sample_image_api_datasets__name__samples__sample_id__image_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1095,7 +1323,38 @@ export interface components {
         };
         /** DataSettings */
         DataSettings: {
+            generate?: components["schemas"]["GenerateSettings"];
             studio?: components["schemas"]["StudioSettings"];
+        };
+        /** DatasetInfo */
+        DatasetInfo: {
+            /** Bytes */
+            bytes: number;
+            /** Classes */
+            classes: {
+                [key: string]: number;
+            };
+            /** Count */
+            count: number;
+            /** Has Metadata */
+            has_metadata: boolean;
+            /** Has Npz */
+            has_npz: boolean;
+            /** Modified */
+            modified: number;
+            /** Name */
+            name: string;
+            /** Rev */
+            rev: string;
+            /** Size */
+            size?: number[] | null;
+        };
+        /** DeleteBody */
+        DeleteBody: {
+            /** Ids */
+            ids: number[];
+            /** Rev */
+            rev?: string | null;
         };
         /** DeleteResult */
         DeleteResult: {
@@ -1173,6 +1432,11 @@ export interface components {
              */
             w: number;
         };
+        /**
+         * Difficulty
+         * @enum {string}
+         */
+        Difficulty: "off" | "easy" | "medium" | "hard";
         /** DriveSettings */
         DriveSettings: {
             /**
@@ -1290,6 +1554,173 @@ export interface components {
              * @default 32
              */
             size: number;
+        };
+        /**
+         * GenFormat
+         * @description One field for the output format (replaces the ImGui ``dataset_fast2d_bw`` / ``dataset_gt_bw`` pair).
+         * @enum {string}
+         */
+        GenFormat: "gray" | "otsu";
+        /**
+         * GenMode
+         * @enum {string}
+         */
+        GenMode: "fast2d" | "pbr3d";
+        /**
+         * GenPresetApplied
+         * @description What applying a preset changed: ``data.generate`` and the smiley style in ``data.studio.smiley``.
+         */
+        GenPresetApplied: {
+            generate: components["schemas"]["GenerateSettings"];
+            smiley: components["schemas"]["SmileyStyleSettings"];
+        };
+        /** GenPresetInfo */
+        GenPresetInfo: {
+            /** Builtin */
+            builtin: boolean;
+            mode?: components["schemas"]["GenMode"] | null;
+            /** Name */
+            name: string;
+        };
+        /** GenPresetSave */
+        GenPresetSave: {
+            /** Name */
+            name: string;
+        };
+        /** GenPresets */
+        GenPresets: {
+            /** Presets */
+            presets: components["schemas"]["GenPresetInfo"][];
+        };
+        /**
+         * GenerateSettings
+         * @description ``data.generate``: everything the dataset generator needs (the smiley style comes from ``data.studio.smiley``,
+         *     pose/lighting/noise variance of the 3D mode from ``data.studio``: one config, both modes).
+         */
+        GenerateSettings: {
+            /**
+             * Append
+             * @default false
+             */
+            append: boolean;
+            /**
+             * Blur Prob
+             * @default 0.3
+             */
+            blur_prob: number;
+            /** @default all */
+            category: components["schemas"]["VictimCategory"];
+            /**
+             * Classes Preset
+             * @default 1
+             */
+            classes_preset: number;
+            /** Curriculum Seed */
+            curriculum_seed?: number | null;
+            /** @default off */
+            difficulty: components["schemas"]["Difficulty"];
+            /**
+             * Fake White Ratio
+             * @default 0.4
+             */
+            fake_white_ratio: number;
+            /** @default gray */
+            format: components["schemas"]["GenFormat"];
+            /**
+             * Gain Max
+             * @default 1.25
+             */
+            gain_max: number;
+            /**
+             * Gain Min
+             * @default 0.75
+             */
+            gain_min: number;
+            /**
+             * Group Unknown
+             * @default true
+             */
+            group_unknown: boolean;
+            /**
+             * Include Wall Fakes
+             * @default false
+             */
+            include_wall_fakes: boolean;
+            /**
+             * Jpeg Min
+             * @default 60
+             */
+            jpeg_min: number;
+            /** @default fast2d */
+            mode: components["schemas"]["GenMode"];
+            /**
+             * Noise Max
+             * @default 8
+             */
+            noise_max: number;
+            /**
+             * Out Dir
+             * @default datasets/smiley_32x32
+             */
+            out_dir: string;
+            /**
+             * Persp Deg
+             * @default 20
+             */
+            persp_deg: number;
+            /**
+             * Rim Pad Max
+             * @default 1.16
+             */
+            rim_pad_max: number;
+            /**
+             * Rim Pad Min
+             * @default 1.04
+             */
+            rim_pad_min: number;
+            /** @default vision_iou */
+            roi_mode: components["schemas"]["RoiMode"];
+            /**
+             * Roi Script
+             * @default active
+             */
+            roi_script: string;
+            /**
+             * Samples
+             * @default 200
+             */
+            samples: number;
+            /**
+             * Save Fp
+             * @default true
+             */
+            save_fp: boolean;
+            /**
+             * Seed
+             * @default 123
+             */
+            seed: number;
+            /**
+             * Size
+             * @default 32
+             * @enum {integer}
+             */
+            size: 32 | 64;
+            /**
+             * Studio 3Tile
+             * @default false
+             */
+            studio_3tile: boolean;
+            /**
+             * Vary Image
+             * @default true
+             */
+            vary_image: boolean;
+            /**
+             * White Outside
+             * @default true
+             */
+            white_outside: boolean;
         };
         /**
          * GeneratorParams
@@ -2293,6 +2724,12 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** MutationResult */
+        MutationResult: {
+            /** Changed */
+            changed: number;
+            dataset: components["schemas"]["DatasetInfo"];
+        };
         /** NoiseVarianceSettings */
         NoiseVarianceSettings: {
             /**
@@ -2500,6 +2937,15 @@ export interface components {
             /** End Elevation Mm */
             end_elevation_mm: number;
         };
+        /** RelabelBody */
+        RelabelBody: {
+            /** Ids */
+            ids: number[];
+            /** Label */
+            label: string;
+            /** Rev */
+            rev?: string | null;
+        };
         /** ReplayFrameIn */
         ReplayFrameIn: {
             /**
@@ -2624,6 +3070,25 @@ export interface components {
             connection?: components["schemas"]["RobotConnection"];
         };
         /**
+         * RoiMode
+         * @enum {string}
+         */
+        RoiMode: "vision_iou" | "ground_truth" | "vision";
+        /** RoiScript */
+        RoiScript: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+        };
+        /** RoiScripts */
+        RoiScripts: {
+            /** Scripts */
+            scripts: components["schemas"]["RoiScript"][];
+        };
+        /**
          * RunMetricsResponse
          * @description ``GET /api/runs/{id}/metrics``: pass ``next`` back as ``since`` to poll incrementally.
          */
@@ -2701,6 +3166,34 @@ export interface components {
             kind: "runs.changed";
             /** Op */
             op: string;
+        };
+        /** SamplePage */
+        SamplePage: {
+            /** Limit */
+            limit: number;
+            /** Name */
+            name: string;
+            /** Offset */
+            offset: number;
+            /** Rev */
+            rev: string;
+            /** Samples */
+            samples: components["schemas"]["SampleRow"][];
+            /** Total */
+            total: number;
+        };
+        /** SampleRow */
+        SampleRow: {
+            /** File */
+            file: string;
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Meta */
+            meta: {
+                [key: string]: unknown;
+            };
         };
         /** SceneSettings */
         SceneSettings: {
@@ -3956,6 +4449,154 @@ export interface operations {
             };
         };
     };
+    generate_api_data_generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GenerateSettings"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_gen_presets_api_data_presets_generate_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenPresets"];
+                };
+            };
+        };
+    };
+    save_gen_preset_api_data_presets_generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenPresetSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenPresets"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_gen_preset_api_data_presets_generate__name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenPresets"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_gen_preset_api_data_presets_generate__name__apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenPresetApplied"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_presets_api_data_presets_victim_get: {
         parameters: {
             query?: never;
@@ -4071,6 +4712,26 @@ export interface operations {
             };
         };
     };
+    roi_scripts_api_data_roi_scripts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoiScripts"];
+                };
+            };
+        };
+    };
     capture_api_data_studio_capture_post: {
         parameters: {
             query?: {
@@ -4118,6 +4779,237 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudioVictims"];
+                };
+            };
+        };
+    };
+    list_datasets_api_datasets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetInfo"][];
+                };
+            };
+        };
+    };
+    get_dataset_api_datasets__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    atlas_api_datasets__name__atlas_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                /** @description thumbnail cell size in px */
+                size?: number;
+                cols?: number;
+                class?: string | null;
+                q?: string | null;
+                /** @description the dataset rev the client holds: makes the response immutable */
+                rev?: string | null;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_api_datasets__name__delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    relabel_api_datasets__name__relabel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RelabelBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_samples_api_datasets__name__samples_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                /** @description class filter, comma separated */
+                class?: string | null;
+                q?: string | null;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SamplePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sample_image_api_datasets__name__samples__sample_id__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                sample_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

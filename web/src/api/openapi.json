@@ -526,11 +526,108 @@
       },
       "DataSettings": {
         "properties": {
+          "generate": {
+            "$ref": "#/components/schemas/GenerateSettings"
+          },
           "studio": {
             "$ref": "#/components/schemas/StudioSettings"
           }
         },
         "title": "DataSettings",
+        "type": "object"
+      },
+      "DatasetInfo": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "classes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Classes",
+            "type": "object"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "has_metadata": {
+            "title": "Has Metadata",
+            "type": "boolean"
+          },
+          "has_npz": {
+            "title": "Has Npz",
+            "type": "boolean"
+          },
+          "modified": {
+            "title": "Modified",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rev": {
+            "title": "Rev",
+            "type": "string"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          }
+        },
+        "required": [
+          "name",
+          "rev",
+          "count",
+          "classes",
+          "bytes",
+          "has_npz",
+          "has_metadata",
+          "modified"
+        ],
+        "title": "DatasetInfo",
+        "type": "object"
+      },
+      "DeleteBody": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 200000,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          },
+          "rev": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rev"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "DeleteBody",
         "type": "object"
       },
       "DeleteResult": {
@@ -645,6 +742,16 @@
         ],
         "title": "DetectionMeta",
         "type": "object"
+      },
+      "Difficulty": {
+        "enum": [
+          "off",
+          "easy",
+          "medium",
+          "hard"
+        ],
+        "title": "Difficulty",
+        "type": "string"
       },
       "DriveSettings": {
         "properties": {
@@ -851,6 +958,333 @@
           "fields"
         ],
         "title": "FrameHeader",
+        "type": "object"
+      },
+      "GenFormat": {
+        "description": "One field for the output format (replaces the ImGui ``dataset_fast2d_bw`` / ``dataset_gt_bw`` pair).",
+        "enum": [
+          "gray",
+          "otsu"
+        ],
+        "title": "GenFormat",
+        "type": "string"
+      },
+      "GenMode": {
+        "enum": [
+          "fast2d",
+          "pbr3d"
+        ],
+        "title": "GenMode",
+        "type": "string"
+      },
+      "GenPresetApplied": {
+        "description": "What applying a preset changed: ``data.generate`` and the smiley style in ``data.studio.smiley``.",
+        "properties": {
+          "generate": {
+            "$ref": "#/components/schemas/GenerateSettings"
+          },
+          "smiley": {
+            "$ref": "#/components/schemas/SmileyStyleSettings"
+          }
+        },
+        "required": [
+          "generate",
+          "smiley"
+        ],
+        "title": "GenPresetApplied",
+        "type": "object"
+      },
+      "GenPresetInfo": {
+        "properties": {
+          "builtin": {
+            "title": "Builtin",
+            "type": "boolean"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "builtin"
+        ],
+        "title": "GenPresetInfo",
+        "type": "object"
+      },
+      "GenPresetSave": {
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "GenPresetSave",
+        "type": "object"
+      },
+      "GenPresets": {
+        "properties": {
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/GenPresetInfo"
+            },
+            "title": "Presets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "presets"
+        ],
+        "title": "GenPresets",
+        "type": "object"
+      },
+      "GenerateSettings": {
+        "description": "``data.generate``: everything the dataset generator needs (the smiley style comes from ``data.studio.smiley``,\npose/lighting/noise variance of the 3D mode from ``data.studio``: one config, both modes).",
+        "properties": {
+          "append": {
+            "default": false,
+            "title": "Append",
+            "type": "boolean"
+          },
+          "blur_prob": {
+            "default": 0.3,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Blur Prob",
+            "type": "number"
+          },
+          "category": {
+            "$ref": "#/components/schemas/VictimCategory",
+            "default": "all",
+            "enum_labels": {
+              "all": "All Victims",
+              "cognitive": "Valid Cognitive",
+              "fake": "Fake / Decoys",
+              "smiley": "Valid Smileys"
+            }
+          },
+          "classes_preset": {
+            "default": 1,
+            "enum_labels": {
+              "0": "4-Class CNN (happy/sad/neutral + unknown)",
+              "1": "5-Class CNN (happy/sad/neutral + cognitive + unknown)",
+              "2": "All (Individual Fake Classes)",
+              "3": "Valid Smileys (happy/sad/neutral)",
+              "4": "happy only",
+              "5": "sad only",
+              "6": "neutral only",
+              "7": "Cognitive Targets Only (1-5 rings)",
+              "8": "Unknown / Invalid Geometry Only"
+            },
+            "maximum": 8.0,
+            "minimum": 0.0,
+            "step": 1,
+            "title": "Classes Preset",
+            "type": "integer"
+          },
+          "curriculum_seed": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Curriculum Seed"
+          },
+          "difficulty": {
+            "$ref": "#/components/schemas/Difficulty",
+            "default": "off",
+            "enum_labels": {
+              "easy": "Easy",
+              "hard": "Hard",
+              "medium": "Medium",
+              "off": "Off (manual)"
+            }
+          },
+          "fake_white_ratio": {
+            "default": 0.4,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Fake White Ratio",
+            "type": "number"
+          },
+          "format": {
+            "$ref": "#/components/schemas/GenFormat",
+            "default": "gray",
+            "enum_labels": {
+              "gray": "Grayscale",
+              "otsu": "Otsu BW"
+            }
+          },
+          "gain_max": {
+            "default": 1.25,
+            "maximum": 1.6,
+            "minimum": 0.8,
+            "step": 0.01,
+            "title": "Gain Max",
+            "type": "number",
+            "unit": "x"
+          },
+          "gain_min": {
+            "default": 0.75,
+            "maximum": 1.2,
+            "minimum": 0.45,
+            "step": 0.01,
+            "title": "Gain Min",
+            "type": "number",
+            "unit": "x"
+          },
+          "group_unknown": {
+            "default": true,
+            "title": "Group Unknown",
+            "type": "boolean"
+          },
+          "include_wall_fakes": {
+            "default": false,
+            "title": "Include Wall Fakes",
+            "type": "boolean"
+          },
+          "jpeg_min": {
+            "default": 60,
+            "maximum": 100.0,
+            "minimum": 30.0,
+            "step": 1,
+            "title": "Jpeg Min",
+            "type": "integer",
+            "unit": "q"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/GenMode",
+            "default": "fast2d",
+            "enum_labels": {
+              "fast2d": "Fast Synthetic 2D (no 3D/ROI)",
+              "pbr3d": "3D PBR + Fisheye/ROI"
+            }
+          },
+          "noise_max": {
+            "default": 8.0,
+            "maximum": 25.0,
+            "minimum": 0.0,
+            "step": 0.1,
+            "title": "Noise Max",
+            "type": "number"
+          },
+          "out_dir": {
+            "default": "datasets/smiley_32x32",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Out Dir",
+            "type": "string"
+          },
+          "persp_deg": {
+            "default": 20.0,
+            "maximum": 45.0,
+            "minimum": 0.0,
+            "step": 1,
+            "title": "Persp Deg",
+            "type": "number",
+            "unit": "deg"
+          },
+          "rim_pad_max": {
+            "default": 1.16,
+            "maximum": 1.35,
+            "minimum": 1.0,
+            "step": 0.01,
+            "title": "Rim Pad Max",
+            "type": "number",
+            "unit": "x"
+          },
+          "rim_pad_min": {
+            "default": 1.04,
+            "maximum": 1.25,
+            "minimum": 1.0,
+            "step": 0.01,
+            "title": "Rim Pad Min",
+            "type": "number",
+            "unit": "x"
+          },
+          "roi_mode": {
+            "$ref": "#/components/schemas/RoiMode",
+            "default": "vision_iou",
+            "enum_labels": {
+              "ground_truth": "Ground-truth 3D ROI",
+              "vision": "Vision ROI (no IoU)",
+              "vision_iou": "Vision ROI + IoU check"
+            }
+          },
+          "roi_script": {
+            "default": "active",
+            "title": "Roi Script",
+            "type": "string"
+          },
+          "samples": {
+            "default": 200,
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "step": 10,
+            "title": "Samples",
+            "type": "integer"
+          },
+          "save_fp": {
+            "default": true,
+            "title": "Save Fp",
+            "type": "boolean"
+          },
+          "seed": {
+            "default": 123,
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "size": {
+            "default": 32,
+            "enum": [
+              32,
+              64
+            ],
+            "title": "Size",
+            "type": "integer",
+            "unit": "px"
+          },
+          "studio_3tile": {
+            "default": false,
+            "title": "Studio 3Tile",
+            "type": "boolean"
+          },
+          "vary_image": {
+            "default": true,
+            "title": "Vary Image",
+            "type": "boolean"
+          },
+          "white_outside": {
+            "default": true,
+            "title": "White Outside",
+            "type": "boolean"
+          }
+        },
+        "title": "GenerateSettings",
         "type": "object"
       },
       "GeneratorParams": {
@@ -2769,6 +3203,23 @@
         "title": "MetricEntry",
         "type": "object"
       },
+      "MutationResult": {
+        "properties": {
+          "changed": {
+            "title": "Changed",
+            "type": "integer"
+          },
+          "dataset": {
+            "$ref": "#/components/schemas/DatasetInfo"
+          }
+        },
+        "required": [
+          "changed",
+          "dataset"
+        ],
+        "title": "MutationResult",
+        "type": "object"
+      },
       "NoiseVarianceSettings": {
         "properties": {
           "cam_grain_max": {
@@ -3119,6 +3570,42 @@
         "title": "RampDoc",
         "type": "object"
       },
+      "RelabelBody": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 200000,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          },
+          "label": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "rev": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rev"
+          }
+        },
+        "required": [
+          "ids",
+          "label"
+        ],
+        "title": "RelabelBody",
+        "type": "object"
+      },
       "ReplayFrameIn": {
         "properties": {
           "nav_state": {
@@ -3354,6 +3841,54 @@
         "title": "RobotSettings",
         "type": "object"
       },
+      "RoiMode": {
+        "enum": [
+          "vision_iou",
+          "ground_truth",
+          "vision"
+        ],
+        "title": "RoiMode",
+        "type": "string"
+      },
+      "RoiScript": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "kind"
+        ],
+        "title": "RoiScript",
+        "type": "object"
+      },
+      "RoiScripts": {
+        "properties": {
+          "scripts": {
+            "items": {
+              "$ref": "#/components/schemas/RoiScript"
+            },
+            "title": "Scripts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scripts"
+        ],
+        "title": "RoiScripts",
+        "type": "object"
+      },
       "RunMetricsResponse": {
         "description": "``GET /api/runs/{id}/metrics``: pass ``next`` back as ``since`` to poll incrementally.",
         "properties": {
@@ -3534,6 +4069,76 @@
           "op"
         ],
         "title": "RunsChanged",
+        "type": "object"
+      },
+      "SamplePage": {
+        "properties": {
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "rev": {
+            "title": "Rev",
+            "type": "string"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/SampleRow"
+            },
+            "title": "Samples",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "rev",
+          "total",
+          "offset",
+          "limit",
+          "samples"
+        ],
+        "title": "SamplePage",
+        "type": "object"
+      },
+      "SampleRow": {
+        "properties": {
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "title": "Meta",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "file",
+          "label",
+          "meta"
+        ],
+        "title": "SampleRow",
         "type": "object"
       },
       "SceneSettings": {
@@ -5654,6 +6259,185 @@
         "summary": "Get State"
       }
     },
+    "/api/data/generate": {
+      "post": {
+        "description": "Start a generation job from ``data.generate`` (or the posted settings) and record a ``dataset`` run.",
+        "operationId": "generate_api_data_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GenerateSettings"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate"
+      }
+    },
+    "/api/data/presets/generate": {
+      "get": {
+        "operationId": "list_gen_presets_api_data_presets_generate_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenPresets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Gen Presets"
+      },
+      "post": {
+        "description": "Save the current ``data.generate`` (+ ``data.studio.smiley``) as a user preset in ``datasets/presets``.",
+        "operationId": "save_gen_preset_api_data_presets_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenPresetSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenPresets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Gen Preset"
+      }
+    },
+    "/api/data/presets/generate/{name}": {
+      "delete": {
+        "operationId": "delete_gen_preset_api_data_presets_generate__name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenPresets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Gen Preset"
+      }
+    },
+    "/api/data/presets/generate/{name}/apply": {
+      "post": {
+        "operationId": "apply_gen_preset_api_data_presets_generate__name__apply_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenPresetApplied"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apply Gen Preset"
+      }
+    },
     "/api/data/presets/victim": {
       "get": {
         "operationId": "list_presets_api_data_presets_victim_get",
@@ -5788,6 +6572,24 @@
         "summary": "Apply Preset"
       }
     },
+    "/api/data/roi-scripts": {
+      "get": {
+        "operationId": "roi_scripts_api_data_roi_scripts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoiScripts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Roi Scripts"
+      }
+    },
     "/api/data/studio/capture": {
       "post": {
         "description": "Render a new victim view with the current ``data.studio`` settings; the frame goes out on ``data.victim``.",
@@ -5852,6 +6654,444 @@
           }
         },
         "summary": "Victims"
+      }
+    },
+    "/api/datasets": {
+      "get": {
+        "description": "Directories under ``datasets/`` that hold a ``metadata.jsonl`` or ``dataset.npz``.",
+        "operationId": "list_datasets_api_datasets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DatasetInfo"
+                  },
+                  "title": "Response List Datasets Api Datasets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Datasets"
+      }
+    },
+    "/api/datasets/{name}": {
+      "get": {
+        "operationId": "get_dataset_api_datasets__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Dataset"
+      }
+    },
+    "/api/datasets/{name}/atlas": {
+      "get": {
+        "description": "A PNG atlas of the filtered samples ``[offset, offset+limit)``, ``cols`` per row, cells of ``size`` px\n(row-major; ids come from ``/samples`` with the same filter). Cacheable: the ETag is derived from the dataset\n``rev`` and the query; pass ``rev`` to get a far-future ``Cache-Control``.",
+        "operationId": "atlas_api_datasets__name__atlas_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 256,
+              "maximum": 1024,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "thumbnail cell size in px",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 64,
+              "description": "thumbnail cell size in px",
+              "maximum": 256,
+              "minimum": 8,
+              "title": "Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cols",
+            "required": false,
+            "schema": {
+              "default": 16,
+              "maximum": 64,
+              "minimum": 1,
+              "title": "Cols",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Class"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "description": "the dataset rev the client holds: makes the response immutable",
+            "in": "query",
+            "name": "rev",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the dataset rev the client holds: makes the response immutable",
+              "title": "Rev"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Atlas"
+      }
+    },
+    "/api/datasets/{name}/delete": {
+      "post": {
+        "operationId": "delete_api_datasets__name__delete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete"
+      }
+    },
+    "/api/datasets/{name}/relabel": {
+      "post": {
+        "description": "Set ``label`` on the samples ``ids`` (moves their files; metadata and npz are rewritten).",
+        "operationId": "relabel_api_datasets__name__relabel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelabelBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Relabel"
+      }
+    },
+    "/api/datasets/{name}/samples": {
+      "get": {
+        "description": "Metadata rows of the samples matching the filter (``id`` = position in the dataset).",
+        "operationId": "list_samples_api_datasets__name__samples_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "class filter, comma separated",
+            "in": "query",
+            "name": "class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "class filter, comma separated",
+              "title": "Class"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SamplePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Samples"
+      }
+    },
+    "/api/datasets/{name}/samples/{sample_id}/image": {
+      "get": {
+        "description": "The full-size sample as PNG at its native resolution.",
+        "operationId": "sample_image_api_datasets__name__samples__sample_id__image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sample_id",
+            "required": true,
+            "schema": {
+              "title": "Sample Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sample Image"
       }
     },
     "/api/eval": {
