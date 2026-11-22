@@ -10,7 +10,7 @@ from imgui_bundle import imgui
 from ...dataset.pose_sampler import SYNTH_CLASS_PRESETS
 from ...fisheye_rig import DualFisheyeRig
 from ...maze_schema import MazeData
-from ...victim_presets import delete_victim_preset, load_victim_preset, save_victim_preset
+from ..victim_preset_adapter import delete_victim_preset, load_victim_preset, save_victim_preset
 from ..components import (
     badge,
     mono_font,

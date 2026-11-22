@@ -99,7 +99,7 @@ def test_dataset_explorer_cnn_tester(tmp_path: Path) -> None:
 
 def test_victim_view_presets_roundtrip(tmp_path: Path) -> None:
     from rcj_sim.ui_overlay import UIState
-    from rcj_sim.victim_presets import (
+    from rcj_sim.ui.victim_preset_adapter import (
         delete_victim_preset,
         list_victim_presets,
         load_last_victim_preset,
