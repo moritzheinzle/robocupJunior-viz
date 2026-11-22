@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 
+import moderngl
 import numpy as np
 
 from ..core.app_context import AppContext
@@ -17,11 +18,12 @@ def render_debug_overlay(
     *,
     show_debug_rays: bool,
     show_3d_map: bool,
+    fbo: moderngl.Framebuffer | None = None,
 ) -> None:
     if not (show_debug_rays or show_3d_map):
         return
     robot = app.robot
-    app.resources.sim_fbo.use()  # type: ignore[union-attr]
+    (fbo if fbo is not None else app.resources.sim_fbo).use()  # type: ignore[union-attr]
     app.ctx.viewport = (0, 0, vp_w, vp_h)
     segs: list[tuple[np.ndarray, np.ndarray, tuple[float, float, float]]] = []
     if show_3d_map:

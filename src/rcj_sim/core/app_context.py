@@ -115,6 +115,14 @@ class RenderResources:
     sim_tex: moderngl.Texture | None = None
     sim_depth: moderngl.Renderbuffer | None = None
 
+    # MSAA main view (web server): multisampled render target + single-sample resolve target.
+    msaa_fbo: moderngl.Framebuffer | None = None
+    msaa_color: moderngl.Renderbuffer | None = None
+    msaa_depth: moderngl.Renderbuffer | None = None
+    msaa_resolve_fbo: moderngl.Framebuffer | None = None
+    msaa_resolve_tex: moderngl.Texture | None = None
+    msaa_samples: int = 0
+
     vision_tex_l: moderngl.Texture | None = None
     vision_tex_r: moderngl.Texture | None = None
     vision_roi_texs: list[moderngl.Texture] = field(default_factory=list)
@@ -165,7 +173,37 @@ class RenderResources:
             )
         return self.sim_fbo, self.sim_tex  # type: ignore[return-value]
 
+    def ensure_msaa_sim_fbo(
+        self, ctx: moderngl.Context, vp_w: int, vp_h: int, samples: int = 4
+    ) -> tuple[moderngl.Framebuffer, moderngl.Framebuffer, moderngl.Texture]:
+        """Return ``(msaa_fbo, resolve_fbo, resolve_tex)`` for a ``vp_w x vp_h`` main view.
+
+        Render into ``msaa_fbo``, then ``ctx.copy_framebuffer(resolve_fbo, msaa_fbo)`` and read ``resolve_tex``.
+        Reallocated only when the size or sample count changes.
+        """
+        if self.msaa_resolve_tex is None or self.msaa_resolve_tex.size != (vp_w, vp_h) or self.msaa_samples != samples:
+            self._release_msaa()
+            self.msaa_resolve_tex = ctx.texture((vp_w, vp_h), 4)
+            self.msaa_resolve_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
+            self.msaa_resolve_fbo = ctx.framebuffer(color_attachments=[self.msaa_resolve_tex])
+            self.msaa_color = ctx.renderbuffer((vp_w, vp_h), 4, samples=samples)
+            self.msaa_depth = ctx.depth_renderbuffer((vp_w, vp_h), samples=samples)
+            self.msaa_fbo = ctx.framebuffer(color_attachments=[self.msaa_color], depth_attachment=self.msaa_depth)
+            self.msaa_samples = samples
+        return self.msaa_fbo, self.msaa_resolve_fbo, self.msaa_resolve_tex  # type: ignore[return-value]
+
+    def _release_msaa(self) -> None:
+        for obj in (self.msaa_fbo, self.msaa_resolve_fbo, self.msaa_color, self.msaa_depth, self.msaa_resolve_tex):
+            if obj is not None:
+                try:
+                    obj.release()
+                except Exception:
+                    pass
+        self.msaa_fbo = self.msaa_resolve_fbo = self.msaa_color = self.msaa_depth = self.msaa_resolve_tex = None
+        self.msaa_samples = 0
+
     def release(self) -> None:
+        self._release_msaa()
         if self.export_gen is not None:
             try:
                 self.export_gen.close()
