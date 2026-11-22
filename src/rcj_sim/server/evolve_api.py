@@ -269,10 +269,7 @@ def register_evolve(app: FastAPI, engine: Engine, tabs: VisionTabs, allowed_root
         ``succeeded`` with state ``stopped``. (``POST /api/jobs/{id}/cancel`` ends it as ``cancelled``; the partial
         result is kept as well.)"""
         sess = live(job_id)
-        sess.stop_evt.set()
-        sess.pause_evt.clear()
-        if sess.state in ("running", "paused"):
-            sess.set_state("stopping", "Stopping")
+        sess.request_stop()
         return sess.detail()
 
     @app.post("/api/evolve/{job_id}/burst", response_model=EvolveDetail)
@@ -319,6 +316,7 @@ def register_evolve(app: FastAPI, engine: Engine, tabs: VisionTabs, allowed_root
                 if len(tabs.ids()) >= MAX_TABS:
                     raise HTTPException(409, f"{MAX_TABS} tabs are open; close one or replace an existing tab")
                 lenient = validate_graph_dict(graph.to_dict(), None, check_params=False)  # like an import: loads as-is
+                lenient.set_source_mode(KIND_TO_MODE["sim.left"])  # evolved graphs say "studio", often empty: show a live cam
                 name = body.name or f"Evolved g{st.generation if st else 0} #{cid}"
                 try:
                     tab = tabs.add(name, graph=lenient)

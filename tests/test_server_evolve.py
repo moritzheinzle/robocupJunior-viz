@@ -395,6 +395,7 @@ def test_to_vision_creates_a_new_tab_by_default(client: TestClient, evolved: str
     after = tabs_of(client)
     assert len(after["tabs"]) == len(before["tabs"]) + 1 and tab["id"] not in [t["id"] for t in before["tabs"]]
     assert tab["name"].startswith("Evolved") and after["active"] == tab["id"]
+    assert tab["source"]["kind"] == "sim.left"  # a live camera, not an often empty studio capture
     champ = client.get(f"/api/evolve/{evolved}/candidates/champion").json()
     assert len(tab["graph"]["nodes"]) == len(champ["graph"]["nodes"])
     assert {n["op"] for n in tab["graph"]["nodes"]} == {n["op"] for n in champ["graph"]["nodes"]}
@@ -406,6 +407,31 @@ def test_to_vision_creates_a_new_tab_by_default(client: TestClient, evolved: str
     # new-tab mode refuses replace arguments instead of ignoring them
     assert client.post(f"/api/evolve/{evolved}/candidates/champion/to-vision",
                        json={"target_tab": orig["id"], "base_rev": orig["rev"]}).status_code == 422
+
+
+def test_preview_of_an_evicted_candidate_is_not_retried(client: TestClient, evolved: str) -> None:
+    from rcj_sim.server.evolve_service import _Preview
+
+    svc = client.app.state.evolve  # type: ignore[attr-defined]
+    pv = _Preview(cand=999_999, inflight=True)
+    svc._render(svc.get(evolved), pv, None, 999_999, 0, (999_999, 0))
+    assert pv.sent == (999_999, 0) and pv.inflight is False
+
+
+def test_finished_sessions_cannot_pin_more_than_the_cache_bound() -> None:
+    from types import SimpleNamespace
+
+    from rcj_sim.server.evolve_service import EvolveService
+
+    svc = EvolveService(SimpleNamespace(remove_stream=lambda _k: None), SimpleNamespace(finish_listeners=[]), lambda: None)  # type: ignore[arg-type]
+    try:
+        svc.cache.max_bytes = 3 * 2**20
+        for key in ("a", "b", "c"):  # none of these packs is in the cache any more
+            svc._sessions[key] = SimpleNamespace(job_id=key, bench=_entry(key, 2.0), terminal=lambda: True)  # type: ignore[assignment]
+        svc._prune()
+        assert list(svc._sessions) == ["c"]
+    finally:
+        svc.close()
 
 
 def test_to_vision_replace_needs_explicit_target_and_base_rev(client: TestClient, evolved: str) -> None:

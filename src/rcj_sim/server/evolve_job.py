@@ -181,6 +181,14 @@ class EvolveSession:
             if state in TERMINAL_STATES:
                 self._elapsed = time.perf_counter() - self._t0
 
+    def request_stop(self) -> None:
+        """Ask for a graceful stop. Atomic with the state, so it can never overwrite a terminal state."""
+        self.stop_evt.set()
+        self.pause_evt.clear()
+        with self._lock:
+            if self._state in ("running", "paused"):
+                self._state, self._status = "stopping", "Stopping"
+
     def set_progress(self, gen_size: int, gen_done: int, evals_total: int, status: str) -> None:
         with self._lock:
             self._gen_size, self._gen_done, self._evals, self._status = gen_size, gen_done, evals_total, status
@@ -197,6 +205,8 @@ class EvolveSession:
         if st is None:
             st = StoredCandidate(c.candidate_id, generation, list(c.active_ops), c.metrics, c.graph.to_dict())
             self._store[c.candidate_id] = st
+        else:
+            st.metrics = c.metrics  # survivors are evaluated again each generation
         return st
 
     def commit(self, report: GenerationReport | None, champion: Candidate | None, front: list[Candidate],
@@ -364,14 +374,14 @@ def _commit_partial(sess: EvolveSession, backend: EvolutionBackend, pairs: list[
     """Merge the finished candidates of an interrupted generation into the champion / front."""
     for c, m in pairs:
         c.metrics = m
-    done = [c for c, _m in pairs]
+    done = [c for c, m in pairs if not m.error]  # a candidate that crashed is never a result
     with sess.backend_lock:
         front = compute_pareto_front([c for c in backend.pareto_front() if c.metrics is not None] + done)
         best = backend.champion()
     contenders = ([best] if best is not None and best.metrics is not None else []) + done
     champion = max(contenders, key=lambda c: c.metrics.fitness) if contenders else None  # type: ignore[union-attr]
     gen = len(sess._history)
-    sess.commit(None, champion, front, done or backend.current_population(), gen, evals + len(done),
+    sess.commit(None, champion, front, done or backend.current_population(), gen, evals + len(pairs),
                 partial=bool(done))
 
 
