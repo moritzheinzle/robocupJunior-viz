@@ -458,6 +458,40 @@
         "title": "HelloMsg",
         "type": "object"
       },
+      "InputAutoMsg": {
+        "properties": {
+          "auto": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto"
+          },
+          "seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          },
+          "t": {
+            "const": "input.auto",
+            "default": "input.auto",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "title": "InputAutoMsg",
+        "type": "object"
+      },
       "InputBlurMsg": {
         "properties": {
           "seq": {
@@ -581,6 +615,30 @@
           }
         },
         "title": "InputPanMsg",
+        "type": "object"
+      },
+      "InputResetMsg": {
+        "description": "Stop auto-explore and put the robot (and its map) back at the spawn tile.",
+        "properties": {
+          "seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          },
+          "t": {
+            "const": "input.reset",
+            "default": "input.reset",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "title": "InputResetMsg",
         "type": "object"
       },
       "InputZoomMsg": {
@@ -1587,10 +1645,12 @@
             "discriminator": {
               "mapping": {
                 "hello": "#/components/schemas/HelloMsg",
+                "input.auto": "#/components/schemas/InputAutoMsg",
                 "input.blur": "#/components/schemas/InputBlurMsg",
                 "input.key": "#/components/schemas/InputKeyMsg",
                 "input.orbit": "#/components/schemas/InputOrbitMsg",
                 "input.pan": "#/components/schemas/InputPanMsg",
+                "input.reset": "#/components/schemas/InputResetMsg",
                 "input.zoom": "#/components/schemas/InputZoomMsg",
                 "patch": "#/components/schemas/PatchMsg",
                 "ping": "#/components/schemas/PingMsg",
@@ -1646,6 +1706,12 @@
               },
               {
                 "$ref": "#/components/schemas/InputZoomMsg"
+              },
+              {
+                "$ref": "#/components/schemas/InputAutoMsg"
+              },
+              {
+                "$ref": "#/components/schemas/InputResetMsg"
               },
               {
                 "$ref": "#/components/schemas/PatchMsg"

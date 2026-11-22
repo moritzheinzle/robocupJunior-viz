@@ -20,10 +20,12 @@ from .schemas.ws import (
     ErrorMsg,
     HelloMsg,
     InputBase,
+    InputAutoMsg,
     InputBlurMsg,
     InputKeyMsg,
     InputOrbitMsg,
     InputPanMsg,
+    InputResetMsg,
     InputZoomMsg,
     PatchMsg,
     PingMsg,
@@ -179,6 +181,13 @@ def _handle(engine: Engine, client: WsClient, msg: Any, settings: SettingsStore 
         engine.input.pan(msg.dx, msg.dy)
     elif isinstance(msg, InputZoomMsg):
         engine.input.orbit(zoom=msg.dy)
+    elif isinstance(msg, InputAutoMsg):
+        if msg.auto is None:
+            engine.input.toggle_auto_explore()
+        else:
+            engine.input.set_auto_explore(msg.auto)
+    elif isinstance(msg, InputResetMsg):
+        engine.input.reset_robot()
     elif isinstance(msg, PatchMsg):
         # live slider drags: {t:"patch", path:"arena.sim_speed", value:3}; coalesced, same validation as REST
         if settings is None:

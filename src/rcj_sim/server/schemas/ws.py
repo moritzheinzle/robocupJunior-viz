@@ -105,6 +105,17 @@ class InputZoomMsg(InputBase):
     dy: float = 0.0  # wheel notches, positive = zoom in
 
 
+class InputAutoMsg(InputBase):
+    t: Literal["input.auto"] = "input.auto"
+    auto: bool | None = None  # None toggles auto-explore
+
+
+class InputResetMsg(InputBase):
+    """Stop auto-explore and put the robot (and its map) back at the spawn tile."""
+
+    t: Literal["input.reset"] = "input.reset"
+
+
 class PatchMsg(_Msg):
     """Live slider drag; same validation as REST ``PATCH /api/settings`` (coalesced server side)."""
 
@@ -128,6 +139,8 @@ ClientMsg = Annotated[
     | InputOrbitMsg
     | InputPanMsg
     | InputZoomMsg
+    | InputAutoMsg
+    | InputResetMsg
     | PatchMsg,
     Field(discriminator="t"),
 ]
