@@ -18,3 +18,4 @@ class Meta(BaseModel):
     gl: GlInfo
     gl_backend: str
     maze: str
+    dev: bool = False  # server started with --dev (demo jobs available)

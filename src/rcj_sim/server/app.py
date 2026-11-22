@@ -18,6 +18,7 @@ from .jobs import JobInfo, JobSpec
 from .jobs_api import register_jobs
 from .runs import RunStore
 from .runs_api import register_runs
+from .spa import WEB_DIST, register_spa
 from .schemas.meta import GlInfo, Meta
 from .schemas.ws import WsSchema, ws_schema_example
 from .settings import SettingsStore, apply_arena_settings
@@ -50,6 +51,7 @@ def create_app(
     live_api: bool = False,
     token: str | None = None,
     dev: bool = False,
+    web_dist: Path | None = None,
 ) -> FastAPI:
     """Build the app around ``engine``. With ``manage_engine`` the app starts/stops it in its lifespan."""
 
@@ -97,6 +99,7 @@ def create_app(
             gl=GlInfo(**engine.gl_info.as_dict()),
             gl_backend=engine.gl_info.backend,
             maze=str(engine.maze_path),
+            dev=dev,
         )
 
     @app.get("/api/_schema/ws", response_model=WsSchema)
@@ -108,4 +111,5 @@ def create_app(
     register_jobs(app, engine, dev=dev)
     register_settings(app, settings)
     register_runs(app, runs)
+    register_spa(app, web_dist if web_dist is not None else WEB_DIST)
     return app
