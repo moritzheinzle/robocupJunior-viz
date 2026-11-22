@@ -17,7 +17,11 @@ export class LivePredictor<Req, Res> {
   private ctl: AbortController | null = null
   private disposed = false
 
-  constructor(private readonly opts: PredictorOptions<Req, Res>) {}
+  private readonly opts: PredictorOptions<Req, Res>
+
+  constructor(opts: PredictorOptions<Req, Res>) {
+    this.opts = opts
+  }
 
   /** Schedule a prediction; supersedes everything before it. */
   request(req: Req, immediate = false): void {

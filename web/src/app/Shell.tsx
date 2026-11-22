@@ -3,6 +3,7 @@ import { Redirect, Route, Switch, useLocation } from 'wouter'
 import { Arena } from '../features/arena/Arena'
 import { Data, DataCommands } from '../features/data/Data'
 import { Maze } from '../features/maze/Maze'
+import { TrainCommands, TrainScreen } from '../features/train/TrainScreen'
 import { SectionPlaceholder } from '../features/sections/Placeholder'
 import { setSectionScope } from '../lib/hotkeys'
 import { HelpDialog } from './HelpDialog'
@@ -30,7 +31,7 @@ export function Shell() {
           <Switch>
             {SECTIONS.map((sec) => (
               <Route key={sec.id} path={`/${sec.id}/*?`}>
-                {sec.id === 'arena' ? <Arena /> : sec.id === 'maze' ? <Maze /> : sec.id === 'data' ? <Data /> : <SectionPlaceholder section={sec} />}
+                {sec.id === 'arena' ? <Arena /> : sec.id === 'maze' ? <Maze /> : sec.id === 'data' ? <Data /> : sec.id === 'train' ? <TrainScreen /> : <SectionPlaceholder section={sec} />}
               </Route>
             ))}
             <Route>
@@ -41,6 +42,7 @@ export function Shell() {
         <StatusBar />
       </div>
       <DataCommands />
+      <TrainCommands />
       <Palette />
       <HelpDialog />
       <SettingsDialog />
