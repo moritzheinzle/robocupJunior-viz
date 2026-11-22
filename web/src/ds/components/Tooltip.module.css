@@ -1,0 +1,20 @@
+.content {
+  z-index: var(--z-popover);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  background: var(--primary-bg);
+  color: var(--primary-fg);
+  font-size: var(--text-sm);
+  line-height: 1.3;
+  max-width: 280px;
+  animation: in var(--dur) var(--ease);
+}
+
+@keyframes in {
+  from {
+    opacity: 0;
+  }
+}

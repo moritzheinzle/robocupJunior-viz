@@ -1,0 +1,39 @@
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 356px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  box-shadow: var(--shadow-popover);
+}
+
+.error {
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+
+.title {
+  font-weight: 500;
+}
+
+.description {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.action {
+  margin-left: auto;
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}

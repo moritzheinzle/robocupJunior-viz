@@ -1,0 +1,60 @@
+.wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.root {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  height: 20px;
+  min-width: 60px;
+  touch-action: none;
+  user-select: none;
+}
+
+.track {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--active);
+}
+
+.range {
+  position: absolute;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text);
+}
+
+.thumb {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--text);
+  border-radius: 50%;
+  background: var(--bg);
+  cursor: grab;
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.thumb:hover {
+  transform: scale(1.1);
+}
+
+.thumb:active {
+  cursor: grabbing;
+}
+
+.root[data-disabled] {
+  opacity: 0.45;
+}
+
+.num {
+  flex: none;
+  width: 80px;
+}
