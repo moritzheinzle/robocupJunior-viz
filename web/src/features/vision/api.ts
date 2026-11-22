@@ -9,7 +9,7 @@ import { errorList, type TabDetail } from './model'
 type Res = { data?: unknown; error?: unknown; response: Response }
 
 /** Fold an openapi-fetch result into `Result`; a network failure becomes status 0. */
-async function run<T>(call: () => Promise<Res>): Promise<Result<T>> {
+export async function run<T>(call: () => Promise<Res>): Promise<Result<T>> {
   try {
     const { data, error, response } = await call()
     if (data !== undefined && response.ok) return { ok: true, status: response.status, errors: [], data: data as T }
