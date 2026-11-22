@@ -243,6 +243,21 @@ class VictimSignalController:
         self.signal_conf = 0.0
         self.total_victims_found = 0
 
+    def trigger(self, tile: tuple[int, int, int] | None = None, label: str = "happy", conf: float = 1.0) -> bool:
+        """Manually start a stand-and-blink signal (no detection needed); counts as one reported victim.
+        Returns False (and does nothing) while signaling is disabled."""
+        if not self.cfg.enabled:
+            return False
+        self.signaling = True
+        self.signal_timer_s = max(0.5, float(self.cfg.blink_duration_s))
+        self.signal_label = label if label in self._VALID_LABELS else "happy"
+        self.signal_conf = float(conf)
+        self.armed = False
+        self.reported_tile = tile
+        self.total_victims_found += 1
+        self.vote_history.clear()
+        return True
+
     def update(
         self,
         dt: float,

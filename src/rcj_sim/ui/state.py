@@ -20,23 +20,7 @@ from .panels.maze_2d_view import Editor2DState
 from .panels.vision_ui import VisionState
 from .tasks import BackgroundTaskManager
 
-WALL_PRESETS = [
-    "White-Painted 4K Plywood",
-    "Raw 4K Plywood",
-    "Matte White Melamine",
-    "Textured White Plaster",
-]
-ALU_PRESETS = [
-    "4K Aluminum 1 (Brushed)",
-    "4K Aluminum 2 (Metal009)",
-    "Anodized Silver (Proc)",
-    "Black Anodized 2020",
-]
-FLOOR_PRESETS = [
-    "Matte Competition White",
-    "Glossy Laminate White",
-    "Scuffed Arena White",
-]
+from ..core.material_presets import ALU_PRESETS, FLOOR_PRESETS, WALL_PRESETS  # noqa: E402,F401
 
 _TOOL_NAMES = ["Inspect", "Toggle Wall", "Paint Tile", "Place / Remove Victim", "Set Start Tile"]
 _SURFACE_LIST = ["white", "silver", "blue", "red", "black"]
