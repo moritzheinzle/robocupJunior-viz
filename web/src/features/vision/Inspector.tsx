@@ -120,7 +120,7 @@ function NodeInspector({ node }: { node: GNode }) {
         actions={
           <>
             <IconButton size="sm" label="Duplicate" keys="Mod+D" icon={<Copy />} onClick={() => ed().duplicateSelection()} />
-            <IconButton size="sm" label="Delete" keys="Delete" variant="danger" icon={<Trash2 />} onClick={() => ed().removeSelection()} />
+            <IconButton size="sm" label="Delete" keys="Delete" icon={<Trash2 />} onClick={() => ed().removeSelection()} />
           </>
         }
       >
@@ -194,7 +194,7 @@ export function Inspector() {
               <Button size="sm" icon={<EyeOff />} onClick={() => useEditor.getState().toggleBypass()}>
                 Toggle bypass
               </Button>
-              <Button size="sm" variant="danger" icon={<Trash2 />} onClick={() => useEditor.getState().removeSelection()}>
+              <Button size="sm" icon={<Trash2 />} onClick={() => useEditor.getState().removeSelection()}>
                 Delete
               </Button>
             </>

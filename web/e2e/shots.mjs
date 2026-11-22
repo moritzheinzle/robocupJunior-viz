@@ -216,6 +216,15 @@ try {
           await trainAction(page, a, url)
         } else if (['dcap', 'drun', 'ddone'].includes(a)) {
           await dataAction(page, a)
+        } else if (['vsel', 'vadd', 'vpresets', 'vsrc', 'vboth'].includes(a)) {
+          // Vision: vsel selects the ellipse filter node (inspector with legacy keys), vadd opens the node picker,
+          // vpresets the presets dialog, vsrc the source list (unavailable sources disabled), vboth shows source and output
+          if (a === 'vsel') await page.locator('[data-op=ellipse_filter]').first().click({ position: { x: 40, y: 12 } })
+          else if (a === 'vadd') await page.getByTestId('vision-add').click()
+          else if (a === 'vpresets') await page.getByTestId('vision-presets').click()
+          else if (a === 'vsrc') await page.getByRole('combobox', { name: 'Source' }).click()
+          else await page.getByRole('radio', { name: 'Both' }).click()
+          await page.waitForTimeout(500)
         } else if (a === 'auto') {
           await page.click('[data-testid=arena-reset]')
           await page.click('[data-testid=arena-auto]')
