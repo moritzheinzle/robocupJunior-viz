@@ -216,8 +216,9 @@ def test_credits_exhausted_stops_rendering_and_resumes_on_ack(engine: Engine) ->
     with ws_session(engine) as p:
         p.send(t="stream.sub", key=MAIN, w=320, h=200)
         sid = p.text("stream.ok")["sid"]
-        assert p.frame(5.0) is not None  # credit 2 -> 1, never acked
+        assert p.frame(5.0) is not None  # credit 3 -> 2, never acked
         engine.input.set_key("a", True)  # keep the scene changing (turning in place)
+        assert p.frame(5.0) is not None  # credit 2 -> 1
         assert p.frame(5.0) is not None  # credit 1 -> 0
         time.sleep(0.3)
         assert p.drain(0.3) == 0  # no credit: nothing is sent

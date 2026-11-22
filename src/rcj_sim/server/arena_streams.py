@@ -18,7 +18,7 @@ from ..core.app_context import AppContext
 from ..core.math3d import mat4_look_at, mat4_perspective
 from ..core.sim_tick import scene_signature
 from ..render.debug_overlay import render_debug_overlay
-from .streams import StreamHub, StreamSpec
+from .streams import FMT_BGR, FMT_RGBA_FLIP, StreamHub, StreamSpec
 from .topics import TopicBus
 
 STREAM_MAIN = "arena.main"
@@ -27,6 +27,7 @@ STREAM_CAM_R = "arena.cam.right"
 STREAM_KEYS = (STREAM_MAIN, STREAM_CAM_L, STREAM_CAM_R)
 CAM_SIZE = (640, 480)
 STATE_MIN_PERIOD_S = 0.05
+CAM_MAX_HZ = 30.0  # animating cams re-render at most this often (forced frames bypass the cap)
 MSAA_SAMPLES = 4
 _UP = np.array([0.0, 1.0, 0.0], dtype=np.float32)
 
@@ -65,10 +66,29 @@ def _read_bgr(tex: Any) -> np.ndarray:
     return np.ascontiguousarray(cv2.cvtColor(raw[::-1], cv2.COLOR_RGBA2BGR))
 
 
+@dataclass
+class _PendingRead:
+    """A main-view readback issued into a PBO, completed on a later tick (or at once for forced frames)."""
+
+    buf: Any
+    req: Any
+    sig: Any
+    w: int
+    h: int
+    t0: float
+    t1: float
+    t_issue: float
+
+
 class ArenaStreams:
     def __init__(self, hub: StreamHub, topics: TopicBus) -> None:
         self.hub = hub
         self.topics = topics
+        self.cam_max_hz = CAM_MAX_HZ
+        self.async_readback = True
+        self._cam_t = {STREAM_CAM_L: 0.0, STREAM_CAM_R: 0.0}
+        self._pending: list[_PendingRead] = []
+        self._pbo_pool: dict[tuple[int, int], list[Any]] = {}
         self.view = ArenaView()
         self._sigs: dict[str, Any] = {}
         self._shadow_sig: Any = None
@@ -78,6 +98,7 @@ class ArenaStreams:
         self.rig_renders = 0
         self.render_ms = {k: 0.0 for k in STREAM_KEYS}
         self.readback_ms = {k: 0.0 for k in STREAM_KEYS}
+        self.resolve_ms = {k: 0.0 for k in STREAM_KEYS}
         self._frame_times: list[float] = []
         self._state_hash: int | None = None
         self._state_t = 0.0
@@ -88,11 +109,17 @@ class ArenaStreams:
 
     # -- tick (engine thread) ----------------------------------------------------------------
 
-    def tick(self, app: AppContext) -> None:
+    def tick(self, app: AppContext, animating: bool = False) -> None:
         if self.view.follow_robot and self.hub.has_subscribers(STREAM_MAIN):
             r = app.robot
             app.orbit.target = np.array([r.x, r.y + 0.05, r.z], dtype=np.float32)
+        # The previous tick's PBO had a whole tick of GPU time: complete it first (its credit gets released and its
+        # JPEG encode overlaps this tick's render). When not animating nothing follows to overlap with, so a frame
+        # rendered this tick is completed at the end of it instead of waiting for the slow idle tick.
+        self._flush(0)
         self._render_streams(app)
+        if not animating:
+            self._flush(0)
         self._publish_state(app)
 
     def _render_streams(self, app: AppContext) -> None:
@@ -121,6 +148,8 @@ class ArenaStreams:
             req = wanted.get(key)
             if req is None or not (req.forced or self._sigs.get(key) != scene_sig):
                 continue
+            if not req.forced and time.monotonic() - self._cam_t[key] < 1.0 / self.cam_max_hz:
+                continue
             req = hub.render_request(key)
             if req is None:
                 continue
@@ -136,6 +165,7 @@ class ArenaStreams:
                 )
             t1 = time.perf_counter()
             bgr = _read_bgr((app.rig.left if key == STREAM_CAM_L else app.rig.right).out_tex)
+            self._cam_t[key] = time.monotonic()
             self._finish(key, req, scene_sig, bgr, t0, t1)
 
         req = wanted.get(STREAM_MAIN)
@@ -175,22 +205,64 @@ class ArenaStreams:
         render_debug_overlay(
             app, vp_main, vp_w, vp_h, show_debug_rays=v.show_debug_rays, show_3d_map=v.show_3d_map, fbo=fbo
         )
+        t_r = time.perf_counter()
         app.ctx.copy_framebuffer(resolve_fbo, fbo)  # MSAA resolve
         t1 = time.perf_counter()
-        bgr = _read_bgr(tex)
-        self._finish(STREAM_MAIN, req, vp_sig, bgr, t0, t1)
+        self._ema(self.resolve_ms, STREAM_MAIN, (t1 - t_r) * 1000.0)
+        if not self.async_readback:
+            self._finish(STREAM_MAIN, req, vp_sig, _read_bgr(tex), t0, t1)
+            return
+        # Async path: DMA the resolved image into a PBO now, complete the previous frame's PBO while this one
+        # is in flight. Forced frames/keyframes complete synchronously so they arrive within the same tick.
+        t_i = time.perf_counter()
+        buf = self._acquire_pbo(app.ctx, vp_w, vp_h)
+        resolve_fbo.read_into(buf, components=4, alignment=1)
+        self.render_counts[STREAM_MAIN] += 1  # counted when rendered; the frame is delivered by a later flush
+        self._pending.append(_PendingRead(buf, req, vp_sig, vp_w, vp_h, t0, t1, t_i))
+        self._flush(0 if req.forced else 1)
+        self._sigs[STREAM_MAIN] = vp_sig
 
-    def _finish(self, key: str, req: Any, sig: Any, bgr: np.ndarray, t0: float, t1: float) -> None:
+    def _acquire_pbo(self, ctx: Any, w: int, h: int) -> Any:
+        for k in [k for k in self._pbo_pool if k != (w, h)]:  # size changed: drop stale buffers
+            for b in self._pbo_pool.pop(k):
+                b.release()
+        pool = self._pbo_pool.setdefault((w, h), [])
+        return pool.pop() if pool else ctx.buffer(reserve=w * h * 4)
+
+    def _flush(self, keep: int) -> None:
+        """Complete pending readbacks (oldest first) until at most ``keep`` remain."""
+        while len(self._pending) > keep:
+            p = self._pending.pop(0)
+            t_c = time.perf_counter()
+            arr = np.empty((p.h, p.w, 4), dtype=np.uint8)
+            p.buf.read_into(arr)
+            self._pbo_pool.setdefault((p.w, p.h), []).append(p.buf)
+            now = time.perf_counter()
+            self._finish(
+                STREAM_MAIN, p.req, p.sig, arr, p.t0, p.t1, fmt=FMT_RGBA_FLIP, count=False,
+                readback_ms=((p.t_issue - p.t1) + (now - t_c)) * 1000.0,
+            )
+
+    @staticmethod
+    def _ema(d: dict[str, float], key: str, ms: float) -> None:
+        d[key] = ms if d[key] == 0.0 else d[key] * 0.8 + ms * 0.2
+
+    def _finish(
+        self, key: str, req: Any, sig: Any, bgr: np.ndarray, t0: float, t1: float, *, fmt: str = FMT_BGR,
+        readback_ms: float | None = None, count: bool = True,
+    ) -> None:
         t2 = time.perf_counter()
-        first = self.render_counts[key] == 0
-        for d, ms in ((self.render_ms, (t1 - t0) * 1000.0), (self.readback_ms, (t2 - t1) * 1000.0)):
-            d[key] = ms if first else d[key] * 0.8 + ms * 0.2
-        self.render_counts[key] += 1
+        if readback_ms is None:
+            readback_ms = (t2 - t1) * 1000.0
+        self._ema(self.render_ms, key, (t1 - t0) * 1000.0)
+        self._ema(self.readback_ms, key, readback_ms)
+        if count:
+            self.render_counts[key] += 1
         self._sigs[key] = sig
         if key == STREAM_MAIN:
             now = time.monotonic()
             self._frame_times = [t for t in self._frame_times if now - t <= 1.0] + [now]
-        self.hub.submit_frame(req, bgr)
+        self.hub.submit_frame(req, bgr, fmt=fmt)
 
     # -- arena.state topic -------------------------------------------------------------------
 

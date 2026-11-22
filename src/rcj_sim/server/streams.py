@@ -86,7 +86,7 @@ def split_frame_message(data: bytes) -> tuple[FrameHeader, bytes, bytes]:
 # -- encoding ------------------------------------------------------------------------------------
 
 JPEG_444 = 0x111111
-CREDITS = 2
+CREDITS = 3
 MAX_DIM = 4096
 MIN_DIM = 16
 ADAPT_WINDOW_S = 2.0
@@ -94,9 +94,40 @@ ADAPT_RECOVER_S = 5.0
 ADAPT_DROP_RATIO = 0.30
 
 
-def encode_jpeg(bgr: np.ndarray, quality: int) -> bytes:
+try:  # optional fast path: libjpeg-turbo through PyTurboJPEG (needs the system libturbojpeg)
+    from turbojpeg import TJPF_BGR, TJPF_RGBA, TJSAMP_444, TurboJPEG
+
+    _TJ_LOCAL = threading.local()
+    TurboJPEG()  # probe: raises when the shared library is missing
+    HAVE_TURBOJPEG = True
+except Exception:  # noqa: BLE001 - ImportError or OSError/RuntimeError from the loader
+    HAVE_TURBOJPEG = False
+
+FMT_BGR = "bgr"
+FMT_RGBA_FLIP = "rgba_flip"  # GL readback layout: RGBA, bottom row first
+
+
+def _tj() -> Any:
+    tj = getattr(_TJ_LOCAL, "tj", None)
+    if tj is None:
+        tj = _TJ_LOCAL.tj = TurboJPEG()
+    return tj
+
+
+def encode_jpeg(img: np.ndarray, quality: int, fmt: str = FMT_BGR, use_turbo: bool | None = None) -> bytes:
+    """JPEG q``quality`` 4:4:4. ``fmt`` is ``bgr`` (HxWx3) or ``rgba_flip`` (raw GL readback, flipped here)."""
+    turbo = HAVE_TURBOJPEG if use_turbo is None else (use_turbo and HAVE_TURBOJPEG)
+    if fmt == FMT_RGBA_FLIP:
+        img = cv2.flip(img, 0)
+        if turbo:
+            return _tj().encode(img, quality=int(quality), jpeg_subsample=TJSAMP_444, pixel_format=TJPF_RGBA)
+        img = cv2.cvtColor(img, cv2.COLOR_RGBA2BGR)
+    elif turbo:
+        return _tj().encode(
+            np.ascontiguousarray(img), quality=int(quality), jpeg_subsample=TJSAMP_444, pixel_format=TJPF_BGR
+        )
     ok, buf = cv2.imencode(
-        ".jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, int(quality), cv2.IMWRITE_JPEG_SAMPLING_FACTOR, JPEG_444]
+        ".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, int(quality), cv2.IMWRITE_JPEG_SAMPLING_FACTOR, JPEG_444]
     )
     if not ok:
         raise RuntimeError("cv2.imencode failed")
@@ -304,7 +335,7 @@ class StreamHub:
                 st.forced = st.keyframe = False
             return req
 
-    def submit_frame(self, req: RenderRequest, bgr: np.ndarray, meta: bytes = b"") -> int:
+    def submit_frame(self, req: RenderRequest, bgr: np.ndarray, meta: bytes = b"", fmt: str = FMT_BGR) -> int:
         """Called by the engine thread after rendering ``req``; encodes and parks the frame per subscription."""
         h, w = bgr.shape[:2]
         flags = FLAG_KEYFRAME | (FLAG_FORCED if req.forced else 0) | (FLAG_META if meta else 0)
@@ -318,7 +349,7 @@ class StreamHub:
                 sub.pending += 1
                 by_q.setdefault(st.spec.qualities[sub.tier], []).append(sub.sid)
         for q, sids in by_q.items():
-            self._pool.submit(self._encode_job, req.key, seq, q, bgr, sids, w, h, flags, meta)
+            self._pool.submit(self._encode_job, req.key, seq, q, bgr, sids, w, h, flags, meta, fmt)
         return seq
 
     def renders(self, key: str) -> int:
@@ -343,7 +374,8 @@ class StreamHub:
         self._streams[sub.key].subs.pop(sub.sid, None)
 
     def _encode_job(
-        self, key: str, seq: int, q: int, bgr: np.ndarray, sids: list[int], w: int, h: int, flags: int, meta: bytes
+        self, key: str, seq: int, q: int, bgr: np.ndarray, sids: list[int], w: int, h: int, flags: int, meta: bytes,
+        fmt: str = FMT_BGR,
     ) -> None:
         jpeg: bytes | None = None
         try:
@@ -353,7 +385,7 @@ class StreamHub:
                     self.cache_hits += 1
             if jpeg is None:
                 t0 = time.perf_counter()
-                jpeg = encode_jpeg(bgr, q)
+                jpeg = encode_jpeg(bgr, q, fmt)
                 ms = (time.perf_counter() - t0) * 1000.0
                 with self._lock:
                     self._cache[(key, seq, q)] = jpeg
