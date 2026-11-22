@@ -111,3 +111,17 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: -1px;
 }
+
+.tofRow {
+  grid-template-columns: 56px 1fr 32px;
+}
+
+.tofRow > span:first-child {
+  width: auto;
+  white-space: nowrap;
+}
+
+.tofRow > span:last-child {
+  width: auto;
+  text-align: right;
+}

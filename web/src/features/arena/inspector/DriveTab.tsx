@@ -60,7 +60,7 @@ export function DriveTab() {
       <Section title="ToF sensors" actions={<span className={s.faint}>mm</span>}>
         <div className={s.tof}>
           {TOF_ROWS.map(([k, label]) => (
-            <Meter key={k} label={label} value={(st?.tof[k] ?? 0) * 1000} max={TOF_MAX_MM} threshold={TOF_NEAR_MM} />
+            <Meter className={s.tofRow} key={k} label={label} value={(st?.tof[k] ?? 0) * 1000} max={TOF_MAX_MM} threshold={TOF_NEAR_MM} />
           ))}
         </div>
       </Section>
@@ -86,8 +86,8 @@ export function DriveTab() {
 
       <Section title="Victim signaling">
         <SettingField path="arena.signal.enable" label="Stand & blink" />
-        <SettingField path="arena.signal.min_frames" label="Min frames" />
-        <SettingField path="arena.signal.frame_window" label="Window" />
+        <SettingField path="arena.signal.min_frames" label="Min frames" unit="" />
+        <SettingField path="arena.signal.frame_window" label="Window" unit="" />
         <SettingField path="arena.signal.blink_duration" label="Blink time" />
         <div className={s.buttons}>
           <Button size="sm" icon={<Zap />} onClick={() => void blinkNow()} data-testid="blink-now">
