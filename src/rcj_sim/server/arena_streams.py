@@ -255,6 +255,11 @@ class ArenaStreams:
         self.ensure_rig(app)
         return _read_bgr(app.rig.left.out_tex), _read_bgr(app.rig.right.out_tex)
 
+    def read_cam(self, app: AppContext, side: str) -> np.ndarray:
+        """One fisheye camera frame (BGR) for the current scene; ``side`` is ``left`` or ``right``."""
+        self.ensure_rig(app)
+        return _read_bgr((app.rig.left if side == "left" else app.rig.right).out_tex)
+
     def invalidate_cams(self) -> None:
         """Re-render the cam streams on the next tick (new detection meta is available)."""
         self._sigs.pop(STREAM_CAM_L, None)

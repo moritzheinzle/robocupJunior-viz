@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from ..jobs import JobInfo
 from .arena import ArenaMap, DetectionMeta
 from .data import VictimFrameMeta, VictimLightingMeta, VictimNoiseMeta, VictimPoseMeta
+from .vision import TabList, VisionFrameMeta
 
 # -- client -> server ----------------------------------------------------------------------------
 
@@ -119,11 +120,20 @@ class InputResetMsg(InputBase):
 
 
 class PatchMsg(_Msg):
-    """Live slider drag; same validation as REST ``PATCH /api/settings`` (coalesced server side)."""
+    """Live slider drag, coalesced server side.
+
+    Settings: ``{path:"arena.sim_speed", value:3}`` (same validation as REST ``PATCH /api/settings``).
+    Vision node param: ``{target:"vision.node", tab:"t1", node:7, key:"min_circularity", value:0.6}`` (validated
+    against the node's ``params_spec``; the next ``vision.out:<tab>`` frame carries the result).
+    """
 
     t: Literal["patch"] = "patch"
-    path: str = Field(min_length=1)
+    path: str | None = Field(None, min_length=1)
     value: Any = None
+    target: Literal["vision.node"] | None = None
+    tab: str | None = None
+    node: int | None = None
+    key: str | None = None
 
 
 ClientMsg = Annotated[
@@ -351,6 +361,8 @@ class WsSchema(BaseModel):
     arena_map: ArenaMap
     arena_meta: DetectionMeta
     data_victim_meta: VictimFrameMeta
+    vision_meta: VisionFrameMeta
+    vision_tabs: TabList
     jobs: JobsTopic
     job_detail: JobDetail
     job_log: JobLog
@@ -384,6 +396,8 @@ def ws_schema_example() -> WsSchema:
             noise=VictimNoiseMeta(grain=0, jpeg_quality=100, motion_blur_k=0, vignette=0, chromatic_px=0),
             noise_applied=False,
         ),
+        vision_meta=VisionFrameMeta(tab="t1", role="out", seq=0, rev=1, source="sim.left", w=640, h=480, src_w=640, src_h=480),
+        vision_tabs=TabList(active="t1", tabs=[]),
         jobs=JobsSnapshot(jobs=[]),
         job_detail=JobDetail(),
         job_log=JobLog(id="", lines=[]),

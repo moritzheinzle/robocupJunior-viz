@@ -104,7 +104,10 @@ class PreviewSource(Protocol):
     def unavailable(self) -> str | None:
         """Why this source cannot deliver frames right now (None when it can)."""
 
-    def grab(self, params: dict[str, Any]) -> SourceFrame | None:
+    def signature(self, params: dict[str, Any], app: Any) -> Hashable | None:
+        """Cheap change token of the current frame (None: no frame yet). Called every tick on the engine thread."""
+
+    def grab(self, params: dict[str, Any], app: Any) -> SourceFrame | None:
         """The current frame (engine/main thread: may read GL), or None when nothing is available yet."""
 
 
@@ -119,7 +122,10 @@ class UnavailableSource:
     def unavailable(self) -> str | None:
         return self.reason
 
-    def grab(self, params: dict[str, Any]) -> SourceFrame | None:  # noqa: ARG002
+    def signature(self, params: dict[str, Any], app: Any) -> Hashable | None:  # noqa: ARG002
+        return None
+
+    def grab(self, params: dict[str, Any], app: Any) -> SourceFrame | None:  # noqa: ARG002
         return None
 
 

@@ -32,6 +32,8 @@ from .maze_api import register_maze
 from .arena_apply import install_arena_settings
 from .settings import SettingsStore
 from .settings_api import register_settings
+from .vision_api import register_vision
+from .vision_tabs import VisionTabs
 from .ws import register_ws
 
 
@@ -70,6 +72,7 @@ def create_app(
     runs = RunStore(runs_dir or Path(tempfile.mkdtemp(prefix="rcj-runs-")), engine.topics)
     runs.mark_interrupted()
     install_arena_settings(engine, settings)
+    tabs = VisionTabs(state_dir / "vision_tabs.json" if state_dir else None, engine.topics, wake=engine.wake)
 
     def run_factory(spec: JobSpec, _info: JobInfo) -> Any:
         r = spec.run
@@ -89,6 +92,7 @@ def create_app(
             if manage_engine:
                 engine.stop()
             settings.close()
+            tabs.close()
 
     app = FastAPI(title="rcj-sim-web", version=__version__, lifespan=lifespan)
     app.state.engine = engine
@@ -132,6 +136,7 @@ def create_app(
     dataset_store = register_datasets(app, engine)
     register_train(app, engine, settings, runs)
     register_tester(app, engine, runs, dataset_store)
+    register_vision(app, engine, tabs, allowed_roots, dataset_store)
     register_maze(app, engine, settings, state_dir, allowed_roots)
     register_runs(app, runs)
     register_eval(app, engine, runs)
