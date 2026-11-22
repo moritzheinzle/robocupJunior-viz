@@ -228,7 +228,25 @@ class StreamHub:
 
     @property
     def keys(self) -> list[str]:
-        return list(self._streams)
+        with self._lock:
+            return list(self._streams)
+
+    def has_stream(self, key: str) -> bool:
+        with self._lock:
+            return key in self._streams
+
+    def add_stream(self, spec: StreamSpec) -> None:
+        """Register a stream at runtime (per-tab vision streams); a no-op when the key exists."""
+        with self._lock:
+            self._streams.setdefault(spec.key, _Stream(spec))
+
+    def remove_stream(self, key: str) -> None:
+        """Drop a runtime stream and its subscriptions (clients just stop receiving frames)."""
+        with self._lock:
+            st = self._streams.pop(key, None)
+            if st is not None:
+                for sub in list(st.subs.values()):
+                    self._subs.pop(sub.sid, None)
 
     # -- client side (any thread) --
     def subscribe(self, client: Any, key: str, w: int, h: int, dpr: float = 1.0, quality: str | None = None) -> Subscription:
@@ -286,8 +304,9 @@ class StreamHub:
     def force(self, key: str) -> None:
         """Make the next render request of ``key`` a forced keyframe (e.g. after the content changed)."""
         with self._lock:
-            st = self._streams[key]
-            st.forced = st.keyframe = True
+            st = self._streams.get(key)
+            if st is not None:
+                st.forced = st.keyframe = True
         self._wake()
 
     def ack(self, client: Any, sid: int, seq: int | None = None) -> bool:  # noqa: ARG002
@@ -320,7 +339,8 @@ class StreamHub:
 
     # -- engine side --
     def has_subscribers(self, key: str) -> bool:
-        return bool(self._streams[key].subs)
+        st = self._streams.get(key)
+        return bool(st and st.subs)
 
     def render_request(self, key: str, consume: bool = True) -> RenderRequest | None:
         """Size/forced info if some subscriber of ``key`` could take a frame now, else None.
@@ -328,8 +348,8 @@ class StreamHub:
         ``consume=False`` peeks without clearing the forced/keyframe flags.
         """
         with self._lock:
-            st = self._streams[key]
-            if not any(s.available() > 0 for s in st.subs.values()):
+            st = self._streams.get(key)
+            if st is None or not any(s.available() > 0 for s in st.subs.values()):
                 return None
             spec = st.spec
             if spec.fixed_size:
@@ -347,7 +367,9 @@ class StreamHub:
         h, w = bgr.shape[:2]
         flags = FLAG_KEYFRAME | (FLAG_FORCED if req.forced else 0) | (FLAG_META if meta else 0)
         with self._lock:
-            st = self._streams[req.key]
+            st = self._streams.get(req.key)
+            if st is None:  # the stream was removed while rendering
+                return 0
             st.seq += 1
             st.renders += 1
             seq = st.seq
@@ -360,7 +382,8 @@ class StreamHub:
         return seq
 
     def renders(self, key: str) -> int:
-        return self._streams[key].renders
+        st = self._streams.get(key)
+        return st.renders if st else 0
 
     def subscription_info(self) -> list[dict[str, Any]]:
         with self._lock:
@@ -378,7 +401,9 @@ class StreamHub:
 
     def _drop(self, sub: Subscription) -> None:
         self._subs.pop(sub.sid, None)
-        self._streams[sub.key].subs.pop(sub.sid, None)
+        st = self._streams.get(sub.key)
+        if st is not None:
+            st.subs.pop(sub.sid, None)
 
     def _encode_job(
         self, key: str, seq: int, q: int, bgr: np.ndarray, sids: list[int], w: int, h: int, flags: int, meta: bytes,
@@ -432,7 +457,10 @@ class StreamHub:
             sub.dropped += 1
         if now - sub.win_start < ADAPT_WINDOW_S:
             return
-        n_tiers = len(self._streams[sub.key].spec.qualities)
+        st = self._streams.get(sub.key)
+        if st is None:
+            return
+        n_tiers = len(st.spec.qualities)
         if sub.win_frames and sub.win_replaced / sub.win_frames > ADAPT_DROP_RATIO:
             if sub.tier < n_tiers - 1:
                 sub.tier += 1
