@@ -204,3 +204,32 @@ export function modelLabel(m: TesterModelInfo): string {
 
 /** `data:` URL of a base64 PNG. */
 export const pngUrl = (b64: string): string => `data:image/png;base64,${b64}`
+
+/** Newest model first: runs and fresh exports are what the user just trained. */
+export function defaultModel(models: TesterModelInfo[], current: string | null): string | null {
+  if (current && models.some((m) => m.id === current)) return current
+  return [...models].sort((a, b) => b.mtime - a.mtime)[0]?.id ?? null
+}
+
+export interface PredictInput {
+  model: string | null
+  source: 'sample' | 'upload'
+  dataset: string | null
+  sampleId: number | null
+  uploadB64: string | null
+  perturb: Perturb
+}
+
+export type PredictBody = components['schemas']['PredictBody']
+
+/** The `/api/tester/predict` body for the current inputs, or null while something is missing. */
+export function buildPredictBody(i: PredictInput): PredictBody | null {
+  if (!i.model) return null
+  if (i.source === 'upload') return i.uploadB64 ? { model: i.model, image_b64: i.uploadB64, perturb: i.perturb } : null
+  return i.dataset && i.sampleId != null ? { model: i.model, dataset: i.dataset, sample_id: i.sampleId, perturb: i.perturb } : null
+}
+
+/** Base64 payload of a `data:` URL. */
+export const b64FromDataUrl = (u: string): string => u.slice(u.indexOf(',') + 1)
+
+export const sampleUrl = (dataset: string, id: number, rev = ''): string => `/api/datasets/${encodeURIComponent(dataset)}/samples/${id}/image${rev ? `?v=${encodeURIComponent(rev)}` : ''}`
