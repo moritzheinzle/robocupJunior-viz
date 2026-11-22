@@ -6,7 +6,6 @@ import argparse
 from pathlib import Path
 import time
 
-import cv2
 import glfw
 from imgui_bundle import imgui, implot
 from imgui_bundle.python_backends.glfw_backend import GlfwRenderer
@@ -36,6 +35,7 @@ from .render.debug_overlay import render_debug_overlay
 from .ui.overlay import apply_ui_theme, draw_hud, init_ui_fonts
 from .ui.panels.dataset_panel import load_dataset_async, sync_dataset_textures
 from .ui.state import UIState, filter_victims_by_category, resolve_dataset_roi_graph
+from .vision.preview_service import pick_inspect_view, upscale_small
 from .vision.gl_interop import apply_sensor_noise, read_gl_texture_bgr, upload_bgr_to_gl_texture
 
 
@@ -116,16 +116,8 @@ def _update_vision_workspace(app: AppContext, ui_state: UIState) -> None:
                 collect_roi_crops=False,
             )
             disp_l = src_bgr
-            raw_r = (
-                vs.graph.node_previews[inspect_id]
-                if (inspect_id is not None and inspect_id in vs.graph.node_previews)
-                else out_bgr
-            )
-            disp_r = (
-                cv2.resize(raw_r, (256, 256), interpolation=cv2.INTER_NEAREST)
-                if max(raw_r.shape[:2]) <= 64
-                else raw_r
-            )
+            raw_r = pick_inspect_view(vs.graph, inspect_id, out_bgr)
+            disp_r = upscale_small(raw_r)
             vs.left_label = "CM5 Cam Left (Raw)"
             vs.right_label = f"CM5 Output ({raw_r.shape[1]}x{raw_r.shape[0]})"
 
@@ -151,11 +143,7 @@ def _update_vision_workspace(app: AppContext, ui_state: UIState) -> None:
                 collect_roi_crops=False,
             )
             disp_l = src_bgr
-            disp_r = (
-                vs.graph.node_previews[inspect_id]
-                if (inspect_id is not None and inspect_id in vs.graph.node_previews)
-                else out_bgr
-            )
+            disp_r = pick_inspect_view(vs.graph, inspect_id, out_bgr)
             vs.left_label = "Ext Right (Raw)"
             vs.right_label = "Pipeline Output"
 
