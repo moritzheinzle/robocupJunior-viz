@@ -158,7 +158,7 @@ The MSAA path is added to `RenderResources` (`app_context.py:154`) as `ensure_ms
 **Subscription and backpressure:**
 - Client: `{"t":"stream.sub","key":"arena.main","w":2400,"h":1300,"dpr":2,"quality":"high"}`.
 - Server: `{"t":"stream.ok","key":…,"sid":3}`, then a forced keyframe.
-- Credits: each subscription has 2 credits. The server sends only while credits > 0. The client sends `{"t":"stream.ack","sid":3,"seq":n}` after drawing, which returns a credit.
+- Credits: each subscription has 3 credits (raised from 2 in perf-22: the credit round trip, including the JPEG encode, otherwise caps 2400x1300 at ~52 fps). The server sends only while credits > 0. The client sends `{"t":"stream.ack","sid":3,"seq":n}` after drawing, which returns a credit.
 - While a subscription has no credit, its per-client slot holds only the newest frame (latest wins), and the engine does not render if no subscriber of that stream has credit. The stream stays dirty until a credit returns.
 - Adaptive JPEG quality per subscription: replaced frames > 30 % over 2 s steps quality 92 → 85 → 75 → 65; 5 s without drops steps it back up. Encodes are cached per `(sid, frame_seq, q)`, so clients at the same tier share one encode. Defaults: JPEG q92 4:4:4 for `arena.main`, q88 for cams.
 - Unsubscribe on unmount, or when an IntersectionObserver reports the canvas hidden. Fewer subscribed streams means less work on the GL thread.

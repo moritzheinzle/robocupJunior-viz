@@ -184,7 +184,7 @@ class Engine:
 
         self._wake = threading.Event()
         self.input._wake = self._wake
-        self.hub = StreamHub(ARENA_SPECS, wake=self._wake.set, encoders=2)
+        self.hub = StreamHub(ARENA_SPECS, wake=self._wake.set, encoders=3)
         self.topics = TopicBus()
         self.arena = ArenaStreams(self.hub, self.topics)
         self.jobs = JobManager(self.topics, on_gl_call=self.call, wake=self._wake.set)
@@ -415,6 +415,6 @@ class Engine:
 
             # 3. render-on-demand streams + state topic (no-ops while nothing is subscribed)
             try:
-                self.arena.tick(app)
+                self.arena.tick(app, animating)
             except Exception:
                 log.exception("arena stream tick failed")
