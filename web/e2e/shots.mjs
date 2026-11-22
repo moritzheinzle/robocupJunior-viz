@@ -1,7 +1,7 @@
 // Screenshot harness: npm run shots -- --section arena[,__ds] [--out DIR] [--themes light,dark] [--url URL]
 // Writes <section>[-<action>]-<theme>@2x.png (1600x1000 at DPR 2).
 // A section may carry an action suffix: arena+auto (auto-explore running), arena+tray (jobs tray open), arena+palette (Ctrl+K),
-// arena+help (?), arena+eval (eval drawer with results), arena+nocams (camera strip hidden). `--paths /arena,/__ds+x` takes raw URL paths instead.
+// train/tester: train/train+trun, +tdone, train/tester+tpred, +teval (see trainAction). arena+help (?), arena+eval (eval drawer with results), arena+nocams (camera strip hidden). `--paths /arena,/__ds+x` takes raw URL paths instead.
 // Without --url it starts `rcj-sim-web --port 0` on the sample maze (needs `npm run build` first); `__ds`-only runs use `vite preview`.
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
 import { startServer } from './server.ts'
+import { cleanup as cleanupTrain, ensureDataset, startTinyTraining, trainToCompletion, waitJob } from './train-fixture.ts'
 
 const args = process.argv.slice(2)
 const opt = (name, fallback) => {
@@ -101,6 +102,44 @@ async function mazeAction(page, a) {
   await page.waitForTimeout(500)
 }
 
+// Train/Tester actions (they build `e2e_d3_ds` and `models/e2e_d3_tiny.onnx`, removed afterwards): `trun` shows a training run in flight
+// (mid-way, then cancels), `tdone` a finished one, `tpred` the tester with a sample and perturbation, `teval` a finished batch evaluation.
+let trainUsed = false
+async function trainAction(page, a, baseUrl) {
+  trainUsed = true
+  if (a === 'trun') {
+    const job = await startTinyTraining(baseUrl, 60)
+    await page.reload({ waitUntil: 'networkidle' })
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=chart-loss]')[0]?.dataset.points >= 3, undefined, { timeout: 120000 })
+    await page.waitForTimeout(500)
+    shotsCleanup.push(async () => { await fetch(`${baseUrl}/api/jobs/${job.id}/cancel`, { method: 'POST' }); await waitJob(baseUrl, job.id).catch(() => {}) })
+  } else if (a === 'tdone') {
+    await trainToCompletion(baseUrl, 8)
+    await page.reload({ waitUntil: 'networkidle' })
+    await page.getByTestId('train-results').waitFor({ timeout: 30000 })
+    await page.getByTestId('confusion').waitFor()
+  } else if (a === 'tpred') {
+    await ensureDataset(baseUrl)
+    await page.getByTestId('sample-grid').getByRole('option').nth(7).waitFor({ timeout: 15000 })
+    await page.getByTestId('sample-grid').getByRole('option').nth(7).click()
+    const noise = page.getByRole('slider', { name: 'Noise', exact: true })
+    await noise.focus()
+    for (let i = 0; i < 12; i++) await noise.press('ArrowRight')
+    const rot = page.getByRole('slider', { name: 'Rotation', exact: true })
+    await rot.focus()
+    for (let i = 0; i < 15; i++) await rot.press('ArrowRight')
+    await page.getByTestId('predict-result').locator('[data-testid=pred-label]').waitFor({ timeout: 15000 })
+    await page.waitForTimeout(600)
+  } else if (a === 'teval') {
+    await ensureDataset(baseUrl)
+    await page.getByRole('combobox', { name: 'Evaluation dataset' }).waitFor()
+    await page.getByTestId('eval-start').click()
+    await page.getByTestId('eval-results').waitFor({ timeout: 60000 })
+    await page.waitForTimeout(800)
+  }
+}
+const shotsCleanup = []
+
 // Data actions: `dcap` captures a victim view, `drun` starts a long Fast 2D generation and waits for its progress bar,
 // `ddone` runs a short one to completion (its dataset is `shots_demo`, under the gitignored datasets/).
 async function dataAction(page, a) {
@@ -173,6 +212,8 @@ try {
           await page.waitForTimeout(800)
         } else if (['tile', 'issues', 'gen', 'open', 'victim', 'paint', 'floor'].includes(a)) {
           await mazeAction(page, a)
+        } else if (['trun', 'tdone', 'tpred', 'teval'].includes(a)) {
+          await trainAction(page, a, url)
         } else if (['dcap', 'drun', 'ddone'].includes(a)) {
           await dataAction(page, a)
         } else if (a === 'auto') {
@@ -199,6 +240,8 @@ try {
     await ctx.close()
   }
 } finally {
+  for (const f of shotsCleanup) await f()
+  if (trainUsed) cleanupTrain()
   await browser.close()
   await stop()
 }
