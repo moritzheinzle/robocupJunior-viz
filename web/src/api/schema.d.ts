@@ -426,6 +426,18 @@ export interface components {
              */
             t: "hello";
         };
+        /** InputAutoMsg */
+        InputAutoMsg: {
+            /** Auto */
+            auto?: boolean | null;
+            /** Seq */
+            seq?: number | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            t: "input.auto";
+        };
         /** InputBlurMsg */
         InputBlurMsg: {
             /** Seq */
@@ -492,6 +504,19 @@ export interface components {
              * @enum {string}
              */
             t: "input.pan";
+        };
+        /**
+         * InputResetMsg
+         * @description Stop auto-explore and put the robot (and its map) back at the spawn tile.
+         */
+        InputResetMsg: {
+            /** Seq */
+            seq?: number | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            t: "input.reset";
         };
         /** InputZoomMsg */
         InputZoomMsg: {
@@ -975,7 +1000,7 @@ export interface components {
         WsSchema: {
             arena_state: components["schemas"]["ArenaState"];
             /** Client */
-            client: components["schemas"]["HelloMsg"] | components["schemas"]["PingMsg"] | components["schemas"]["SubMsg"] | components["schemas"]["UnsubMsg"] | components["schemas"]["StreamSubMsg"] | components["schemas"]["StreamUnsubMsg"] | components["schemas"]["StreamAckMsg"] | components["schemas"]["StreamResizeMsg"] | components["schemas"]["StreamKeyframeMsg"] | components["schemas"]["InputKeyMsg"] | components["schemas"]["InputBlurMsg"] | components["schemas"]["InputOrbitMsg"] | components["schemas"]["InputPanMsg"] | components["schemas"]["InputZoomMsg"] | components["schemas"]["PatchMsg"];
+            client: components["schemas"]["HelloMsg"] | components["schemas"]["PingMsg"] | components["schemas"]["SubMsg"] | components["schemas"]["UnsubMsg"] | components["schemas"]["StreamSubMsg"] | components["schemas"]["StreamUnsubMsg"] | components["schemas"]["StreamAckMsg"] | components["schemas"]["StreamResizeMsg"] | components["schemas"]["StreamKeyframeMsg"] | components["schemas"]["InputKeyMsg"] | components["schemas"]["InputBlurMsg"] | components["schemas"]["InputOrbitMsg"] | components["schemas"]["InputPanMsg"] | components["schemas"]["InputZoomMsg"] | components["schemas"]["InputAutoMsg"] | components["schemas"]["InputResetMsg"] | components["schemas"]["PatchMsg"];
             /** Event */
             event: components["schemas"]["SettingsChanged"] | components["schemas"]["RunsChanged"];
             frame_header: components["schemas"]["FrameHeader"];

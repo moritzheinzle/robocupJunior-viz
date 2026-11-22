@@ -331,3 +331,34 @@ def test_orbit_pan_zoom_change_view(engine: Engine) -> None:
         time.sleep(0.4)
         y1, d1, t1 = engine.call(orb).result(10)
         assert y1 != y0 and d1 < d0 and t1 != t0
+
+
+def test_input_auto_and_reset(engine: Engine) -> None:
+    def auto(app):
+        return bool(app.robot.auto_explore)
+
+    with ws_session(engine) as p:
+        p.send(t="input.auto", auto=True, seq=1)
+        p.send(t="ping", id=1)
+        p.text("pong")
+        deadline = time.time() + 5
+        while not engine.call(auto).result(timeout=10) and time.time() < deadline:
+            time.sleep(0.05)
+        assert engine.call(auto).result(timeout=10)
+        p.send(t="input.auto")  # toggle off
+        deadline = time.time() + 5
+        while engine.call(auto).result(timeout=10) and time.time() < deadline:
+            time.sleep(0.05)
+        assert not engine.call(auto).result(timeout=10)
+        p.send(t="input.key", k="w", down=True)
+        time.sleep(0.5)
+        p.send(t="input.key", k="w", down=False)
+        p.send(t="input.reset")
+        spawn = engine.call(lambda a: a.maze.tile_center_xz(a.maze.spawn.col, a.maze.spawn.row)).result(timeout=10)
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            x, z, _ = engine.call(_pose).result(timeout=10)
+            if abs(x - spawn[0]) < 1e-6 and abs(z - spawn[1]) < 1e-6:
+                break
+            time.sleep(0.05)
+        assert abs(x - spawn[0]) < 1e-6 and abs(z - spawn[1]) < 1e-6

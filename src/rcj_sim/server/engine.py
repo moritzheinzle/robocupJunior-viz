@@ -53,6 +53,8 @@ class InputSnapshot:
     zoom: float
     pan_dx: float = 0.0
     pan_dy: float = 0.0
+    set_auto: bool | None = None
+    reset_robot: bool = False
 
 
 @dataclass
@@ -67,6 +69,8 @@ class InputState:
     _zoom: float = 0.0
     _pan_dx: float = 0.0
     _pan_dy: float = 0.0
+    _set_auto: bool | None = None
+    _reset: bool = False
     _wake: threading.Event | None = None
 
     def set_key(self, key: str, down: bool) -> None:
@@ -83,6 +87,16 @@ class InputState:
     def toggle_auto_explore(self) -> None:
         with self._lock:
             self._toggle_auto = True
+        self._poke()
+
+    def set_auto_explore(self, on: bool) -> None:
+        with self._lock:
+            self._set_auto = on
+        self._poke()
+
+    def reset_robot(self) -> None:
+        with self._lock:
+            self._reset = True
         self._poke()
 
     def orbit(self, dyaw: float = 0.0, dpitch: float = 0.0, zoom: float = 0.0) -> None:
@@ -117,8 +131,12 @@ class InputState:
                 zoom=self._zoom,
                 pan_dx=self._pan_dx,
                 pan_dy=self._pan_dy,
+                set_auto=self._set_auto,
+                reset_robot=self._reset,
             )
             self._toggle_auto = False
+            self._set_auto = None
+            self._reset = False
             self._orbit_dyaw = self._orbit_dpitch = self._zoom = 0.0
             self._pan_dx = self._pan_dy = 0.0
         return snap
@@ -346,6 +364,11 @@ class Engine:
             prev = now
             robot = app.robot
             snap = self.input.snapshot()
+            if snap.reset_robot:
+                robot.auto_explore = False
+                robot.reset_to_spawn()
+            if snap.set_auto is not None:
+                robot.auto_explore = snap.set_auto
             if snap.toggle_auto_explore:
                 robot.auto_explore = not robot.auto_explore
             if snap.orbit_dyaw or snap.orbit_dpitch:
