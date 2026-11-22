@@ -50,7 +50,7 @@ def _classes(cls: str | None) -> list[str] | None:
     return [c for c in cls.split(",") if c] if cls else None
 
 
-def register_datasets(app: FastAPI, engine: Engine) -> None:
+def register_datasets(app: FastAPI, engine: Engine) -> DatasetStore:
     store = DatasetStore(engine.root_dir / "datasets")
 
     async def io(fn: Callable[[], T]) -> T:
@@ -190,3 +190,4 @@ def register_datasets(app: FastAPI, engine: Engine) -> None:
         changed(name, "delete")
         return res
 
+    return store
