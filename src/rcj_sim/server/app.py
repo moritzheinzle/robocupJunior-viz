@@ -13,6 +13,7 @@ from fastapi import FastAPI
 
 from .. import __version__
 from .engine import ROOT_DIR, Engine
+from .ws import register_ws
 
 
 @lru_cache(maxsize=1)
@@ -70,4 +71,5 @@ def create_app(
             "maze": str(engine.maze_path),
         }
 
+    register_ws(app, engine)
     return app
