@@ -24,6 +24,360 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/arena/camera/center": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Camera Center */
+        post: operations["camera_center_api_arena_camera_center_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/camera/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Camera Follow */
+        post: operations["camera_follow_api_arena_camera_follow_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/lens/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lens Load
+         * @description Load an OpenCV fisheye calibration JSON into ``arena.lens`` (file I/O on the io pool).
+         */
+        post: operations["lens_load_api_arena_lens_load_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/lens/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lens Reset */
+        post: operations["lens_reset_api_arena_lens_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/lens/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lens Save */
+        post: operations["lens_save_api_arena_lens_save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/lights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Light */
+        post: operations["add_light_api_arena_lights_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/lights/{idx}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Light */
+        delete: operations["remove_light_api_arena_lights__idx__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Map */
+        get: operations["get_map_api_arena_map_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/maze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Maze
+         * @description The current maze as an RCJMaze 2027.1 document (for the client-side 2D map).
+         */
+        get: operations["get_maze_api_arena_maze_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Replay Get */
+        get: operations["replay_get_api_arena_replay_get"];
+        put?: never;
+        /**
+         * Replay Load
+         * @description Load recorded frames as the replay (an eval run's ``replay.npz`` goes through this in the eval chunk).
+         */
+        post: operations["replay_load_api_arena_replay_post"];
+        /** Replay Clear */
+        delete: operations["replay_clear_api_arena_replay_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/replay/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replay Pause */
+        post: operations["replay_pause_api_arena_replay_pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/replay/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replay Play */
+        post: operations["replay_play_api_arena_replay_play_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/replay/seek": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replay Seek */
+        post: operations["replay_seek_api_arena_replay_seek_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/robot/auto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Robot Auto */
+        post: operations["robot_auto_api_arena_robot_auto_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/robot/blink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Robot Blink
+         * @description Trigger the stand-and-blink victim signal now (409 while victim signaling is disabled).
+         */
+        post: operations["robot_blink_api_arena_robot_blink_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/robot/clear-map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Robot Clear Map */
+        post: operations["robot_clear_map_api_arena_robot_clear_map_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/robot/pose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Robot Pose */
+        post: operations["robot_pose_api_arena_robot_pose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/robot/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Robot Reset */
+        post: operations["robot_reset_api_arena_robot_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/sim-speed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sim Speed */
+        post: operations["sim_speed_api_arena_sim_speed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get State */
+        get: operations["get_state_api_arena_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs": {
         parameters: {
             query?: never;
@@ -190,6 +544,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AluPreset
+         * @enum {string}
+         */
+        AluPreset: "brushed" | "metal009" | "anodized_silver" | "black_anodized";
         /** AppSettings */
         AppSettings: {
             arena?: components["schemas"]["ArenaSettings"];
@@ -209,6 +568,31 @@ export interface components {
             /** Visited */
             visited: number;
         };
+        /**
+         * ArenaMap
+         * @description Topic ``arena.map`` (only on change). Walls are bit masks per tile: N=1, E=2, S=4, W=8.
+         *     Tiles are ``[col, row, floor]``; the maze itself comes from ``GET /api/arena/maze`` (refetch on ``maze_rev``).
+         */
+        ArenaMap: {
+            /** Cols */
+            cols: number;
+            /** Floors */
+            floors: number;
+            /** Maze Rev */
+            maze_rev: number;
+            /** Rows */
+            rows: number;
+            /** Start */
+            start: number[];
+            /** Tile Size M */
+            tile_size_m: number;
+            /** Victims */
+            victims: components["schemas"]["MappedVictim"][];
+            /** Visited */
+            visited: number[][];
+            /** Walls */
+            walls: number[][];
+        };
         /** ArenaNav */
         ArenaNav: {
             /** Auto */
@@ -224,23 +608,22 @@ export interface components {
         ArenaPose: {
             /** X */
             x: number;
+            /**
+             * Y
+             * @default 0
+             */
+            y: number;
             /** Yaw Deg */
             yaw_deg: number;
             /** Z */
             z: number;
         };
-        /** ArenaSettings */
+        /**
+         * ArenaSettings
+         * @description Arena view toggles + the DTO sections applied to the live ``AppContext`` (see ``apply_arena_settings``).
+         */
         ArenaSettings: {
-            /**
-             * Alu Preset Idx
-             * @default 0
-             */
-            alu_preset_idx: number;
-            /**
-             * Floor Preset Idx
-             * @default 0
-             */
-            floor_preset_idx: number;
+            drive?: components["schemas"]["DriveSettings"];
             /**
              * Follow Robot
              * @default false
@@ -248,6 +631,10 @@ export interface components {
             follow_robot: boolean;
             /** Last Maze */
             last_maze?: string | null;
+            lens?: components["schemas"]["LensSettings"];
+            lighting?: components["schemas"]["LightingSettings"];
+            pid?: components["schemas"]["PidSettings"];
+            scene?: components["schemas"]["SceneSettings"];
             /**
              * Show 3D Map
              * @default true
@@ -258,16 +645,35 @@ export interface components {
              * @default true
              */
             show_debug_rays: boolean;
+            signal?: components["schemas"]["SignalSettings"];
             /**
              * Sim Speed
              * @default 1
              */
             sim_speed: number;
+        };
+        /** ArenaSim */
+        ArenaSim: {
             /**
-             * Wall Preset Idx
+             * Replay Idx
              * @default 0
              */
-            wall_preset_idx: number;
+            replay_idx: number;
+            /**
+             * Replay Len
+             * @default 0
+             */
+            replay_len: number;
+            /**
+             * Replay Playing
+             * @default false
+             */
+            replay_playing: boolean;
+            /**
+             * Speed
+             * @default 1
+             */
+            speed: number;
         };
         /**
          * ArenaState
@@ -279,6 +685,7 @@ export interface components {
             fps: number;
             nav: components["schemas"]["ArenaNav"];
             pose: components["schemas"]["ArenaPose"];
+            sim?: components["schemas"]["ArenaSim"];
             /** Tof */
             tof: {
                 [key: string]: number;
@@ -287,6 +694,11 @@ export interface components {
         };
         /** ArenaVictims */
         ArenaVictims: {
+            /**
+             * Blink On
+             * @default false
+             */
+            blink_on: boolean;
             /** Label */
             label?: string | null;
             /** Mapped */
@@ -295,8 +707,21 @@ export interface components {
             reported: number;
             /** Signaling */
             signaling: boolean;
+            /**
+             * Timer S
+             * @default 0
+             */
+            timer_s: number;
             /** Total */
             total: number;
+        };
+        /** BlinkRequest */
+        BlinkRequest: {
+            /**
+             * Label
+             * @default happy
+             */
+            label: string;
         };
         /**
          * CalibBoard
@@ -319,6 +744,14 @@ export interface components {
              */
             square_mm: number;
         };
+        /** CommandResult */
+        CommandResult: {
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+        };
         /** DeleteResult */
         DeleteResult: {
             /**
@@ -328,6 +761,85 @@ export interface components {
             deleted: boolean;
             /** Id */
             id: string;
+        };
+        /** DetectionBox */
+        DetectionBox: {
+            /**
+             * Conf
+             * @default 0
+             */
+            conf: number;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /** X0 */
+            x0: number;
+            /** X1 */
+            x1: number;
+            /** Y0 */
+            y0: number;
+            /** Y1 */
+            y1: number;
+        };
+        /**
+         * DetectionMeta
+         * @description Frame meta block of ``arena.cam.left/right`` (header flag b2): the detection result for that camera.
+         */
+        DetectionMeta: {
+            /**
+             * Boxes
+             * @default []
+             */
+            boxes: components["schemas"]["DetectionBox"][];
+            /** Cam */
+            cam: string;
+            /**
+             * Conf
+             * @default 0
+             */
+            conf: number;
+            /**
+             * H
+             * @default 480
+             */
+            h: number;
+            /**
+             * Kind
+             * @default detection
+             */
+            kind: string;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /**
+             * Ms
+             * @default 0
+             */
+            ms: number;
+            /** Seq */
+            seq: number;
+            /**
+             * W
+             * @default 640
+             */
+            w: number;
+        };
+        /** DriveSettings */
+        DriveSettings: {
+            /**
+             * Manual Speed
+             * @default 0.18
+             */
+            manual_speed: number;
+            /**
+             * Target Speed
+             * @default 0.18
+             */
+            target_speed: number;
         };
         /** ErrorMsg */
         ErrorMsg: {
@@ -356,6 +868,11 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * FloorPreset
+         * @enum {string}
+         */
+        FloorPreset: "matte_white" | "glossy_white" | "scuffed_white";
         /**
          * FrameHeader
          * @description Layout of the 32-byte little-endian header of binary frame messages (``meta`` JSON and payload follow).
@@ -643,6 +1160,185 @@ export interface components {
              */
             type: "snapshot";
         };
+        /** LensResult */
+        LensResult: {
+            lens: components["schemas"]["LensSettings"];
+            /** Path */
+            path?: string | null;
+        };
+        /** LensSettings */
+        LensSettings: {
+            /**
+             * Aspect Ratio
+             * @default 1
+             */
+            aspect_ratio: number;
+            /**
+             * Circular Mask
+             * @default false
+             */
+            circular_mask: boolean;
+            /**
+             * Cx Norm
+             * @default 0.5
+             */
+            cx_norm: number;
+            /**
+             * Cy Norm
+             * @default 0.5
+             */
+            cy_norm: number;
+            /**
+             * Fov Deg
+             * @default 160
+             */
+            fov_deg: number;
+            /**
+             * Fx Norm
+             * @default 0
+             */
+            fx_norm: number;
+            /**
+             * Fy Norm
+             * @default 0
+             */
+            fy_norm: number;
+            /**
+             * K1
+             * @default -0.042
+             */
+            k1: number;
+            /**
+             * K2
+             * @default 0.012
+             */
+            k2: number;
+            /**
+             * K3
+             * @default -0.004
+             */
+            k3: number;
+            /**
+             * K4
+             * @default 0.001
+             */
+            k4: number;
+        };
+        /** LightSettings */
+        LightSettings: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Height
+             * @default 1.65
+             */
+            height: number;
+            /**
+             * Intensity
+             * @default 3.2
+             */
+            intensity: number;
+            /**
+             * Kelvin
+             * @default 5200
+             */
+            kelvin: number;
+            /**
+             * Offset X
+             * @default 0
+             */
+            offset_x: number;
+            /**
+             * Offset Z
+             * @default 0
+             */
+            offset_z: number;
+            /**
+             * Size
+             * @default 1.05
+             */
+            size: number;
+        };
+        /** LightingSettings */
+        LightingSettings: {
+            /**
+             * Bounce Intensity
+             * @default 0.55
+             */
+            bounce_intensity: number;
+            /**
+             * Exposure
+             * @default 1.15
+             */
+            exposure: number;
+            /**
+             * Led Cone Deg
+             * @default 140
+             */
+            led_cone_deg: number;
+            /**
+             * Led Falloff
+             * @default 1
+             */
+            led_falloff: number;
+            /**
+             * Led Left Brightness
+             * @default 1.35
+             */
+            led_left_brightness: number;
+            /**
+             * Led Right Brightness
+             * @default 1.35
+             */
+            led_right_brightness: number;
+            /** Lights */
+            lights?: components["schemas"]["LightSettings"][];
+            /**
+             * Shadow Softness
+             * @default 1.6
+             */
+            shadow_softness: number;
+            /**
+             * Show Fixtures
+             * @default true
+             */
+            show_fixtures: boolean;
+            /**
+             * Surface Noise
+             * @default 0
+             */
+            surface_noise: number;
+        };
+        /** LightsResult */
+        LightsResult: {
+            /** Lights */
+            lights: components["schemas"]["LightSettings"][];
+        };
+        /** MappedVictim */
+        MappedVictim: {
+            /** Cam */
+            cam: string;
+            /** Col */
+            col: number;
+            /** Conf */
+            conf: number;
+            /** Floor */
+            floor: number;
+            /** Label */
+            label: string;
+            /** Row */
+            row: number;
+            /** Side */
+            side: string;
+            /**
+             * Sub Label
+             * @default
+             */
+            sub_label: string;
+        };
         /** Meta */
         Meta: {
             /**
@@ -670,6 +1366,14 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** OnOff */
+        OnOff: {
+            /**
+             * On
+             * @description null toggles
+             */
+            on?: boolean | null;
+        };
         /**
          * PatchMsg
          * @description Live slider drag; same validation as REST ``PATCH /api/settings`` (coalesced server side).
@@ -684,6 +1388,49 @@ export interface components {
             t: "patch";
             /** Value */
             value?: unknown;
+        };
+        /** PathRequest */
+        PathRequest: {
+            /** Path */
+            path: string;
+        };
+        /** PidSettings */
+        PidSettings: {
+            /**
+             * Kd
+             * @default 0.65
+             */
+            kd: number;
+            /**
+             * Ki
+             * @default 0.15
+             */
+            ki: number;
+            /**
+             * Kp
+             * @default 4.2
+             */
+            kp: number;
+            /**
+             * Motor Wobble
+             * @default 0.08
+             */
+            motor_wobble: number;
+            /**
+             * Steering Bias
+             * @default 0
+             */
+            steering_bias: number;
+            /**
+             * Tof Noise Mm
+             * @default 3
+             */
+            tof_noise_mm: number;
+            /**
+             * Wall Offset Cm
+             * @default 0
+             */
+            wall_offset_cm: number;
         };
         /** PingMsg */
         PingMsg: {
@@ -706,6 +1453,57 @@ export interface components {
              * @enum {string}
              */
             t: "pong";
+        };
+        /** ReplayFrameIn */
+        ReplayFrameIn: {
+            /**
+             * Nav State
+             * @default
+             */
+            nav_state: string;
+            /**
+             * Pitch Rad
+             * @default 0
+             */
+            pitch_rad: number;
+            /** Sim Time S */
+            sim_time_s: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Yaw Rad */
+            yaw_rad: number;
+            /** Z */
+            z: number;
+        };
+        /** ReplayLoad */
+        ReplayLoad: {
+            /** Frames */
+            frames: components["schemas"]["ReplayFrameIn"][];
+            /**
+             * Play
+             * @default false
+             */
+            play: boolean;
+        };
+        /** ReplaySeek */
+        ReplaySeek: {
+            /** Idx */
+            idx: number;
+        };
+        /** ReplayStatus */
+        ReplayStatus: {
+            /** Idx */
+            idx: number;
+            /** Length */
+            length: number;
+            /** Loaded */
+            loaded: boolean;
+            /** Playing */
+            playing: boolean;
+            /** Time S */
+            time_s: number;
         };
         /** RobotConnection */
         RobotConnection: {
@@ -744,6 +1542,20 @@ export interface components {
              * @default 8090
              */
             vision_port: number;
+        };
+        /** RobotPose */
+        RobotPose: {
+            /** X */
+            x: number;
+            /** Y */
+            y?: number | null;
+            /**
+             * Yaw
+             * @description radians; omitted keeps the current heading
+             */
+            yaw?: number | null;
+            /** Z */
+            z: number;
         };
         /** RobotSettings */
         RobotSettings: {
@@ -829,6 +1641,15 @@ export interface components {
             /** Op */
             op: string;
         };
+        /** SceneSettings */
+        SceneSettings: {
+            /** @default brushed */
+            alu: components["schemas"]["AluPreset"];
+            /** @default matte_white */
+            floor: components["schemas"]["FloorPreset"];
+            /** @default white_plywood */
+            wall: components["schemas"]["WallPreset"];
+        };
         /** ServerHelloMsg */
         ServerHelloMsg: {
             /** Caps */
@@ -856,6 +1677,37 @@ export interface components {
             kind: "settings.changed";
             /** Paths */
             paths: string[];
+        };
+        /**
+         * SignalSettings
+         * @description Victim signaling (stand still + blink once per tile).
+         */
+        SignalSettings: {
+            /**
+             * Blink Duration
+             * @default 5
+             */
+            blink_duration: number;
+            /**
+             * Enable
+             * @default true
+             */
+            enable: boolean;
+            /**
+             * Frame Window
+             * @default 10
+             */
+            frame_window: number;
+            /**
+             * Min Frames
+             * @default 6
+             */
+            min_frames: number;
+        };
+        /** SimSpeedRequest */
+        SimSpeedRequest: {
+            /** Speed */
+            speed: number;
         };
         /** StreamAckMsg */
         StreamAckMsg: {
@@ -994,10 +1846,17 @@ export interface components {
             type: string;
         };
         /**
+         * WallPreset
+         * @enum {string}
+         */
+        WallPreset: "white_plywood" | "raw_plywood" | "melamine" | "plaster";
+        /**
          * WsSchema
          * @description Pulls every WebSocket model into OpenAPI components (``GET /api/_schema/ws``).
          */
         WsSchema: {
+            arena_map: components["schemas"]["ArenaMap"];
+            arena_meta: components["schemas"]["DetectionMeta"];
             arena_state: components["schemas"]["ArenaState"];
             /** Client */
             client: components["schemas"]["HelloMsg"] | components["schemas"]["PingMsg"] | components["schemas"]["SubMsg"] | components["schemas"]["UnsubMsg"] | components["schemas"]["StreamSubMsg"] | components["schemas"]["StreamUnsubMsg"] | components["schemas"]["StreamAckMsg"] | components["schemas"]["StreamResizeMsg"] | components["schemas"]["StreamKeyframeMsg"] | components["schemas"]["InputKeyMsg"] | components["schemas"]["InputBlurMsg"] | components["schemas"]["InputOrbitMsg"] | components["schemas"]["InputPanMsg"] | components["schemas"]["InputZoomMsg"] | components["schemas"]["InputAutoMsg"] | components["schemas"]["InputResetMsg"] | components["schemas"]["PatchMsg"];
@@ -1037,6 +1896,589 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WsSchema"];
+                };
+            };
+        };
+    };
+    camera_center_api_arena_camera_center_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandResult"];
+                };
+            };
+        };
+    };
+    camera_follow_api_arena_camera_follow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OnOff"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnOff"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lens_load_api_arena_lens_load_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PathRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LensResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lens_reset_api_arena_lens_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LensResult"];
+                };
+            };
+        };
+    };
+    lens_save_api_arena_lens_save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PathRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LensResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_light_api_arena_lights_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LightSettings"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LightsResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_light_api_arena_lights__idx__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                idx: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LightsResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_map_api_arena_map_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArenaMap"];
+                };
+            };
+        };
+    };
+    get_maze_api_arena_maze_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    replay_get_api_arena_replay_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayStatus"];
+                };
+            };
+        };
+    };
+    replay_load_api_arena_replay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplayLoad"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replay_clear_api_arena_replay_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayStatus"];
+                };
+            };
+        };
+    };
+    replay_pause_api_arena_replay_pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayStatus"];
+                };
+            };
+        };
+    };
+    replay_play_api_arena_replay_play_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayStatus"];
+                };
+            };
+        };
+    };
+    replay_seek_api_arena_replay_seek_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaySeek"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    robot_auto_api_arena_robot_auto_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OnOff"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnOff"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    robot_blink_api_arena_robot_blink_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BlinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    robot_clear_map_api_arena_robot_clear_map_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandResult"];
+                };
+            };
+        };
+    };
+    robot_pose_api_arena_robot_pose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RobotPose"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    robot_reset_api_arena_robot_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandResult"];
+                };
+            };
+        };
+    };
+    sim_speed_api_arena_sim_speed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimSpeedRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimSpeedRequest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_state_api_arena_state_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArenaState"];
                 };
             };
         };

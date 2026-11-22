@@ -1,6 +1,16 @@
 {
   "components": {
     "schemas": {
+      "AluPreset": {
+        "enum": [
+          "brushed",
+          "metal009",
+          "anodized_silver",
+          "black_anodized"
+        ],
+        "title": "AluPreset",
+        "type": "string"
+      },
       "AppSettings": {
         "properties": {
           "arena": {
@@ -41,6 +51,78 @@
         "title": "ArenaCoverage",
         "type": "object"
       },
+      "ArenaMap": {
+        "description": "Topic ``arena.map`` (only on change). Walls are bit masks per tile: N=1, E=2, S=4, W=8.\nTiles are ``[col, row, floor]``; the maze itself comes from ``GET /api/arena/maze`` (refetch on ``maze_rev``).",
+        "properties": {
+          "cols": {
+            "title": "Cols",
+            "type": "integer"
+          },
+          "floors": {
+            "title": "Floors",
+            "type": "integer"
+          },
+          "maze_rev": {
+            "title": "Maze Rev",
+            "type": "integer"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "start": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Start",
+            "type": "array"
+          },
+          "tile_size_m": {
+            "title": "Tile Size M",
+            "type": "number"
+          },
+          "victims": {
+            "items": {
+              "$ref": "#/components/schemas/MappedVictim"
+            },
+            "title": "Victims",
+            "type": "array"
+          },
+          "visited": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "title": "Visited",
+            "type": "array"
+          },
+          "walls": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "title": "Walls",
+            "type": "array"
+          }
+        },
+        "required": [
+          "maze_rev",
+          "cols",
+          "rows",
+          "floors",
+          "tile_size_m",
+          "start",
+          "visited",
+          "walls",
+          "victims"
+        ],
+        "title": "ArenaMap",
+        "type": "object"
+      },
       "ArenaNav": {
         "properties": {
           "auto": {
@@ -75,6 +157,11 @@
             "title": "X",
             "type": "number"
           },
+          "y": {
+            "default": 0.0,
+            "title": "Y",
+            "type": "number"
+          },
           "yaw_deg": {
             "title": "Yaw Deg",
             "type": "number"
@@ -93,18 +180,10 @@
         "type": "object"
       },
       "ArenaSettings": {
+        "description": "Arena view toggles + the DTO sections applied to the live ``AppContext`` (see ``apply_arena_settings``).",
         "properties": {
-          "alu_preset_idx": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Alu Preset Idx",
-            "type": "integer"
-          },
-          "floor_preset_idx": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Floor Preset Idx",
-            "type": "integer"
+          "drive": {
+            "$ref": "#/components/schemas/DriveSettings"
           },
           "follow_robot": {
             "default": false,
@@ -122,6 +201,18 @@
             ],
             "title": "Last Maze"
           },
+          "lens": {
+            "$ref": "#/components/schemas/LensSettings"
+          },
+          "lighting": {
+            "$ref": "#/components/schemas/LightingSettings"
+          },
+          "pid": {
+            "$ref": "#/components/schemas/PidSettings"
+          },
+          "scene": {
+            "$ref": "#/components/schemas/SceneSettings"
+          },
           "show_3d_map": {
             "default": true,
             "title": "Show 3D Map",
@@ -132,21 +223,46 @@
             "title": "Show Debug Rays",
             "type": "boolean"
           },
+          "signal": {
+            "$ref": "#/components/schemas/SignalSettings"
+          },
           "sim_speed": {
             "default": 1.0,
             "maximum": 20.0,
             "minimum": 1.0,
+            "step": 1,
             "title": "Sim Speed",
-            "type": "number"
-          },
-          "wall_preset_idx": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Wall Preset Idx",
-            "type": "integer"
+            "type": "number",
+            "unit": "x"
           }
         },
         "title": "ArenaSettings",
+        "type": "object"
+      },
+      "ArenaSim": {
+        "properties": {
+          "replay_idx": {
+            "default": 0,
+            "title": "Replay Idx",
+            "type": "integer"
+          },
+          "replay_len": {
+            "default": 0,
+            "title": "Replay Len",
+            "type": "integer"
+          },
+          "replay_playing": {
+            "default": false,
+            "title": "Replay Playing",
+            "type": "boolean"
+          },
+          "speed": {
+            "default": 1.0,
+            "title": "Speed",
+            "type": "number"
+          }
+        },
+        "title": "ArenaSim",
         "type": "object"
       },
       "ArenaState": {
@@ -164,6 +280,9 @@
           },
           "pose": {
             "$ref": "#/components/schemas/ArenaPose"
+          },
+          "sim": {
+            "$ref": "#/components/schemas/ArenaSim"
           },
           "tof": {
             "additionalProperties": {
@@ -189,6 +308,11 @@
       },
       "ArenaVictims": {
         "properties": {
+          "blink_on": {
+            "default": false,
+            "title": "Blink On",
+            "type": "boolean"
+          },
           "label": {
             "anyOf": [
               {
@@ -212,6 +336,11 @@
             "title": "Signaling",
             "type": "boolean"
           },
+          "timer_s": {
+            "default": 0.0,
+            "title": "Timer S",
+            "type": "number"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -224,6 +353,18 @@
           "reported"
         ],
         "title": "ArenaVictims",
+        "type": "object"
+      },
+      "BlinkRequest": {
+        "properties": {
+          "label": {
+            "default": "happy",
+            "pattern": "^(happy|sad|neutral|cognitive)$",
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "title": "BlinkRequest",
         "type": "object"
       },
       "CalibBoard": {
@@ -254,6 +395,17 @@
         "title": "CalibBoard",
         "type": "object"
       },
+      "CommandResult": {
+        "properties": {
+          "ok": {
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "title": "CommandResult",
+        "type": "object"
+      },
       "DeleteResult": {
         "properties": {
           "deleted": {
@@ -270,6 +422,125 @@
           "id"
         ],
         "title": "DeleteResult",
+        "type": "object"
+      },
+      "DetectionBox": {
+        "properties": {
+          "conf": {
+            "default": 0.0,
+            "title": "Conf",
+            "type": "number"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "x0": {
+            "title": "X0",
+            "type": "integer"
+          },
+          "x1": {
+            "title": "X1",
+            "type": "integer"
+          },
+          "y0": {
+            "title": "Y0",
+            "type": "integer"
+          },
+          "y1": {
+            "title": "Y1",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x0",
+          "y0",
+          "x1",
+          "y1"
+        ],
+        "title": "DetectionBox",
+        "type": "object"
+      },
+      "DetectionMeta": {
+        "description": "Frame meta block of ``arena.cam.left/right`` (header flag b2): the detection result for that camera.",
+        "properties": {
+          "boxes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DetectionBox"
+            },
+            "title": "Boxes",
+            "type": "array"
+          },
+          "cam": {
+            "title": "Cam",
+            "type": "string"
+          },
+          "conf": {
+            "default": 0.0,
+            "title": "Conf",
+            "type": "number"
+          },
+          "h": {
+            "default": 480,
+            "title": "H",
+            "type": "integer"
+          },
+          "kind": {
+            "default": "detection",
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "ms": {
+            "default": 0.0,
+            "title": "Ms",
+            "type": "number"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "w": {
+            "default": 640,
+            "title": "W",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cam",
+          "seq"
+        ],
+        "title": "DetectionMeta",
+        "type": "object"
+      },
+      "DriveSettings": {
+        "properties": {
+          "manual_speed": {
+            "default": 0.18,
+            "maximum": 0.4,
+            "minimum": 0.05,
+            "step": 0.01,
+            "title": "Manual Speed",
+            "type": "number",
+            "unit": "m/s"
+          },
+          "target_speed": {
+            "default": 0.18,
+            "maximum": 0.36,
+            "minimum": 0.06,
+            "step": 0.01,
+            "title": "Target Speed",
+            "type": "number",
+            "unit": "m/s"
+          }
+        },
+        "title": "DriveSettings",
         "type": "object"
       },
       "ErrorMsg": {
@@ -316,6 +587,15 @@
         ],
         "title": "EventMsg",
         "type": "object"
+      },
+      "FloorPreset": {
+        "enum": [
+          "matte_white",
+          "glossy_white",
+          "scuffed_white"
+        ],
+        "title": "FloorPreset",
+        "type": "string"
       },
       "FrameHeader": {
         "description": "Layout of the 32-byte little-endian header of binary frame messages (``meta`` JSON and payload follow).",
@@ -921,6 +1201,334 @@
         "title": "JobsSnapshot",
         "type": "object"
       },
+      "LensResult": {
+        "properties": {
+          "lens": {
+            "$ref": "#/components/schemas/LensSettings"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          }
+        },
+        "required": [
+          "lens"
+        ],
+        "title": "LensResult",
+        "type": "object"
+      },
+      "LensSettings": {
+        "properties": {
+          "aspect_ratio": {
+            "default": 1.0,
+            "maximum": 2.0,
+            "minimum": 0.5,
+            "step": 0.005,
+            "title": "Aspect Ratio",
+            "type": "number"
+          },
+          "circular_mask": {
+            "default": false,
+            "title": "Circular Mask",
+            "type": "boolean"
+          },
+          "cx_norm": {
+            "default": 0.5,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "step": 0.005,
+            "title": "Cx Norm",
+            "type": "number"
+          },
+          "cy_norm": {
+            "default": 0.5,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "step": 0.005,
+            "title": "Cy Norm",
+            "type": "number"
+          },
+          "fov_deg": {
+            "default": 160.0,
+            "maximum": 190.0,
+            "minimum": 100.0,
+            "step": 0.5,
+            "title": "Fov Deg",
+            "type": "number",
+            "unit": "deg"
+          },
+          "fx_norm": {
+            "default": 0.0,
+            "maximum": 8.0,
+            "minimum": 0.0,
+            "step": 0.005,
+            "title": "Fx Norm",
+            "type": "number"
+          },
+          "fy_norm": {
+            "default": 0.0,
+            "maximum": 8.0,
+            "minimum": 0.0,
+            "step": 0.005,
+            "title": "Fy Norm",
+            "type": "number"
+          },
+          "k1": {
+            "default": -0.042,
+            "maximum": 0.25,
+            "minimum": -0.25,
+            "step": 0.0005,
+            "title": "K1",
+            "type": "number"
+          },
+          "k2": {
+            "default": 0.012,
+            "maximum": 0.1,
+            "minimum": -0.1,
+            "step": 0.0005,
+            "title": "K2",
+            "type": "number"
+          },
+          "k3": {
+            "default": -0.004,
+            "maximum": 0.05,
+            "minimum": -0.05,
+            "step": 0.0005,
+            "title": "K3",
+            "type": "number"
+          },
+          "k4": {
+            "default": 0.001,
+            "maximum": 0.02,
+            "minimum": -0.02,
+            "step": 0.0005,
+            "title": "K4",
+            "type": "number"
+          }
+        },
+        "title": "LensSettings",
+        "type": "object"
+      },
+      "LightSettings": {
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "height": {
+            "default": 1.65,
+            "maximum": 3.5,
+            "minimum": 0.4,
+            "step": 0.05,
+            "title": "Height",
+            "type": "number",
+            "unit": "m"
+          },
+          "intensity": {
+            "default": 3.2,
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "step": 0.05,
+            "title": "Intensity",
+            "type": "number"
+          },
+          "kelvin": {
+            "default": 5200.0,
+            "maximum": 8500.0,
+            "minimum": 2700.0,
+            "step": 50,
+            "title": "Kelvin",
+            "type": "number",
+            "unit": "K"
+          },
+          "offset_x": {
+            "default": 0.0,
+            "maximum": 1.5,
+            "minimum": -1.5,
+            "step": 0.05,
+            "title": "Offset X",
+            "type": "number",
+            "unit": "m"
+          },
+          "offset_z": {
+            "default": 0.0,
+            "maximum": 1.5,
+            "minimum": -1.5,
+            "step": 0.05,
+            "title": "Offset Z",
+            "type": "number",
+            "unit": "m"
+          },
+          "size": {
+            "default": 1.05,
+            "maximum": 2.5,
+            "minimum": 0.25,
+            "step": 0.05,
+            "title": "Size",
+            "type": "number",
+            "unit": "m"
+          }
+        },
+        "title": "LightSettings",
+        "type": "object"
+      },
+      "LightingSettings": {
+        "properties": {
+          "bounce_intensity": {
+            "default": 0.55,
+            "maximum": 1.5,
+            "minimum": 0.0,
+            "step": 0.05,
+            "title": "Bounce Intensity",
+            "type": "number"
+          },
+          "exposure": {
+            "default": 1.15,
+            "maximum": 2.5,
+            "minimum": 0.4,
+            "step": 0.05,
+            "title": "Exposure",
+            "type": "number"
+          },
+          "led_cone_deg": {
+            "default": 140.0,
+            "maximum": 170.0,
+            "minimum": 60.0,
+            "step": 1,
+            "title": "Led Cone Deg",
+            "type": "number",
+            "unit": "deg"
+          },
+          "led_falloff": {
+            "default": 1.0,
+            "maximum": 3.0,
+            "minimum": 0.2,
+            "step": 0.05,
+            "title": "Led Falloff",
+            "type": "number"
+          },
+          "led_left_brightness": {
+            "default": 1.35,
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "step": 0.05,
+            "title": "Led Left Brightness",
+            "type": "number"
+          },
+          "led_right_brightness": {
+            "default": 1.35,
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "step": 0.05,
+            "title": "Led Right Brightness",
+            "type": "number"
+          },
+          "lights": {
+            "items": {
+              "$ref": "#/components/schemas/LightSettings"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Lights",
+            "type": "array"
+          },
+          "shadow_softness": {
+            "default": 1.6,
+            "maximum": 4.0,
+            "minimum": 0.5,
+            "step": 0.05,
+            "title": "Shadow Softness",
+            "type": "number"
+          },
+          "show_fixtures": {
+            "default": true,
+            "title": "Show Fixtures",
+            "type": "boolean"
+          },
+          "surface_noise": {
+            "default": 0.0,
+            "maximum": 1.5,
+            "minimum": 0.0,
+            "step": 0.05,
+            "title": "Surface Noise",
+            "type": "number"
+          }
+        },
+        "title": "LightingSettings",
+        "type": "object"
+      },
+      "LightsResult": {
+        "properties": {
+          "lights": {
+            "items": {
+              "$ref": "#/components/schemas/LightSettings"
+            },
+            "title": "Lights",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lights"
+        ],
+        "title": "LightsResult",
+        "type": "object"
+      },
+      "MappedVictim": {
+        "properties": {
+          "cam": {
+            "title": "Cam",
+            "type": "string"
+          },
+          "col": {
+            "title": "Col",
+            "type": "integer"
+          },
+          "conf": {
+            "title": "Conf",
+            "type": "number"
+          },
+          "floor": {
+            "title": "Floor",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "sub_label": {
+            "default": "",
+            "title": "Sub Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "col",
+          "row",
+          "floor",
+          "side",
+          "label",
+          "conf",
+          "cam"
+        ],
+        "title": "MappedVictim",
+        "type": "object"
+      },
       "Meta": {
         "properties": {
           "dev": {
@@ -973,6 +1581,24 @@
         "title": "MetricEntry",
         "type": "object"
       },
+      "OnOff": {
+        "properties": {
+          "on": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null toggles",
+            "title": "On"
+          }
+        },
+        "title": "OnOff",
+        "type": "object"
+      },
       "PatchMsg": {
         "description": "Live slider drag; same validation as REST ``PATCH /api/settings`` (coalesced server side).",
         "properties": {
@@ -995,6 +1621,85 @@
           "path"
         ],
         "title": "PatchMsg",
+        "type": "object"
+      },
+      "PathRequest": {
+        "properties": {
+          "path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "PathRequest",
+        "type": "object"
+      },
+      "PidSettings": {
+        "properties": {
+          "kd": {
+            "default": 0.65,
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Kd",
+            "type": "number"
+          },
+          "ki": {
+            "default": 0.15,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Ki",
+            "type": "number"
+          },
+          "kp": {
+            "default": 4.2,
+            "maximum": 10.0,
+            "minimum": 0.5,
+            "step": 0.05,
+            "title": "Kp",
+            "type": "number"
+          },
+          "motor_wobble": {
+            "default": 0.08,
+            "maximum": 0.6,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Motor Wobble",
+            "type": "number"
+          },
+          "steering_bias": {
+            "default": 0.0,
+            "maximum": 0.5,
+            "minimum": -0.5,
+            "step": 0.01,
+            "title": "Steering Bias",
+            "type": "number"
+          },
+          "tof_noise_mm": {
+            "default": 3.0,
+            "maximum": 15.0,
+            "minimum": 0.0,
+            "step": 0.1,
+            "title": "Tof Noise Mm",
+            "type": "number",
+            "unit": "mm"
+          },
+          "wall_offset_cm": {
+            "default": 0.0,
+            "maximum": 5.0,
+            "minimum": -5.0,
+            "step": 0.1,
+            "title": "Wall Offset Cm",
+            "type": "number",
+            "unit": "cm"
+          }
+        },
+        "title": "PidSettings",
         "type": "object"
       },
       "PingMsg": {
@@ -1032,6 +1737,119 @@
           "server_time_ms"
         ],
         "title": "PongMsg",
+        "type": "object"
+      },
+      "ReplayFrameIn": {
+        "properties": {
+          "nav_state": {
+            "default": "",
+            "title": "Nav State",
+            "type": "string"
+          },
+          "pitch_rad": {
+            "default": 0.0,
+            "title": "Pitch Rad",
+            "type": "number"
+          },
+          "sim_time_s": {
+            "title": "Sim Time S",
+            "type": "number"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "yaw_rad": {
+            "title": "Yaw Rad",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "sim_time_s",
+          "x",
+          "y",
+          "z",
+          "yaw_rad"
+        ],
+        "title": "ReplayFrameIn",
+        "type": "object"
+      },
+      "ReplayLoad": {
+        "properties": {
+          "frames": {
+            "items": {
+              "$ref": "#/components/schemas/ReplayFrameIn"
+            },
+            "maxItems": 200000,
+            "minItems": 1,
+            "title": "Frames",
+            "type": "array"
+          },
+          "play": {
+            "default": false,
+            "title": "Play",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "frames"
+        ],
+        "title": "ReplayLoad",
+        "type": "object"
+      },
+      "ReplaySeek": {
+        "properties": {
+          "idx": {
+            "minimum": 0.0,
+            "title": "Idx",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "idx"
+        ],
+        "title": "ReplaySeek",
+        "type": "object"
+      },
+      "ReplayStatus": {
+        "properties": {
+          "idx": {
+            "title": "Idx",
+            "type": "integer"
+          },
+          "length": {
+            "title": "Length",
+            "type": "integer"
+          },
+          "loaded": {
+            "title": "Loaded",
+            "type": "boolean"
+          },
+          "playing": {
+            "title": "Playing",
+            "type": "boolean"
+          },
+          "time_s": {
+            "title": "Time S",
+            "type": "number"
+          }
+        },
+        "required": [
+          "loaded",
+          "playing",
+          "idx",
+          "length",
+          "time_s"
+        ],
+        "title": "ReplayStatus",
         "type": "object"
       },
       "RobotConnection": {
@@ -1077,6 +1895,47 @@
           }
         },
         "title": "RobotConnection",
+        "type": "object"
+      },
+      "RobotPose": {
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          },
+          "yaw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "radians; omitted keeps the current heading",
+            "title": "Yaw"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "z"
+        ],
+        "title": "RobotPose",
         "type": "object"
       },
       "RobotSettings": {
@@ -1273,6 +2132,41 @@
         "title": "RunsChanged",
         "type": "object"
       },
+      "SceneSettings": {
+        "properties": {
+          "alu": {
+            "$ref": "#/components/schemas/AluPreset",
+            "default": "brushed",
+            "enum_labels": {
+              "anodized_silver": "Anodized Silver (Proc)",
+              "black_anodized": "Black Anodized 2020",
+              "brushed": "4K Aluminum 1 (Brushed)",
+              "metal009": "4K Aluminum 2 (Metal009)"
+            }
+          },
+          "floor": {
+            "$ref": "#/components/schemas/FloorPreset",
+            "default": "matte_white",
+            "enum_labels": {
+              "glossy_white": "Glossy Laminate White",
+              "matte_white": "Matte Competition White",
+              "scuffed_white": "Scuffed Arena White"
+            }
+          },
+          "wall": {
+            "$ref": "#/components/schemas/WallPreset",
+            "default": "white_plywood",
+            "enum_labels": {
+              "melamine": "Matte White Melamine",
+              "plaster": "Textured White Plaster",
+              "raw_plywood": "Raw 4K Plywood",
+              "white_plywood": "White-Painted 4K Plywood"
+            }
+          }
+        },
+        "title": "SceneSettings",
+        "type": "object"
+      },
       "ServerHelloMsg": {
         "properties": {
           "caps": {
@@ -1333,6 +2227,60 @@
           "paths"
         ],
         "title": "SettingsChanged",
+        "type": "object"
+      },
+      "SignalSettings": {
+        "description": "Victim signaling (stand still + blink once per tile).",
+        "properties": {
+          "blink_duration": {
+            "default": 5.0,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "step": 0.5,
+            "title": "Blink Duration",
+            "type": "number",
+            "unit": "s"
+          },
+          "enable": {
+            "default": true,
+            "title": "Enable",
+            "type": "boolean"
+          },
+          "frame_window": {
+            "default": 10,
+            "maximum": 40.0,
+            "minimum": 1.0,
+            "step": 1,
+            "title": "Frame Window",
+            "type": "integer",
+            "unit": "frames"
+          },
+          "min_frames": {
+            "default": 6,
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "step": 1,
+            "title": "Min Frames",
+            "type": "integer",
+            "unit": "frames"
+          }
+        },
+        "title": "SignalSettings",
+        "type": "object"
+      },
+      "SimSpeedRequest": {
+        "properties": {
+          "speed": {
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Speed",
+            "type": "number"
+          }
+        },
+        "required": [
+          "speed"
+        ],
+        "title": "SimSpeedRequest",
         "type": "object"
       },
       "StreamAckMsg": {
@@ -1635,9 +2583,25 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "WallPreset": {
+        "enum": [
+          "white_plywood",
+          "raw_plywood",
+          "melamine",
+          "plaster"
+        ],
+        "title": "WallPreset",
+        "type": "string"
+      },
       "WsSchema": {
         "description": "Pulls every WebSocket model into OpenAPI components (``GET /api/_schema/ws``).",
         "properties": {
+          "arena_map": {
+            "$ref": "#/components/schemas/ArenaMap"
+          },
+          "arena_meta": {
+            "$ref": "#/components/schemas/DetectionMeta"
+          },
           "arena_state": {
             "$ref": "#/components/schemas/ArenaState"
           },
@@ -1807,6 +2771,8 @@
           "server",
           "frame_header",
           "arena_state",
+          "arena_map",
+          "arena_meta",
           "jobs",
           "job_detail",
           "job_log",
@@ -1841,6 +2807,629 @@
           }
         },
         "summary": "Ws Schema"
+      }
+    },
+    "/api/arena/camera/center": {
+      "post": {
+        "operationId": "camera_center_api_arena_camera_center_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Camera Center"
+      }
+    },
+    "/api/arena/camera/follow": {
+      "post": {
+        "operationId": "camera_follow_api_arena_camera_follow_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnOff"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnOff"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Camera Follow"
+      }
+    },
+    "/api/arena/lens/load": {
+      "post": {
+        "description": "Load an OpenCV fisheye calibration JSON into ``arena.lens`` (file I/O on the io pool).",
+        "operationId": "lens_load_api_arena_lens_load_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PathRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LensResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lens Load"
+      }
+    },
+    "/api/arena/lens/reset": {
+      "post": {
+        "operationId": "lens_reset_api_arena_lens_reset_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LensResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Lens Reset"
+      }
+    },
+    "/api/arena/lens/save": {
+      "post": {
+        "operationId": "lens_save_api_arena_lens_save_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PathRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LensResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lens Save"
+      }
+    },
+    "/api/arena/lights": {
+      "post": {
+        "operationId": "add_light_api_arena_lights_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LightSettings"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LightsResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Light"
+      }
+    },
+    "/api/arena/lights/{idx}": {
+      "delete": {
+        "operationId": "remove_light_api_arena_lights__idx__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "idx",
+            "required": true,
+            "schema": {
+              "title": "Idx",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LightsResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Light"
+      }
+    },
+    "/api/arena/map": {
+      "get": {
+        "operationId": "get_map_api_arena_map_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArenaMap"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Map"
+      }
+    },
+    "/api/arena/maze": {
+      "get": {
+        "description": "The current maze as an RCJMaze 2027.1 document (for the client-side 2D map).",
+        "operationId": "get_maze_api_arena_maze_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Maze Api Arena Maze Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Maze"
+      }
+    },
+    "/api/arena/replay": {
+      "delete": {
+        "operationId": "replay_clear_api_arena_replay_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Replay Clear"
+      },
+      "get": {
+        "operationId": "replay_get_api_arena_replay_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Replay Get"
+      },
+      "post": {
+        "description": "Load recorded frames as the replay (an eval run's ``replay.npz`` goes through this in the eval chunk).",
+        "operationId": "replay_load_api_arena_replay_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplayLoad"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replay Load"
+      }
+    },
+    "/api/arena/replay/pause": {
+      "post": {
+        "operationId": "replay_pause_api_arena_replay_pause_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Replay Pause"
+      }
+    },
+    "/api/arena/replay/play": {
+      "post": {
+        "operationId": "replay_play_api_arena_replay_play_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Replay Play"
+      }
+    },
+    "/api/arena/replay/seek": {
+      "post": {
+        "operationId": "replay_seek_api_arena_replay_seek_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaySeek"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replay Seek"
+      }
+    },
+    "/api/arena/robot/auto": {
+      "post": {
+        "operationId": "robot_auto_api_arena_robot_auto_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnOff"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnOff"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Robot Auto"
+      }
+    },
+    "/api/arena/robot/blink": {
+      "post": {
+        "description": "Trigger the stand-and-blink victim signal now (409 while victim signaling is disabled).",
+        "operationId": "robot_blink_api_arena_robot_blink_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlinkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Robot Blink"
+      }
+    },
+    "/api/arena/robot/clear-map": {
+      "post": {
+        "operationId": "robot_clear_map_api_arena_robot_clear_map_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Robot Clear Map"
+      }
+    },
+    "/api/arena/robot/pose": {
+      "post": {
+        "operationId": "robot_pose_api_arena_robot_pose_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RobotPose"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Robot Pose"
+      }
+    },
+    "/api/arena/robot/reset": {
+      "post": {
+        "operationId": "robot_reset_api_arena_robot_reset_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Robot Reset"
+      }
+    },
+    "/api/arena/sim-speed": {
+      "post": {
+        "operationId": "sim_speed_api_arena_sim_speed_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimSpeedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimSpeedRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sim Speed"
+      }
+    },
+    "/api/arena/state": {
+      "get": {
+        "operationId": "get_state_api_arena_state_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArenaState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get State"
       }
     },
     "/api/jobs": {

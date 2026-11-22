@@ -21,7 +21,9 @@ from .runs_api import register_runs
 from .spa import WEB_DIST, register_spa
 from .schemas.meta import GlInfo, Meta
 from .schemas.ws import WsSchema, ws_schema_example
-from .settings import SettingsStore, apply_arena_settings
+from .arena_api import register_arena
+from .arena_apply import install_arena_settings
+from .settings import SettingsStore
 from .settings_api import register_settings
 from .ws import register_ws
 
@@ -52,6 +54,7 @@ def create_app(
     token: str | None = None,
     dev: bool = False,
     web_dist: Path | None = None,
+    file_roots: list[Path] | None = None,
 ) -> FastAPI:
     """Build the app around ``engine``. With ``manage_engine`` the app starts/stops it in its lifespan."""
 
@@ -59,7 +62,7 @@ def create_app(
     settings = SettingsStore(state_dir / "settings.json" if state_dir else None, engine.topics)
     runs = RunStore(runs_dir or Path(tempfile.mkdtemp(prefix="rcj-runs-")), engine.topics)
     runs.mark_interrupted()
-    settings.add_listener(lambda new, _old, _paths: apply_arena_settings(engine, new))
+    install_arena_settings(engine, settings)
 
     def run_factory(spec: JobSpec, _info: JobInfo) -> Any:
         r = spec.run
@@ -73,7 +76,6 @@ def create_app(
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if manage_engine and not engine.running:
             engine.start()
-        apply_arena_settings(engine, settings.get())
         try:
             yield
         finally:
@@ -110,6 +112,14 @@ def create_app(
     register_ws(app, engine, settings)
     register_jobs(app, engine, dev=dev)
     register_settings(app, settings)
+
+    def allowed_roots() -> list[Path]:
+        root = engine.root_dir
+        roots = [root / "assets", root / "configs", root / "models", *(file_roots or [])]
+        roots += [p for p in (state_dir, runs_dir) if p is not None]
+        return roots
+
+    register_arena(app, engine, settings, allowed_roots)
     register_runs(app, runs)
     register_spa(app, web_dist if web_dist is not None else WEB_DIST)
     return app

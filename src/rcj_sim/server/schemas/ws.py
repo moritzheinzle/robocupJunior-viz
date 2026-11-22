@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from ..jobs import JobInfo
+from .arena import ArenaMap, DetectionMeta
 
 # -- client -> server ----------------------------------------------------------------------------
 
@@ -202,6 +203,7 @@ ServerMsg = Annotated[
 
 class ArenaPose(BaseModel):
     x: float
+    y: float = 0.0
     z: float
     yaw_deg: float
 
@@ -225,6 +227,15 @@ class ArenaVictims(BaseModel):
     signaling: bool
     label: str | None = None
     reported: int
+    timer_s: float = 0.0
+    blink_on: bool = False
+
+
+class ArenaSim(BaseModel):
+    speed: float = 1.0
+    replay_playing: bool = False
+    replay_idx: int = 0
+    replay_len: int = 0
 
 
 class ArenaState(BaseModel):
@@ -235,6 +246,7 @@ class ArenaState(BaseModel):
     tof: dict[str, float]
     coverage: ArenaCoverage
     victims: ArenaVictims
+    sim: ArenaSim = Field(default_factory=ArenaSim)
     fps: int
 
 
@@ -335,6 +347,8 @@ class WsSchema(BaseModel):
     server: ServerMsg
     frame_header: FrameHeader
     arena_state: ArenaState
+    arena_map: ArenaMap
+    arena_meta: DetectionMeta
     jobs: JobsTopic
     job_detail: JobDetail
     job_log: JobLog
@@ -356,6 +370,10 @@ def ws_schema_example() -> WsSchema:
             victims=ArenaVictims(mapped=0, total=0, signaling=False, reported=0),
             fps=0,
         ),
+        arena_map=ArenaMap(
+            maze_rev=0, cols=0, rows=0, floors=1, tile_size_m=0.3, start=[0, 0, 0], visited=[], walls=[], victims=[]
+        ),
+        arena_meta=DetectionMeta(cam="left", seq=0),
         jobs=JobsSnapshot(jobs=[]),
         job_detail=JobDetail(),
         job_log=JobLog(id="", lines=[]),

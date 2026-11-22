@@ -22,7 +22,8 @@ import moderngl
 from ..core.app_context import AppContext
 from ..core.maze_schema import load_maze
 from ..core.sim_tick import step_sim
-from .arena_streams import ARENA_SPECS, STREAM_MAIN, ArenaStreams
+from .arena_streams import ARENA_SPECS, STREAM_CAM_L, STREAM_CAM_R, STREAM_MAIN, ArenaStreams
+from .detection import DetectionService
 from .jobs import GL_BUDGET_IDLE_S, GL_BUDGET_INTERACTIVE_S, JobManager
 from .streams import StreamHub
 from .topics import TopicBus
@@ -187,6 +188,11 @@ class Engine:
         self.hub = StreamHub(ARENA_SPECS, wake=self._wake.set, encoders=3)
         self.topics = TopicBus()
         self.arena = ArenaStreams(self.hub, self.topics)
+        self.detection = DetectionService()
+        self.arena.detection = self.detection
+        # Latest ``(app, force) -> None`` that applies the arena settings (set by ``arena_apply.install_arena_settings``).
+        self.arena_apply: Callable[..., None] | None = None
+        self._arena_applied: tuple | None = None
         self.jobs = JobManager(self.topics, on_gl_call=self.call, wake=self._wake.set)
         self._cmds: queue.SimpleQueue[tuple[Callable[[AppContext], Any], Future]] = queue.SimpleQueue()
         self._thread: threading.Thread | None = None
@@ -227,6 +233,7 @@ class Engine:
         thread.join(timeout)
         self.jobs.shutdown()
         self.hub.close()
+        self.detection.close()
 
     def __enter__(self) -> Engine:
         return self.start()
@@ -327,6 +334,22 @@ class Engine:
                 except Exception:
                     pass
 
+    def _reapply_arena_if_needed(self, app: AppContext) -> None:
+        """Apply the arena settings on a new settings value, or force-apply after the scene/robot was rebuilt."""
+        fn = self.arena_apply
+        if fn is None:
+            return
+        key = (id(fn), id(app.robot), id(app.wall_item), id(app.posts_item), id(app.white_floor_item))
+        prev = self._arena_applied
+        if key == prev:
+            return
+        self._arena_applied = key
+        force = prev is None or prev[1:] != key[1:]
+        try:
+            fn(app, force=force)
+        except Exception:
+            log.exception("applying arena settings failed")
+
     def _drain_cmds_with_error(self) -> None:
         while True:
             try:
@@ -357,6 +380,8 @@ class Engine:
                     fut.set_result(fn(app))
                 except BaseException as exc:  # noqa: BLE001
                     fut.set_exception(exc)
+
+            self._reapply_arena_if_needed(app)
 
             # 2. input + physics
             now = time.perf_counter()
@@ -401,6 +426,15 @@ class Engine:
                     log.exception("sim tick failed")
                 self.tick_count += 1
 
+            # 2a. victim detection (worker thread) + stand & blink
+            try:
+                self.detection.tick(
+                    self, app, animating=animating, dt=dt,
+                    cams_wanted=self.hub.has_subscribers(STREAM_CAM_L) or self.hub.has_subscribers(STREAM_CAM_R),
+                )
+            except Exception:
+                log.exception("detection tick failed")
+
             # 2b. GL-job slices inside the per-tick budget (before rendering so the view shows fresh state)
             if self.jobs.gl_pending():
                 interactive = animating and self.hub.has_subscribers(STREAM_MAIN)
@@ -414,6 +448,9 @@ class Engine:
                     self.tick_count += 1
 
             # 3. render-on-demand streams + state topic (no-ops while nothing is subscribed)
+            self.arena.sim_speed = self.sim_speed
+            self.arena.replay_playing = self.replay_playing
+            self.arena.replay_idx = self.replay_idx
             try:
                 self.arena.tick(app, animating)
             except Exception:

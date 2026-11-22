@@ -17,7 +17,9 @@ from .topics import TopicBus
 def build_openapi() -> dict[str, Any]:
     from .app import create_app
 
-    stub: Any = SimpleNamespace(topics=TopicBus(), jobs=SimpleNamespace(run_factory=None))
+    stub: Any = SimpleNamespace(
+        topics=TopicBus(), jobs=SimpleNamespace(run_factory=None), wake=lambda: None, root_dir=Path(".")
+    )
     app = create_app(stub)
     return app.openapi()
 

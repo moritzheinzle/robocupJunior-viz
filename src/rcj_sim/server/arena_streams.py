@@ -90,6 +90,14 @@ class ArenaStreams:
         self._pending: list[_PendingRead] = []
         self._pbo_pool: dict[tuple[int, int], list[Any]] = {}
         self.view = ArenaView()
+        self.detection: Any = None  # DetectionService, set by the engine
+        self.sim_speed = 1.0
+        self.replay_playing = False
+        self.replay_idx = 0
+        self._map_hash: Any = None
+        self._map_t = 0.0
+        self._maze_ref: Any = None
+        self.maze_rev = 0
         self._sigs: dict[str, Any] = {}
         self._shadow_sig: Any = None
         self._rig_sig: Any = None
@@ -127,22 +135,15 @@ class ArenaStreams:
         wanted = {k: req for k in STREAM_KEYS if (req := hub.render_request(k, consume=False)) is not None}
         if not wanted:
             return
-        res = app.resources
         v = self.view
-        scene_sig = scene_signature(app, v.wall_preset_idx, v.alu_preset_idx, v.floor_preset_idx)
-        if res.last_sim_sig is None:  # rebuild_scene invalidated everything -> redo shadow/rig/streams
-            self._shadow_sig = self._rig_sig = None
-            self._sigs.clear()
-        res.last_sim_sig = scene_sig
+        res = app.resources
+        scene_sig = self.scene_sig(app)
         robot = app.robot
         robot_model = robot.model_matrix()
         l_pos, l_rot, r_pos, r_rot, led_pos, led_dir = robot.side_cameras_and_leds()
 
         def ensure_shadow() -> None:
-            if self._shadow_sig != scene_sig:
-                self._shadow_sig = scene_sig
-                app.renderer.begin_frame(app.lighting, led_pos=led_pos, led_dir=led_dir)
-                app.renderer.render_shadow_map(robot_model, led_pos=led_pos, led_dir=led_dir, lighting=app.lighting)
+            self._ensure_shadow(app, scene_sig, robot_model, led_pos, led_dir)
 
         for key in (STREAM_CAM_L, STREAM_CAM_R):
             req = wanted.get(key)
@@ -154,19 +155,11 @@ class ArenaStreams:
             if req is None:
                 continue
             t0 = time.perf_counter()
-            if self._rig_sig != scene_sig:
-                ensure_shadow()
-                self._rig_sig = scene_sig
-                self.rig_renders += 1
-                app.rig.render(
-                    renderer=app.renderer, left_pos=l_pos, left_rot=l_rot, right_pos=r_pos, right_rot=r_rot,
-                    robot_model=robot_model, led_pos=led_pos, led_dir=led_dir, lighting=app.lighting,
-                    params=app.fisheye,
-                )
+            self.ensure_rig(app, scene_sig)
             t1 = time.perf_counter()
             bgr = _read_bgr((app.rig.left if key == STREAM_CAM_L else app.rig.right).out_tex)
             self._cam_t[key] = time.monotonic()
-            self._finish(key, req, scene_sig, bgr, t0, t1)
+            self._finish(key, req, scene_sig, bgr, t0, t1, meta=self._cam_meta(key))
 
         req = wanted.get(STREAM_MAIN)
         if req is None:
@@ -222,6 +215,58 @@ class ArenaStreams:
         self._flush(0 if req.forced else 1)
         self._sigs[STREAM_MAIN] = vp_sig
 
+    # -- shared render helpers ---------------------------------------------------------------
+
+    def scene_sig(self, app: AppContext) -> tuple:
+        """The render-gating signature; also invalidates cached stream signatures after a scene rebuild."""
+        v = self.view
+        sig = scene_signature(app, v.wall_preset_idx, v.alu_preset_idx, v.floor_preset_idx)
+        res = app.resources
+        if res.last_sim_sig is None:  # rebuild_scene invalidated everything -> redo shadow/rig/streams
+            self._shadow_sig = self._rig_sig = None
+            self._sigs.clear()
+        res.last_sim_sig = sig
+        return sig
+
+    def _ensure_shadow(self, app: AppContext, scene_sig: tuple, robot_model: Any, led_pos: Any, led_dir: Any) -> None:
+        if self._shadow_sig != scene_sig:
+            self._shadow_sig = scene_sig
+            app.renderer.begin_frame(app.lighting, led_pos=led_pos, led_dir=led_dir)
+            app.renderer.render_shadow_map(robot_model, led_pos=led_pos, led_dir=led_dir, lighting=app.lighting)
+
+    def ensure_rig(self, app: AppContext, scene_sig: tuple | None = None) -> None:
+        """Render both fisheye cameras for the current scene unless they are already up to date."""
+        if scene_sig is None:
+            scene_sig = self.scene_sig(app)
+        if self._rig_sig == scene_sig:
+            return
+        robot = app.robot
+        robot_model = robot.model_matrix()
+        l_pos, l_rot, r_pos, r_rot, led_pos, led_dir = robot.side_cameras_and_leds()
+        self._ensure_shadow(app, scene_sig, robot_model, led_pos, led_dir)
+        self._rig_sig = scene_sig
+        self.rig_renders += 1
+        app.rig.render(
+            renderer=app.renderer, left_pos=l_pos, left_rot=l_rot, right_pos=r_pos, right_rot=r_rot,
+            robot_model=robot_model, led_pos=led_pos, led_dir=led_dir, lighting=app.lighting, params=app.fisheye,
+        )
+
+    def read_cams(self, app: AppContext) -> tuple[np.ndarray, np.ndarray]:
+        self.ensure_rig(app)
+        return _read_bgr(app.rig.left.out_tex), _read_bgr(app.rig.right.out_tex)
+
+    def invalidate_cams(self) -> None:
+        """Re-render the cam streams on the next tick (new detection meta is available)."""
+        self._sigs.pop(STREAM_CAM_L, None)
+        self._sigs.pop(STREAM_CAM_R, None)
+
+    def _cam_meta(self, key: str) -> bytes:
+        det = self.detection
+        if det is None:
+            return b""
+        m = det.cam_meta(STREAM_CAM_L if key == STREAM_CAM_L else STREAM_CAM_R)
+        return m.model_dump_json().encode() if m is not None else b""
+
     def _acquire_pbo(self, ctx: Any, w: int, h: int) -> Any:
         for k in [k for k in self._pbo_pool if k != (w, h)]:  # size changed: drop stale buffers
             for b in self._pbo_pool.pop(k):
@@ -249,7 +294,7 @@ class ArenaStreams:
 
     def _finish(
         self, key: str, req: Any, sig: Any, bgr: np.ndarray, t0: float, t1: float, *, fmt: str = FMT_BGR,
-        readback_ms: float | None = None, count: bool = True,
+        readback_ms: float | None = None, count: bool = True, meta: bytes = b"",
     ) -> None:
         t2 = time.perf_counter()
         if readback_ms is None:
@@ -262,7 +307,7 @@ class ArenaStreams:
         if key == STREAM_MAIN:
             now = time.monotonic()
             self._frame_times = [t for t in self._frame_times if now - t <= 1.0] + [now]
-        self.hub.submit_frame(req, bgr, fmt=fmt)
+        self.hub.submit_frame(req, bgr, meta=meta, fmt=fmt)
 
     # -- arena.state topic -------------------------------------------------------------------
 
@@ -273,8 +318,14 @@ class ArenaStreams:
     def build_state(self, app: AppContext) -> dict[str, Any]:
         r = app.robot
         st = r.map_stats()
+        vs = r.victim_signal
         return {
-            "pose": {"x": round(r.x, 4), "z": round(r.z, 4), "yaw_deg": round(math.degrees(r.yaw_rad), 2)},
+            "pose": {
+                "x": round(r.x, 4),
+                "y": round(r.y, 4),
+                "z": round(r.z, 4),
+                "yaw_deg": round(math.degrees(r.yaw_rad), 2),
+            },
             "nav": {
                 "state": r.nav_state,
                 "auto": bool(r.auto_explore),
@@ -290,14 +341,81 @@ class ArenaStreams:
             "victims": {
                 "mapped": int(st["mapped_victims"]),
                 "total": len(app.maze.victims),
-                "signaling": bool(r.victim_signal.signaling),
-                "label": r.victim_signal.signal_label,
-                "reported": int(r.victim_signal.total_victims_found),
+                "signaling": bool(vs.signaling),
+                "label": vs.signal_label,
+                "reported": int(vs.total_victims_found),
+                "timer_s": round(float(vs.signal_timer_s), 1),
+                "blink_on": bool(vs.blink_on),
+            },
+            "sim": {
+                "speed": float(self.sim_speed),
+                "replay_playing": bool(self.replay_playing),
+                "replay_idx": int(self.replay_idx),
+                "replay_len": len(r.replay_frames),
             },
             "fps": self.fps(),
         }
 
+    def build_map(self, app: AppContext) -> dict[str, Any]:
+        """Compact SLAM map for the client-side 2D view (see :class:`schemas.arena.ArenaMap`)."""
+        r = app.robot
+        maze = app.maze
+        if self._maze_ref is not maze:
+            self._maze_ref = maze
+            self.maze_rev += 1
+        bits = {"north": 1, "east": 2, "south": 4, "west": 8}
+        walls = [
+            [int(c), int(rw), int(f), sum(bits.get(side, 0) for side in sides)]
+            for (c, rw, f), sides in r.discovered_walls.items()
+        ]
+        floors = int(maze.max_level) + 1
+        start = (maze.spawn.col, maze.spawn.row, 0)
+        return {
+            "maze_rev": self.maze_rev,
+            "cols": int(maze.cols),
+            "rows": int(maze.rows),
+            "floors": int(floors),
+            "tile_size_m": float(maze.settings.tile_size_m),
+            "start": [int(x) for x in start],
+            "visited": [[int(c), int(rw), int(f)] for (c, rw, f) in r.visited_tiles],
+            "walls": walls,
+            "victims": [
+                {
+                    "col": int(m["col"]), "row": int(m["row"]), "floor": int(m.get("floor", 0)),
+                    "side": str(m.get("wall_side", "")), "label": str(m["label"]), "sub_label": str(m.get("sub_label", "")),
+                    "conf": float(m["conf"]), "cam": str(m.get("cam", "")),
+                }
+                for m in r.mapped_victims
+            ],
+        }
+
+    def _map_signature(self, app: AppContext) -> tuple:
+        r = app.robot
+        return (
+            id(app.maze),
+            len(r.visited_tiles),
+            sum(len(s) for s in r.discovered_walls.values()),
+            len(r.discovered_walls),
+            tuple((m["col"], m["row"], m.get("wall_side"), m["label"], m.get("sub_label", "")) for m in r.mapped_victims),
+        )
+
+    def _publish_map(self, app: AppContext) -> None:
+        if not self.topics.has_subscribers("arena.map"):
+            return
+        now = time.monotonic()
+        if now - self._map_t < STATE_MIN_PERIOD_S:
+            return
+        self._map_t = now
+        sig = self._map_signature(app)
+        if sig != self._map_hash:
+            self._map_hash = sig
+            self.topics.publish("arena.map", self.build_map(app))
+
+    def reset_map_hash(self) -> None:
+        self._map_hash = None
+
     def _publish_state(self, app: AppContext) -> None:
+        self._publish_map(app)
         if not self.topics.has_subscribers("arena.state"):
             return
         now = time.monotonic()
