@@ -395,6 +395,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/data/presets/victim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Presets */
+        get: operations["list_presets_api_data_presets_victim_get"];
+        put?: never;
+        /**
+         * Save Preset
+         * @description Save the current ``data.studio`` settings under ``body.name``.
+         */
+        post: operations["save_preset_api_data_presets_victim_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/presets/victim/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Preset */
+        delete: operations["delete_preset_api_data_presets_victim__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/presets/victim/{name}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Preset
+         * @description Load a preset and patch ``data.studio`` with it.
+         */
+        post: operations["apply_preset_api_data_presets_victim__name__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/studio/capture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Capture
+         * @description Render a new victim view with the current ``data.studio`` settings; the frame goes out on ``data.victim``.
+         */
+        post: operations["capture_api_data_studio_capture_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/studio/victims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Victims
+         * @description The victims of the current maze (for the target picker).
+         */
+        get: operations["victims_api_data_studio_victims_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/eval": {
         parameters: {
             query?: never;
@@ -753,6 +851,7 @@ export interface components {
         /** AppSettings */
         AppSettings: {
             arena?: components["schemas"]["ArenaSettings"];
+            data?: components["schemas"]["DataSettings"];
             robot?: components["schemas"]["RobotSettings"];
             /**
              * Schema Version
@@ -945,6 +1044,47 @@ export interface components {
              */
             square_mm: number;
         };
+        /** CaptureResponse */
+        CaptureResponse: {
+            /** Bbox */
+            bbox?: number[] | null;
+            /** Capture Seq */
+            capture_seq: number;
+            /** Category */
+            category: string;
+            /** H */
+            h: number;
+            /**
+             * Kind
+             * @default victim
+             */
+            kind: string;
+            /** Label */
+            label: string;
+            lighting: components["schemas"]["VictimLightingMeta"];
+            /** Location */
+            location: string;
+            /** Mode */
+            mode: string;
+            /** Ms */
+            ms: number;
+            noise: components["schemas"]["VictimNoiseMeta"];
+            /** Noise Applied */
+            noise_applied: boolean;
+            pose: components["schemas"]["VictimPoseMeta"];
+            /** Seed */
+            seed: number;
+            /** Studio Config */
+            studio_config?: string | null;
+            /** Victim Id */
+            victim_id: string;
+            /** Victim Subtype */
+            victim_subtype: string;
+            /** Victim Type */
+            victim_type: string;
+            /** W */
+            w: number;
+        };
         /** CommandResult */
         CommandResult: {
             /**
@@ -952,6 +1092,10 @@ export interface components {
              * @default true
              */
             ok: boolean;
+        };
+        /** DataSettings */
+        DataSettings: {
+            studio?: components["schemas"]["StudioSettings"];
         };
         /** DeleteResult */
         DeleteResult: {
@@ -1843,6 +1987,59 @@ export interface components {
              */
             surface_noise: number;
         };
+        /** LightingVarianceSettings */
+        LightingVarianceSettings: {
+            /**
+             * Diffuser Jitter
+             * @default true
+             */
+            diffuser_jitter: boolean;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Exposure Max
+             * @default 1.85
+             */
+            exposure_max: number;
+            /**
+             * Exposure Min
+             * @default 1.15
+             */
+            exposure_min: number;
+            /**
+             * Kelvin Max
+             * @default 7000
+             */
+            kelvin_max: number;
+            /**
+             * Kelvin Min
+             * @default 3600
+             */
+            kelvin_min: number;
+            /**
+             * Led Max
+             * @default 3.4
+             */
+            led_max: number;
+            /**
+             * Led Min
+             * @default 1.1
+             */
+            led_min: number;
+            /**
+             * Overhead Scale Max
+             * @default 1.95
+             */
+            overhead_scale_max: number;
+            /**
+             * Overhead Scale Min
+             * @default 0.65
+             */
+            overhead_scale_min: number;
+        };
         /** LightsResult */
         LightsResult: {
             /** Lights */
@@ -2096,6 +2293,54 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** NoiseVarianceSettings */
+        NoiseVarianceSettings: {
+            /**
+             * Cam Grain Max
+             * @default 8
+             */
+            cam_grain_max: number;
+            /**
+             * Cam Grain Min
+             * @default 0
+             */
+            cam_grain_min: number;
+            /**
+             * Chromatic Max
+             * @default 1
+             */
+            chromatic_max: number;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Jpeg Quality Min
+             * @default 85
+             */
+            jpeg_quality_min: number;
+            /**
+             * Motion Blur Max
+             * @default 3
+             */
+            motion_blur_max: number;
+            /**
+             * Surface Noise Max
+             * @default 0.45
+             */
+            surface_noise_max: number;
+            /**
+             * Surface Noise Min
+             * @default 0
+             */
+            surface_noise_min: number;
+            /**
+             * Vignette Max
+             * @default 0.25
+             */
+            vignette_max: number;
+        };
         /** ObstacleDoc */
         ObstacleDoc: {
             /**
@@ -2223,6 +2468,24 @@ export interface components {
              * @enum {string}
              */
             t: "pong";
+        };
+        /** PoseRangeSettings */
+        PoseRangeSettings: {
+            /**
+             * Dist Max Cm
+             * @default 14
+             */
+            dist_max_cm: number;
+            /**
+             * Dist Min Cm
+             * @default 2
+             */
+            dist_min_cm: number;
+            /**
+             * Yaw Max Deg
+             * @default 24
+             */
+            yaw_max_deg: number;
         };
         /**
          * RampDoc
@@ -2531,6 +2794,42 @@ export interface components {
              */
             stroke_width: number;
         };
+        /**
+         * SmileyStyleSettings
+         * @description The one shared smiley-style variance config (victim studio and Fast 2D generation).
+         */
+        SmileyStyleSettings: {
+            /**
+             * Color Mode
+             * @default 0
+             */
+            color_mode: number;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Rot Max Deg
+             * @default 45
+             */
+            rot_max_deg: number;
+            /**
+             * Stroke Max
+             * @default 7.2
+             */
+            stroke_max: number;
+            /**
+             * Stroke Min
+             * @default 1.6
+             */
+            stroke_min: number;
+            /**
+             * Vary Eye Shape
+             * @default true
+             */
+            vary_eye_shape: boolean;
+        };
         /** SpeedBumpDoc */
         SpeedBumpDoc: {
             /**
@@ -2654,6 +2953,59 @@ export interface components {
              */
             t: "stream.unsub";
         };
+        /** StudioSettings */
+        StudioSettings: {
+            /** @default all */
+            category: components["schemas"]["VictimCategory"];
+            /**
+             * Classes Preset
+             * @default 2
+             */
+            classes_preset: number;
+            /**
+             * Include Wall Fakes
+             * @default false
+             */
+            include_wall_fakes: boolean;
+            lighting?: components["schemas"]["LightingVarianceSettings"];
+            noise?: components["schemas"]["NoiseVarianceSettings"];
+            pose?: components["schemas"]["PoseRangeSettings"];
+            smiley?: components["schemas"]["SmileyStyleSettings"];
+            /**
+             * Studio 3Tile
+             * @default false
+             */
+            studio_3tile: boolean;
+            /** Target */
+            target?: string | null;
+            /**
+             * Vary Image
+             * @default true
+             */
+            vary_image: boolean;
+        };
+        /** StudioVictim */
+        StudioVictim: {
+            /** Category */
+            category: string;
+            /** Id */
+            id: string;
+            /** Subtype */
+            subtype: string;
+            /** Tile */
+            tile: number[];
+            /** Type */
+            type: string;
+            /** Wall Side */
+            wall_side: string;
+        };
+        /** StudioVictims */
+        StudioVictims: {
+            /** Class Presets */
+            class_presets: string[];
+            /** Victims */
+            victims: components["schemas"]["StudioVictim"][];
+        };
         /** SubMsg */
         SubMsg: {
             /**
@@ -2743,6 +3095,11 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /**
+         * VictimCategory
+         * @enum {string}
+         */
+        VictimCategory: "all" | "smiley" | "cognitive" | "fake";
         /** VictimDoc */
         VictimDoc: {
             /**
@@ -2804,6 +3161,91 @@ export interface components {
             subtype: string;
             wall_pos?: components["schemas"]["WallPosDoc"];
         };
+        /**
+         * VictimFrameMeta
+         * @description Meta block of a ``data.victim`` frame and the body of the capture response.
+         */
+        VictimFrameMeta: {
+            /** Bbox */
+            bbox?: number[] | null;
+            /** Capture Seq */
+            capture_seq: number;
+            /** Category */
+            category: string;
+            /** H */
+            h: number;
+            /**
+             * Kind
+             * @default victim
+             */
+            kind: string;
+            /** Label */
+            label: string;
+            lighting: components["schemas"]["VictimLightingMeta"];
+            /** Location */
+            location: string;
+            /** Mode */
+            mode: string;
+            noise: components["schemas"]["VictimNoiseMeta"];
+            /** Noise Applied */
+            noise_applied: boolean;
+            pose: components["schemas"]["VictimPoseMeta"];
+            /** Seed */
+            seed: number;
+            /** Studio Config */
+            studio_config?: string | null;
+            /** Victim Id */
+            victim_id: string;
+            /** Victim Subtype */
+            victim_subtype: string;
+            /** Victim Type */
+            victim_type: string;
+            /** W */
+            w: number;
+        };
+        /** VictimLightingMeta */
+        VictimLightingMeta: {
+            /** Exposure */
+            exposure: number;
+            /** Kelvin */
+            kelvin: number;
+            /** Led */
+            led: number;
+            /** Surface Noise */
+            surface_noise: number;
+        };
+        /** VictimNoiseMeta */
+        VictimNoiseMeta: {
+            /** Chromatic Px */
+            chromatic_px: number;
+            /** Grain */
+            grain: number;
+            /** Jpeg Quality */
+            jpeg_quality: number;
+            /** Motion Blur K */
+            motion_blur_k: number;
+            /** Vignette */
+            vignette: number;
+        };
+        /** VictimPoseMeta */
+        VictimPoseMeta: {
+            /** Dist Cm */
+            dist_cm: number;
+            /** Height Cm */
+            height_cm: number;
+            /** Yaw Deg */
+            yaw_deg: number;
+        };
+        /** VictimPresetNames */
+        VictimPresetNames: {
+            /** Names */
+            names: string[];
+        };
+        /** VictimPresetSave */
+        VictimPresetSave: {
+            /** Name */
+            name: string;
+        };
         /** WallPosDoc */
         WallPosDoc: {
             /**
@@ -2857,6 +3299,7 @@ export interface components {
             arena_state: components["schemas"]["ArenaState"];
             /** Client */
             client: components["schemas"]["HelloMsg"] | components["schemas"]["PingMsg"] | components["schemas"]["SubMsg"] | components["schemas"]["UnsubMsg"] | components["schemas"]["StreamSubMsg"] | components["schemas"]["StreamUnsubMsg"] | components["schemas"]["StreamAckMsg"] | components["schemas"]["StreamResizeMsg"] | components["schemas"]["StreamKeyframeMsg"] | components["schemas"]["InputKeyMsg"] | components["schemas"]["InputBlurMsg"] | components["schemas"]["InputOrbitMsg"] | components["schemas"]["InputPanMsg"] | components["schemas"]["InputZoomMsg"] | components["schemas"]["InputAutoMsg"] | components["schemas"]["InputResetMsg"] | components["schemas"]["PatchMsg"];
+            data_victim_meta: components["schemas"]["VictimFrameMeta"];
             /** Event */
             event: components["schemas"]["SettingsChanged"] | components["schemas"]["RunsChanged"];
             frame_header: components["schemas"]["FrameHeader"];
@@ -3509,6 +3952,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArenaState"];
+                };
+            };
+        };
+    };
+    list_presets_api_data_presets_victim_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VictimPresetNames"];
+                };
+            };
+        };
+    };
+    save_preset_api_data_presets_victim_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VictimPresetSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VictimPresetNames"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_preset_api_data_presets_victim__name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VictimPresetNames"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_preset_api_data_presets_victim__name__apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    capture_api_data_studio_capture_post: {
+        parameters: {
+            query?: {
+                seed?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    victims_api_data_studio_victims_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioVictims"];
                 };
             };
         };
