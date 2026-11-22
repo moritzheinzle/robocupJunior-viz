@@ -239,7 +239,7 @@ class EvolveSession:
 
 def _eval_generation(
     sess: EvolveSession, ctx: JobContext, pool: ThreadPoolExecutor, evaluator: ShapedVisionEvaluator,
-    cands: list[Candidate], evals_before: int, publish: Callable[[], None],
+    cands: list[Candidate], evals_before: int, publish: Callable[..., None],
 ) -> tuple[list[tuple[Candidate, EvalMetrics]], bool]:
     """Evaluate ``cands`` with at most ``workers`` in flight; polls cancel/stop/pause before every submit and every
     ``POLL_S``. Returns the finished ``(candidate, metrics)`` pairs (in ask order) and whether it was cut short."""
@@ -269,9 +269,10 @@ def _eval_generation(
                 nxt += 1
             if sess.state == "paused":
                 sess.set_state("running")
+                publish(True)
         elif paused and not aborted and not inflight and sess.state == "running":  # "paused" = nothing in flight
             sess.set_state("paused", f"Paused at generation {len(sess._history)} ({len(results)}/{n} evaluated)")
-            publish()
+            publish(True)  # forced: nothing else is published while paused
         if aborted and not inflight:
             break
         if not inflight:

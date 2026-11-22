@@ -212,7 +212,7 @@ export function StartBar() {
           </span>
         )}
       </Button>
-      {!benchmarkId && <p className={s.note}>Pick or build a benchmark first.</p>}
+      {!benchmarkId && !running && <p className={s.note}>Pick or build a benchmark first.</p>}
     </div>
   )
 }
