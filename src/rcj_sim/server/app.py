@@ -140,7 +140,7 @@ def create_app(
     register_vision(app, engine, tabs, allowed_roots, dataset_store)
     register_evolve(app, engine, tabs, allowed_roots)
     register_maze(app, engine, settings, state_dir, allowed_roots)
-    register_runs(app, runs)
+    register_runs(app, runs, engine.jobs.io_pool)
     register_eval(app, engine, runs)
     register_spa(app, web_dist if web_dist is not None else WEB_DIST)
     return app

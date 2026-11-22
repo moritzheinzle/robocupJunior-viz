@@ -16,6 +16,7 @@ class ErrorBody(BaseModel):
 class DeleteResult(BaseModel):
     id: str
     deleted: bool = True
+    dependents: list[str] = []
 
 
 class JobLogResponse(BaseModel):
