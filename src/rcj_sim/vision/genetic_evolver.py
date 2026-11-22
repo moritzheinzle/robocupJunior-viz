@@ -1027,36 +1027,7 @@ def iter_build_3d_benchmark_pack(
     from ..render.fisheye_rig import project_victim_bbox_fisheye
     from .gl_interop import read_gl_texture_bgr
 
-    @dataclass
-    class _DefaultPoseRange:
-        dist_min_m: float = 0.11
-        dist_max_m: float = 0.24
-        cam_h_min_m: float = 0.055
-        cam_h_max_m: float = 0.090
-        yaw_max_deg: float = 24.0
-        pitch_max_deg: float = 8.0
-        lateral_max_m: float = 0.05
-
-    @dataclass
-    class _DefaultLightVar:
-        enabled: bool = True
-        led_min: float = 0.55
-        led_max: float = 1.25
-        exp_min: float = 0.85
-        exp_max: float = 1.25
-        kelvin_min: float = 4200.0
-        kelvin_max: float = 6500.0
-        noise_min: float = 0.02
-        noise_max: float = 0.15
-
-    @dataclass
-    class _DefaultNoiseVar:
-        enabled: bool = False
-        grain_max: float = 0.0
-        jpeg_min: int = 95
-        motion_blur_prob: float = 0.0
-        vignette_max: float = 0.0
-        chromatic_max: float = 0.0
+    from ..dataset.variance import LightingVarianceConfig, NoiseVarianceConfig, RobotPoseRangeConfig
 
     rng = random.Random(int(seed))
     n = max(4, int(num_samples))
@@ -1064,9 +1035,14 @@ def iter_build_3d_benchmark_pack(
     n_neg = max(1, n // 4) if victims else n
     n_pos = n - n_neg
 
-    pose_range = _DefaultPoseRange()
-    light_var = _DefaultLightVar()
-    noise_var = _DefaultNoiseVar()
+    # Benchmark framing: 11-24 cm from the wall, mild lighting jitter, no sensor noise. (These used to be private
+    # stand-in dataclasses with stale field names, which made ``sample_victim_render_pose`` raise AttributeError.)
+    pose_range = RobotPoseRangeConfig(dist_min_cm=11.0, dist_max_cm=24.0, yaw_max_deg=24.0)
+    light_var = LightingVarianceConfig(
+        enabled=True, overhead_scale_min=1.0, overhead_scale_max=1.0, led_min=0.55, led_max=1.25,
+        kelvin_min=4200.0, kelvin_max=6500.0, exposure_min=0.85, exposure_max=1.25, diffuser_jitter=False,
+    )
+    noise_var = NoiseVarianceConfig(enabled=False)
     samples: list[BenchmarkSample] = []
 
     # Positive victim renders
