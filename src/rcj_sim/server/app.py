@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import lru_cache
@@ -13,7 +14,12 @@ from fastapi import FastAPI
 
 from .. import __version__
 from .engine import ROOT_DIR, Engine
+from .jobs import JobInfo, JobSpec
 from .jobs_api import register_jobs
+from .runs import RunStore
+from .runs_api import register_runs
+from .settings import SettingsStore, apply_arena_settings
+from .settings_api import register_settings
 from .ws import register_ws
 
 
@@ -45,20 +51,38 @@ def create_app(
 ) -> FastAPI:
     """Build the app around ``engine``. With ``manage_engine`` the app starts/stops it in its lifespan."""
 
+    # No state dir: settings stay in memory. No runs dir: a throwaway temp dir (never writes into the repo).
+    settings = SettingsStore(state_dir / "settings.json" if state_dir else None, engine.topics)
+    runs = RunStore(runs_dir or Path(tempfile.mkdtemp(prefix="rcj-runs-")), engine.topics)
+    runs.mark_interrupted()
+    settings.add_listener(lambda new, _old, _paths: apply_arena_settings(engine, new))
+
+    def run_factory(spec: JobSpec, _info: JobInfo) -> Any:
+        r = spec.run
+        if r is None:
+            return None
+        return runs.create(r.kind, r.name or spec.title, config=r.config or spec.params, parents=r.parents)
+
+    engine.jobs.run_factory = run_factory
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if manage_engine and not engine.running:
             engine.start()
+        apply_arena_settings(engine, settings.get())
         try:
             yield
         finally:
             if manage_engine:
                 engine.stop()
+            settings.close()
 
     app = FastAPI(title="rcj-sim-web", version=__version__, lifespan=lifespan)
     app.state.engine = engine
     app.state.state_dir = state_dir
     app.state.runs_dir = runs_dir
+    app.state.settings = settings
+    app.state.runs = runs
     # TODO(P0.x): --live-api exposes the legacy HTTP API and --token guards the server; no-ops for now.
     app.state.live_api = live_api
     app.state.token = token
@@ -73,6 +97,8 @@ def create_app(
             "maze": str(engine.maze_path),
         }
 
-    register_ws(app, engine)
+    register_ws(app, engine, settings)
     register_jobs(app, engine, dev=dev)
+    register_settings(app, settings)
+    register_runs(app, runs)
     return app

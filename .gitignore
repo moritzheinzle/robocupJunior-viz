@@ -21,3 +21,7 @@ imgui.ini
 # CM5 build artifacts
 cm5/pipeline.hpp
 cm5/rcj_vision_stream
+
+# Web server state
+.rcj/
+runs/
