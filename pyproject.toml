@@ -16,10 +16,14 @@ dependencies = [
     "torch>=2.15.0",
     "onnx>=1.23.2",
     "onnxscript>=0.7.2",
+    "fastapi>=0.165.0",
+    "uvicorn[standard]>=0.54.0",
+    "httpx>=0.28.1",
 ]
 
 [project.scripts]
 rcj-sim = "rcj_sim.main:main"
+rcj-sim-web = "rcj_sim.server.cli:main"
 
 [build-system]
 requires = ["hatchling"]
