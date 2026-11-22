@@ -15,6 +15,9 @@ import { PresetsDialog } from './PresetsDialog'
 import { Previews } from './Previews'
 import { TabsBar } from './TabsBar'
 import { Toolbar } from './Toolbar'
+import { EvolveScreen, ModeSwitch } from './evolve/EvolveScreen'
+import { EvolveFollower } from './evolve/follow'
+import { useEvolveUi } from './evolve/store'
 import type { components } from '../../api/schema'
 import s from './Vision.module.css'
 
@@ -68,6 +71,7 @@ export function Vision() {
   const live = useTopic<TabList>('vision.tabs')
   const inspector = useUi((u) => u.rightPanel)
   const loaded = useEditor((e) => e.tabId)
+  const evolve = useEvolveUi((u) => u.open)
 
   useEffect(() => {
     if (live) queryClient.setQueryData(tabsQuery.queryKey, live)
@@ -106,16 +110,28 @@ export function Vision() {
         <Status />
       </StatusSlot>
       <TabsBar activeId={wanted} />
-      <Toolbar />
-      <div className={s.body}>
-        <SplitPane fixed="second" defaultSize={340} min={260} max={620} collapsed={!inspector} storageKey="vision.side" className={s.split}>
-          <div className={s.canvasCol}>{ready ? <Canvas tabId={wanted} /> : <div className={s.loading}><Spinner /></div>}</div>
-          <aside className={s.side}>
-            <Previews />
-            <Inspector />
-          </aside>
-        </SplitPane>
-      </div>
+      {evolve ? (
+        <>
+          <div className={s.toolbar} data-testid="vision-toolbar">
+            <ModeSwitch />
+          </div>
+          <EvolveScreen />
+        </>
+      ) : (
+        <>
+          <Toolbar />
+          <div className={s.body}>
+            <SplitPane fixed="second" defaultSize={340} min={260} max={620} collapsed={!inspector} storageKey="vision.side" className={s.split}>
+              <div className={s.canvasCol}>{ready ? <Canvas tabId={wanted} /> : <div className={s.loading}><Spinner /></div>}</div>
+              <aside className={s.side}>
+                <Previews />
+                <Inspector />
+              </aside>
+            </SplitPane>
+          </div>
+        </>
+      )}
+      <EvolveFollower />
       <AddNodeDialog />
       <PresetsDialog />
     </div>

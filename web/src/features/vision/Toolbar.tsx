@@ -4,6 +4,7 @@ import { useDatasets } from '../data/api'
 import { exportCpp, useEditor, useSources } from './api'
 import { canvasApi, useCanvasUi } from './canvasUi'
 import { usePresetsDialog } from './PresetsDialog'
+import { ModeSwitch } from './evolve/EvolveScreen'
 import s from './Vision.module.css'
 
 function SourcePicker() {
@@ -40,6 +41,7 @@ export function Toolbar() {
   const tabId = useEditor((e) => e.tabId)
   return (
     <div className={s.toolbar} data-testid="vision-toolbar">
+      <ModeSwitch />
       <Button size="sm" icon={<Plus />} onClick={() => useCanvasUi.getState().setPicker(true, null)} data-testid="vision-add">
         Add node
       </Button>

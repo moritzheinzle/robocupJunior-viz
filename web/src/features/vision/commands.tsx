@@ -8,13 +8,17 @@ import { addCatalogNode } from './AddNodeDialog'
 import { canvasApi, useCanvasUi } from './canvasUi'
 import { applyPreset, usePresetsDialog } from './PresetsDialog'
 import { newTab } from './TabsBar'
+import { useEvolveCommands } from './evolve/commands'
+import { useEvolveUi } from './evolve/store'
 
-const open = () => useEditor.getState().tabId != null
+/** Graph commands only act on the node graph view, not while the Evolve tool is shown. */
+const open = () => useEditor.getState().tabId != null && !useEvolveUi.getState().open
 const typing = () => isEditableTarget(document.activeElement)
 const ed = () => useEditor.getState()
 
 /** Palette commands and hotkeys (group "Vision"), mounted once in the shell. Keys only act while the Vision section is open. */
 export function VisionCommands(): null {
+  useEvolveCommands()
   useEffect(() => {
     const section = { hotkeyScope: 'section:vision' } as const
     const guard = { when: open, ...section } as const
