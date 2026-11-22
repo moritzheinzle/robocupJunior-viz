@@ -10,6 +10,10 @@ export interface SplitPaneProps {
   defaultSize?: number
   min?: number
   max?: number
+  /** Which pane keeps the fixed (draggable, persisted) size; the other one fills. */
+  fixed?: 'first' | 'second'
+  /** Hides the second pane and the handle; the first pane then fills (the tree stays the same, so nothing remounts). */
+  collapsed?: boolean
   /** localStorage key; the size is persisted when given. */
   storageKey?: string
   className?: string
@@ -32,11 +36,14 @@ export function SplitPane({
   min = 120,
   max = 900,
   storageKey,
+  fixed = 'first',
+  collapsed = false,
   className,
 }: SplitPaneProps) {
   const [size, setSize] = useState(() => Math.min(max, Math.max(min, load(storageKey, defaultSize))))
   const drag = useRef<{ p: number; s: number } | null>(null)
   const horiz = direction === 'horizontal'
+  const sign = fixed === 'second' ? -1 : 1 // dragging the handle towards the fixed pane shrinks it
 
   const apply = useCallback(
     (v: number, persist: boolean) => {
@@ -58,7 +65,7 @@ export function SplitPane({
     drag.current = { p: horiz ? e.clientX : e.clientY, s: size }
   }
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (drag.current) apply(drag.current.s + (horiz ? e.clientX : e.clientY) - drag.current.p, false)
+    if (drag.current) apply(drag.current.s + sign * ((horiz ? e.clientX : e.clientY) - drag.current.p), false)
   }
   const onUp = () => {
     if (drag.current) apply(size, true)
@@ -70,10 +77,10 @@ export function SplitPane({
     const inc = horiz ? 'ArrowRight' : 'ArrowDown'
     if (e.key === dec) {
       e.preventDefault()
-      apply(size - step, true)
+      apply(size - sign * step, true)
     } else if (e.key === inc) {
       e.preventDefault()
-      apply(size + step, true)
+      apply(size + sign * step, true)
     } else if (e.key === 'Home') {
       e.preventDefault()
       apply(min, true)
@@ -85,7 +92,7 @@ export function SplitPane({
 
   return (
     <div className={cx(s.root, horiz ? s.h : s.v, className)}>
-      <div className={s.pane} style={{ flex: `0 0 ${size}px` }}>
+      <div className={cx(s.pane, (fixed === 'second' || collapsed) && s.fill)} style={fixed === 'first' && !collapsed ? { flex: `0 0 ${size}px` } : undefined}>
         {children[0]}
       </div>
       <div
@@ -96,6 +103,7 @@ export function SplitPane({
         aria-valuemin={min}
         aria-valuemax={max}
         className={s.handle}
+        hidden={collapsed}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -103,7 +111,13 @@ export function SplitPane({
         onDoubleClick={() => apply(defaultSize, true)}
         onKeyDown={onKey}
       />
-      <div className={cx(s.pane, s.fill)}>{children[1]}</div>
+      <div
+        className={cx(s.pane, fixed === 'first' && s.fill)}
+        hidden={collapsed}
+        style={fixed === 'second' ? { flex: `0 0 ${size}px` } : undefined}
+      >
+        {children[1]}
+      </div>
     </div>
   )
 }
