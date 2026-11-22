@@ -13,7 +13,9 @@ from __future__ import annotations
 import copy
 import dataclasses
 import logging
-from collections.abc import Hashable
+import threading
+import time
+from collections.abc import Callable, Hashable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -84,42 +86,84 @@ class StudioSource:
 
 
 class DatasetSource:
-    """One sample of a dataset (``TabSource.dataset`` + ``sample``), shown at its native size as BGR."""
+    """One sample of a dataset (``TabSource.dataset`` + ``sample``), shown at its native size as BGR.
+
+    ``signature`` and ``grab`` run on the engine thread, so they only read a cache. Dataset indexes and images are
+    loaded on a private thread, which wakes the engine when a frame appears or changes."""
 
     key = "dataset"
     label = "Dataset sample"
+    REFRESH_S = 0.5
+    MAX_FRAMES = 16
 
-    def __init__(self, store: Any) -> None:
+    def __init__(self, store: Any, wake: Callable[[], None] = lambda: None) -> None:
         self.store = store
+        self._wake = wake
+        self._pool = ThreadPoolExecutor(1, thread_name_prefix="vision-dataset")
+        self._lock = threading.Lock()
+        self._frames: dict[tuple[str, int], SourceFrame] = {}
+        self._checked: dict[tuple[str, int], float] = {}
+        self._loading: set[tuple[str, int]] = set()
+
+    def close(self) -> None:
+        self._pool.shutdown(wait=False, cancel_futures=True)
 
     def unavailable(self) -> str | None:
         return None
 
-    def _ds(self, params: dict[str, Any]) -> Any:
+    def _cached(self, params: dict[str, Any]) -> SourceFrame | None:
         name = params.get("dataset")
         if not name:
             return None
+        key = (str(name), int(params.get("sample", 0)))
+        now = time.monotonic()
+        with self._lock:
+            frame = self._frames.get(key)
+            if key in self._loading or now - self._checked.get(key, -self.REFRESH_S) < self.REFRESH_S:
+                return frame
+            self._loading.add(key)
+            self._checked[key] = now
         try:
-            return self.store.get(str(name))
-        except Exception:  # noqa: BLE001 - missing/corrupt dataset: no frame, the tab shows nothing
-            return None
+            self._pool.submit(self._load, key)
+        except RuntimeError:  # shut down
+            with self._lock:
+                self._loading.discard(key)
+        return frame
+
+    def _load(self, key: tuple[str, int]) -> None:
+        name, sample = key
+        with self._lock:
+            old = self._frames.get(key)
+        frame: SourceFrame | None = None
+        try:
+            ds = self.store.get(name)
+            sig = ("dataset", ds.name, ds.rev, sample)
+            if old is not None and old.sig == sig:
+                frame = old
+            else:
+                img = ds.image(sample)
+                bgr = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img
+                frame = SourceFrame(bgr, sig, f"{ds.name} #{sample}")
+        except Exception:  # noqa: BLE001 - missing/corrupt dataset or sample: no frame, the tab shows nothing
+            pass
+        with self._lock:
+            self._loading.discard(key)
+            self._frames.pop(key, None)  # re-insert: the newest entries survive the size limit
+            if frame is not None:
+                self._frames[key] = frame
+            while len(self._frames) > self.MAX_FRAMES:
+                oldest = next(iter(self._frames))
+                del self._frames[oldest]
+                self._checked.pop(oldest, None)
+        if frame is not old:
+            self._wake()
 
     def signature(self, params: dict[str, Any], app: Any) -> Hashable | None:  # noqa: ARG002
-        ds = self._ds(params)
-        if ds is None:
-            return None
-        return ("dataset", ds.name, ds.rev, int(params.get("sample", 0)))
+        frame = self._cached(params)
+        return frame.sig if frame is not None else None
 
-    def grab(self, params: dict[str, Any], app: Any) -> SourceFrame | None:
-        ds = self._ds(params)
-        if ds is None:
-            return None
-        try:
-            img = ds.image(int(params.get("sample", 0)))
-        except Exception:  # noqa: BLE001
-            return None
-        bgr = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img
-        return SourceFrame(bgr, self.signature(params, app), f"{ds.name} #{int(params.get('sample', 0))}")
+    def grab(self, params: dict[str, Any], app: Any) -> SourceFrame | None:  # noqa: ARG002
+        return self._cached(params)
 
 
 # -- streams -------------------------------------------------------------------------------------------------------
@@ -152,14 +196,21 @@ class VisionStreams:
     def attach(self, tabs: VisionTabs, dataset_store: Any = None) -> None:
         """Connect the tab store (and the dataset source). Streams follow the tabs; the detection graph the active one."""
         if dataset_store is not None:
-            self.sources.register(DatasetSource(dataset_store))
+            self._close_dataset_source()
+            self.sources.register(DatasetSource(dataset_store, self._wake))
         if self.tabs is not None:  # re-attached (a new app on the same engine): drop the old tabs' streams
             for tid in self.tabs.ids():
                 self._on_tab_event("removed", tid)
         self.tabs = tabs
         tabs.add_listener(self._on_tab_event)
 
+    def _close_dataset_source(self) -> None:
+        source = self.sources.get(DatasetSource.key)
+        if isinstance(source, DatasetSource):
+            source.close()
+
     def close(self) -> None:
+        self._close_dataset_source()
         self._pool.shutdown(wait=False, cancel_futures=True)
 
     # -- tab events (any thread) ---------------------------------------------------------------------------
