@@ -1,4 +1,5 @@
 // Screenshot harness: npm run shots -- --url http://127.0.0.1:4173 --out <dir> [--paths /__ds,/arena] [--split]
+// A path may carry an action suffix: /arena+tray (jobs tray open), /arena+palette (Ctrl+K), /arena+help (?).
 // Without --url it serves the production build with `vite preview` (run `npm run build` first).
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
@@ -56,10 +57,17 @@ try {
     })
     await ctx.addInitScript((t) => localStorage.setItem('rcj.theme', t), theme)
     const page = await ctx.newPage()
-    for (const p of paths) {
-      const name = p.replace(/^\/+/, '').replace(/[^\w-]+/g, '_') || 'index'
+    for (const spec of paths) {
+      const [p, action] = spec.split('+')
+      const name = (p.replace(/^\/+/, '').replace(/[^\w-]+/g, '_') || 'index') + (action ? `-${action}` : '')
       await page.goto(new URL(p, url).toString(), { waitUntil: 'networkidle' })
       await page.evaluate(() => document.fonts.ready)
+      if (!p.startsWith('/__ds')) await page.waitForSelector('[data-testid=conn-status]:has-text("Connected")', { timeout: 5000 }).catch(() => {})
+      if (action === 'tray') await page.click('[data-testid=jobs-trigger]')
+      else if (action === 'palette') await page.keyboard.press('Control+k')
+      else if (action === 'help') await page.keyboard.press('?')
+      if (action) await page.waitForTimeout(400)
+      else await page.waitForTimeout(150)
       const file = join(out, `${name}-${theme}.png`)
       await page.screenshot({ path: file, fullPage: true })
       console.log(file)

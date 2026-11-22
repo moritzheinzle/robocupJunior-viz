@@ -1,0 +1,60 @@
+.bar {
+  display: flex;
+  align-items: stretch;
+  height: 24px;
+  flex: none;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.conn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--space-3);
+}
+
+.lost {
+  color: var(--danger);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.dotOk {
+  background: var(--text);
+}
+
+.dotLost {
+  background: var(--danger);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.slot {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: 0 var(--space-2);
+}
+
+.metric {
+  display: flex;
+  align-items: center;
+  min-width: 52px;
+  justify-content: flex-end;
+  padding: 0 var(--space-3);
+  font-family: var(--font-mono);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}

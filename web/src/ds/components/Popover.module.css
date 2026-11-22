@@ -16,3 +16,8 @@
     transform: translateY(-2px);
   }
 }
+
+.content.flush {
+  padding: 0;
+  overflow: hidden;
+}

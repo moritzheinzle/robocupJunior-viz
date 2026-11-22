@@ -1,0 +1,45 @@
+import { useEffect } from 'react'
+import { Redirect, Route, Switch, useLocation } from 'wouter'
+import { SectionPlaceholder } from '../features/sections/Placeholder'
+import { setSectionScope } from '../lib/hotkeys'
+import { HelpDialog } from './HelpDialog'
+import { Header } from './Header'
+import { Palette } from './Palette'
+import { Rail } from './Rail'
+import { DEFAULT_PATH, SECTIONS, sectionForPath } from './routes'
+import { SettingsDialog } from './SettingsDialog'
+import { StatusBar } from './StatusBar'
+import s from './Shell.module.css'
+
+export function Shell() {
+  const [path] = useLocation()
+  const section = sectionForPath(path)?.id ?? null
+  useEffect(() => {
+    setSectionScope(section)
+    return () => setSectionScope(null)
+  }, [section])
+  return (
+    <div className={s.shell}>
+      <Rail />
+      <div className={s.col}>
+        <Header />
+        <main className={s.main}>
+          <Switch>
+            {SECTIONS.map((sec) => (
+              <Route key={sec.id} path={`/${sec.id}/*?`}>
+                <SectionPlaceholder section={sec} />
+              </Route>
+            ))}
+            <Route>
+              <Redirect to={DEFAULT_PATH} replace />
+            </Route>
+          </Switch>
+        </main>
+        <StatusBar />
+      </div>
+      <Palette />
+      <HelpDialog />
+      <SettingsDialog />
+    </div>
+  )
+}
