@@ -254,7 +254,7 @@ def test_artifact_serving_and_containment(client, tmp_path: Path) -> None:
            "sub%00/a.txt", "sub", "missing.txt", "%2e%2e%2f%2e%2e%2fsecret.txt"]
     for p in bad:
         r = client.get(f"{base}/{p}")
-        assert r.status_code in (400, 404), (p, r.status_code)
+        assert r.status_code == 404, (p, r.status_code)
         assert b"TOP SECRET" not in r.content and b"nope" not in r.content and b'"kind"' not in r.content, p
     assert client.get(f"/api/runs/..%2Fx/artifacts/a.txt").status_code == 404
     # the listing hides escaping symlinks

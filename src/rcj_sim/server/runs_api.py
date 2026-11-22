@@ -194,14 +194,14 @@ def register_runs(app: FastAPI, store: RunStore, io_pool: Callable[[], Executor]
     async def run_artifact(run_id: str, path: str) -> FileResponse:
         """Serve one file of ``runs/<id>/artifacts/`` with Range support (streamed in chunks, never loaded whole).
 
-        The path may not leave that directory (``..``, absolute, backslashes, symlink escapes -> 400/404). HTML, SVG,
+        The path may not leave that directory (``..``, absolute, backslashes, symlink escapes -> 404). HTML, SVG,
         JS and XML are sent as attachments; every response carries ``nosniff`` and a sandbox CSP."""
         rec = _get(run_id)
         art_dir = store.run_dir(run_id) / "artifacts"
         try:
             p = await io(lambda: rq.resolve_artifact(art_dir, path))
         except rq.BadArtifactPath:
-            raise HTTPException(400, "invalid artifact path") from None
+            raise HTTPException(404, "no such artifact") from None
         if p is None:
             raise HTTPException(404, "no such artifact")
         headers = {
