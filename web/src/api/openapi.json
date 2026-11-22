@@ -1756,6 +1756,31 @@
         "title": "GlInfo",
         "type": "object"
       },
+      "GraphPut": {
+        "properties": {
+          "base_rev": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Rev"
+          },
+          "graph": {
+            "additionalProperties": true,
+            "title": "Graph",
+            "type": "object"
+          }
+        },
+        "required": [
+          "graph"
+        ],
+        "title": "GraphPut",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3309,6 +3334,98 @@
         "title": "MutationResult",
         "type": "object"
       },
+      "NodeCatalog": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/NodeInfo"
+            },
+            "title": "Nodes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "nodes"
+        ],
+        "title": "NodeCatalog",
+        "type": "object"
+      },
+      "NodeInfo": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "default_params": {
+            "additionalProperties": true,
+            "title": "Default Params",
+            "type": "object"
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/PinInfo"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "op": {
+            "title": "Op",
+            "type": "string"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/PinInfo"
+            },
+            "title": "Outputs",
+            "type": "array"
+          },
+          "params_spec": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ParamSpecDto"
+            },
+            "title": "Params Spec",
+            "type": "object"
+          }
+        },
+        "required": [
+          "op",
+          "category",
+          "label",
+          "inputs",
+          "outputs",
+          "default_params",
+          "params_spec"
+        ],
+        "title": "NodeInfo",
+        "type": "object"
+      },
+      "NodeTimingMeta": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "info": {
+            "default": "",
+            "title": "Info",
+            "type": "string"
+          },
+          "ms": {
+            "title": "Ms",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "ms"
+        ],
+        "title": "NodeTimingMeta",
+        "type": "object"
+      },
       "NoiseVarianceSettings": {
         "properties": {
           "cam_grain_max": {
@@ -3460,18 +3577,10 @@
         "title": "OnOff",
         "type": "object"
       },
-      "PatchMsg": {
-        "description": "Live slider drag; same validation as REST ``PATCH /api/settings`` (coalesced server side).",
+      "ParamOption": {
         "properties": {
-          "path": {
-            "minLength": 1,
-            "title": "Path",
-            "type": "string"
-          },
-          "t": {
-            "const": "patch",
-            "default": "patch",
-            "title": "T",
+          "label": {
+            "title": "Label",
             "type": "string"
           },
           "value": {
@@ -3479,8 +3588,226 @@
           }
         },
         "required": [
-          "path"
+          "value",
+          "label"
         ],
+        "title": "ParamOption",
+        "type": "object"
+      },
+      "ParamPatch": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "ParamPatch",
+        "type": "object"
+      },
+      "ParamPatchResult": {
+        "properties": {
+          "dropped": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
+          "effective_params": {
+            "additionalProperties": true,
+            "title": "Effective Params",
+            "type": "object"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "node": {
+            "title": "Node",
+            "type": "integer"
+          },
+          "rev": {
+            "title": "Rev",
+            "type": "integer"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "rev",
+          "node",
+          "key",
+          "value"
+        ],
+        "title": "ParamPatchResult",
+        "type": "object"
+      },
+      "ParamSpecDto": {
+        "description": "One entry of a node's ``params_spec`` (see ``vision/registry.py``).",
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "odd": {
+            "default": false,
+            "title": "Odd",
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ParamOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "type": {
+            "enum": [
+              "int",
+              "float",
+              "bool",
+              "str",
+              "enum"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "visible_if": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible If"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "ParamSpecDto",
+        "type": "object"
+      },
+      "PatchMsg": {
+        "description": "Live slider drag, coalesced server side.\n\nSettings: ``{path:\"arena.sim_speed\", value:3}`` (same validation as REST ``PATCH /api/settings``).\nVision node param: ``{target:\"vision.node\", tab:\"t1\", node:7, key:\"min_circularity\", value:0.6}`` (validated\nagainst the node's ``params_spec``; the next ``vision.out:<tab>`` frame carries the result).",
+        "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "node": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "t": {
+            "const": "patch",
+            "default": "patch",
+            "title": "T",
+            "type": "string"
+          },
+          "tab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tab"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "const": "vision.node",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
         "title": "PatchMsg",
         "type": "object"
       },
@@ -3604,6 +3931,24 @@
           }
         },
         "title": "PidSettings",
+        "type": "object"
+      },
+      "PinInfo": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pin_type": {
+            "title": "Pin Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "pin_type"
+        ],
+        "title": "PinInfo",
         "type": "object"
       },
       "PingMsg": {
@@ -3779,6 +4124,117 @@
           "image_png_b64"
         ],
         "title": "PredictResponse",
+        "type": "object"
+      },
+      "PresetEntry": {
+        "properties": {
+          "index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index"
+          },
+          "kind": {
+            "enum": [
+              "builtin",
+              "file"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "title": "PresetEntry",
+        "type": "object"
+      },
+      "PresetList": {
+        "properties": {
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/PresetEntry"
+            },
+            "title": "Presets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "presets"
+        ],
+        "title": "PresetList",
+        "type": "object"
+      },
+      "PresetLoad": {
+        "properties": {
+          "builtin": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Builtin"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          }
+        },
+        "title": "PresetLoad",
+        "type": "object"
+      },
+      "PresetSave": {
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PresetSave",
+        "type": "object"
+      },
+      "PresetSaved": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "title": "PresetSaved",
         "type": "object"
       },
       "RampDoc": {
@@ -4620,6 +5076,50 @@
         "title": "SmileyStyleSettings",
         "type": "object"
       },
+      "SourceInfo": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "available"
+        ],
+        "title": "SourceInfo",
+        "type": "object"
+      },
+      "SourceList": {
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceInfo"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "title": "SourceList",
+        "type": "object"
+      },
       "SpeedBumpDoc": {
         "additionalProperties": false,
         "properties": {
@@ -5021,6 +5521,290 @@
           "topic"
         ],
         "title": "SubMsg",
+        "type": "object"
+      },
+      "TabCreate": {
+        "properties": {
+          "builtin_preset": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Builtin Preset"
+          },
+          "clone_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clone From"
+          },
+          "graph": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Graph"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "TabCreate",
+        "type": "object"
+      },
+      "TabDetail": {
+        "properties": {
+          "effective_params": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Effective Params",
+            "type": "object"
+          },
+          "graph": {
+            "additionalProperties": true,
+            "title": "Graph",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "inspect_node": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inspect Node"
+          },
+          "links": {
+            "title": "Links",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nodes": {
+            "title": "Nodes",
+            "type": "integer"
+          },
+          "rev": {
+            "title": "Rev",
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TabSource"
+          },
+          "source_status": {
+            "default": "",
+            "title": "Source Status",
+            "type": "string"
+          },
+          "stream_out": {
+            "title": "Stream Out",
+            "type": "string"
+          },
+          "stream_src": {
+            "title": "Stream Src",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "rev",
+          "source",
+          "nodes",
+          "links",
+          "graph",
+          "stream_src",
+          "stream_out"
+        ],
+        "title": "TabDetail",
+        "type": "object"
+      },
+      "TabList": {
+        "description": "REST response and ``vision.tabs`` topic payload.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "string"
+          },
+          "tabs": {
+            "items": {
+              "$ref": "#/components/schemas/TabSummary"
+            },
+            "title": "Tabs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "active",
+          "tabs"
+        ],
+        "title": "TabList",
+        "type": "object"
+      },
+      "TabSource": {
+        "description": "Where a tab's frames come from; ``kind`` is a key of ``GET /api/vision/sources``.",
+        "properties": {
+          "dataset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset"
+          },
+          "kind": {
+            "default": "sim.left",
+            "title": "Kind",
+            "type": "string"
+          },
+          "sample": {
+            "default": 0,
+            "title": "Sample",
+            "type": "integer"
+          }
+        },
+        "title": "TabSource",
+        "type": "object"
+      },
+      "TabSummary": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "inspect_node": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inspect Node"
+          },
+          "links": {
+            "title": "Links",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nodes": {
+            "title": "Nodes",
+            "type": "integer"
+          },
+          "rev": {
+            "title": "Rev",
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TabSource"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "rev",
+          "source",
+          "nodes",
+          "links"
+        ],
+        "title": "TabSummary",
+        "type": "object"
+      },
+      "TabUpdate": {
+        "description": "PATCH body: only the given fields change.",
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "clear_inspect": {
+            "default": false,
+            "title": "Clear Inspect",
+            "type": "boolean"
+          },
+          "inspect_node": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inspect Node"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TabSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "TabUpdate",
         "type": "object"
       },
       "TesterLoadBody": {
@@ -5852,6 +6636,138 @@
         "title": "VictimPresetSave",
         "type": "object"
       },
+      "VisionDetectionMeta": {
+        "properties": {
+          "conf": {
+            "title": "Conf",
+            "type": "number"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "conf"
+        ],
+        "title": "VisionDetectionMeta",
+        "type": "object"
+      },
+      "VisionFrameMeta": {
+        "description": "Frame meta of ``vision.src:<tab>`` / ``vision.out:<tab>`` (header flag b2).\n\n``boxes`` are the ROIs the graph found, in pixels of the *source* frame (``src_w`` x ``src_h``); on the ``out``\nstream the picture may be the inspected node or a scaled-up tiny output, so scale boxes by the source size.",
+        "properties": {
+          "boxes": {
+            "items": {
+              "$ref": "#/components/schemas/DetectionBox"
+            },
+            "title": "Boxes",
+            "type": "array"
+          },
+          "detection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisionDetectionMeta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "h": {
+            "title": "H",
+            "type": "integer"
+          },
+          "inspect_node": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inspect Node"
+          },
+          "inspected": {
+            "default": false,
+            "title": "Inspected",
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "vision",
+            "default": "vision",
+            "title": "Kind",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/NodeTimingMeta"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "rev": {
+            "title": "Rev",
+            "type": "integer"
+          },
+          "role": {
+            "enum": [
+              "src",
+              "out"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "default": "",
+            "title": "Source Label",
+            "type": "string"
+          },
+          "src_h": {
+            "title": "Src H",
+            "type": "integer"
+          },
+          "src_w": {
+            "title": "Src W",
+            "type": "integer"
+          },
+          "tab": {
+            "title": "Tab",
+            "type": "string"
+          },
+          "total_ms": {
+            "default": 0.0,
+            "title": "Total Ms",
+            "type": "number"
+          },
+          "w": {
+            "title": "W",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tab",
+          "role",
+          "seq",
+          "rev",
+          "source",
+          "w",
+          "h",
+          "src_w",
+          "src_h"
+        ],
+        "title": "VisionFrameMeta",
+        "type": "object"
+      },
       "WallPosDoc": {
         "additionalProperties": false,
         "properties": {
@@ -6093,6 +7009,12 @@
               }
             ],
             "title": "Server"
+          },
+          "vision_meta": {
+            "$ref": "#/components/schemas/VisionFrameMeta"
+          },
+          "vision_tabs": {
+            "$ref": "#/components/schemas/TabList"
           }
         },
         "required": [
@@ -6103,6 +7025,8 @@
           "arena_map",
           "arena_meta",
           "data_victim_meta",
+          "vision_meta",
+          "vision_tabs",
           "jobs",
           "job_detail",
           "job_log",
@@ -8812,6 +9736,496 @@
           }
         },
         "summary": "Apply Preset"
+      }
+    },
+    "/api/vision/nodes": {
+      "get": {
+        "description": "Every node op with its pins, default params and ``params_spec`` (type, range, step, enum labels).",
+        "operationId": "nodes_api_vision_nodes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeCatalog"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Nodes"
+      }
+    },
+    "/api/vision/presets": {
+      "get": {
+        "description": "Built-in presets plus the pipeline files in ``assets/vision_pipelines``.",
+        "operationId": "list_presets_api_vision_presets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Presets"
+      }
+    },
+    "/api/vision/sources": {
+      "get": {
+        "description": "Frame sources a tab can use; unavailable ones (e.g. the CM5 camera before chunk G1) say why.",
+        "operationId": "sources_api_vision_sources_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sources"
+      }
+    },
+    "/api/vision/tabs": {
+      "get": {
+        "operationId": "list_tabs_api_vision_tabs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TabList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Tabs"
+      },
+      "post": {
+        "description": "A new tab: a default pipeline, a clone of ``clone_from``, a built-in preset or an imported ``graph``.",
+        "operationId": "create_tab_api_vision_tabs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TabCreate"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TabDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Tab"
+      }
+    },
+    "/api/vision/tabs/{tab_id}": {
+      "delete": {
+        "operationId": "delete_tab_api_vision_tabs__tab_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "title": "Tab Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Tab"
+      },
+      "get": {
+        "operationId": "get_tab_api_vision_tabs__tab_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "title": "Tab Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TabDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Tab"
+      },
+      "patch": {
+        "description": "Rename, change the source, pick the inspected node (``clear_inspect`` unsets it) or make the tab active.",
+        "operationId": "update_tab_api_vision_tabs__tab_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "title": "Tab Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TabUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TabDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Tab"
+      }
+    },
+    "/api/vision/tabs/{tab_id}/cpp": {
+      "post": {
+        "description": "The graph as standalone C++20 (``export_graph_to_cpp``), as a downloadable ``.cpp``.",
+        "operationId": "export_cpp_api_vision_tabs__tab_id__cpp_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "title": "Tab Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Cpp"
+      }
+    },
+    "/api/vision/tabs/{tab_id}/graph": {
+      "put": {
+        "description": "Replace the graph. 422 lists every problem (cycle, dangling link, unknown op, invalid *changed* param);\nparams without a spec and unchanged legacy values are kept as they are. ``base_rev`` guards against stale edits.",
+        "operationId": "put_graph_api_vision_tabs__tab_id__graph_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "title": "Tab Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GraphPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TabDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Graph"
+      }
+    },
+    "/api/vision/tabs/{tab_id}/nodes/{node_id}/params": {
+      "patch": {
+        "description": "Set one spec'd param (validated; a stale legacy key that overrides it is dropped). The WebSocket variant is\n``patch {target:\"vision.node\"}`` for live drags.",
+        "operationId": "patch_param_api_vision_tabs__tab_id__nodes__node_id__params_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "title": "Tab Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "node_id",
+            "required": true,
+            "schema": {
+              "title": "Node Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParamPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParamPatchResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Param"
+      }
+    },
+    "/api/vision/tabs/{tab_id}/preset/load": {
+      "post": {
+        "description": "Replace the tab's graph with a built-in preset or a saved pipeline (loaded as-is, no value validation).",
+        "operationId": "load_preset_api_vision_tabs__tab_id__preset_load_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "title": "Tab Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetLoad"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TabDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Load Preset"
+      }
+    },
+    "/api/vision/tabs/{tab_id}/preset/save": {
+      "post": {
+        "description": "Write the tab's graph to ``assets/vision_pipelines/<name>.json`` (the ImGui file format).",
+        "operationId": "save_preset_api_vision_tabs__tab_id__preset_save_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "title": "Tab Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetSaved"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Preset"
       }
     }
   }

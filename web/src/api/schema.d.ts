@@ -1242,6 +1242,211 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vision/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nodes
+         * @description Every node op with its pins, default params and ``params_spec`` (type, range, step, enum labels).
+         */
+        get: operations["nodes_api_vision_nodes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vision/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Presets
+         * @description Built-in presets plus the pipeline files in ``assets/vision_pipelines``.
+         */
+        get: operations["list_presets_api_vision_presets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vision/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sources
+         * @description Frame sources a tab can use; unavailable ones (e.g. the CM5 camera before chunk G1) say why.
+         */
+        get: operations["sources_api_vision_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vision/tabs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tabs */
+        get: operations["list_tabs_api_vision_tabs_get"];
+        put?: never;
+        /**
+         * Create Tab
+         * @description A new tab: a default pipeline, a clone of ``clone_from``, a built-in preset or an imported ``graph``.
+         */
+        post: operations["create_tab_api_vision_tabs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vision/tabs/{tab_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tab */
+        get: operations["get_tab_api_vision_tabs__tab_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Tab */
+        delete: operations["delete_tab_api_vision_tabs__tab_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Tab
+         * @description Rename, change the source, pick the inspected node (``clear_inspect`` unsets it) or make the tab active.
+         */
+        patch: operations["update_tab_api_vision_tabs__tab_id__patch"];
+        trace?: never;
+    };
+    "/api/vision/tabs/{tab_id}/cpp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Cpp
+         * @description The graph as standalone C++20 (``export_graph_to_cpp``), as a downloadable ``.cpp``.
+         */
+        post: operations["export_cpp_api_vision_tabs__tab_id__cpp_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vision/tabs/{tab_id}/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Graph
+         * @description Replace the graph. 422 lists every problem (cycle, dangling link, unknown op, invalid *changed* param);
+         *     params without a spec and unchanged legacy values are kept as they are. ``base_rev`` guards against stale edits.
+         */
+        put: operations["put_graph_api_vision_tabs__tab_id__graph_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vision/tabs/{tab_id}/nodes/{node_id}/params": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Param
+         * @description Set one spec'd param (validated; a stale legacy key that overrides it is dropped). The WebSocket variant is
+         *     ``patch {target:"vision.node"}`` for live drags.
+         */
+        patch: operations["patch_param_api_vision_tabs__tab_id__nodes__node_id__params_patch"];
+        trace?: never;
+    };
+    "/api/vision/tabs/{tab_id}/preset/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Load Preset
+         * @description Replace the tab's graph with a built-in preset or a saved pipeline (loaded as-is, no value validation).
+         */
+        post: operations["load_preset_api_vision_tabs__tab_id__preset_load_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vision/tabs/{tab_id}/preset/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Preset
+         * @description Write the tab's graph to ``assets/vision_pipelines/<name>.json`` (the ImGui file format).
+         */
+        post: operations["save_preset_api_vision_tabs__tab_id__preset_save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2187,6 +2392,15 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** GraphPut */
+        GraphPut: {
+            /** Base Rev */
+            base_rev?: number | null;
+            /** Graph */
+            graph: {
+                [key: string]: unknown;
+            };
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2940,6 +3154,44 @@ export interface components {
             changed: number;
             dataset: components["schemas"]["DatasetInfo"];
         };
+        /** NodeCatalog */
+        NodeCatalog: {
+            /** Nodes */
+            nodes: components["schemas"]["NodeInfo"][];
+        };
+        /** NodeInfo */
+        NodeInfo: {
+            /** Category */
+            category: string;
+            /** Default Params */
+            default_params: {
+                [key: string]: unknown;
+            };
+            /** Inputs */
+            inputs: components["schemas"]["PinInfo"][];
+            /** Label */
+            label: string;
+            /** Op */
+            op: string;
+            /** Outputs */
+            outputs: components["schemas"]["PinInfo"][];
+            /** Params Spec */
+            params_spec: {
+                [key: string]: components["schemas"]["ParamSpecDto"];
+            };
+        };
+        /** NodeTimingMeta */
+        NodeTimingMeta: {
+            /** Id */
+            id: number;
+            /**
+             * Info
+             * @default
+             */
+            info: string;
+            /** Ms */
+            ms: number;
+        };
         /** NoiseVarianceSettings */
         NoiseVarianceSettings: {
             /**
@@ -3036,18 +3288,91 @@ export interface components {
              */
             on?: boolean | null;
         };
+        /** ParamOption */
+        ParamOption: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: unknown;
+        };
+        /** ParamPatch */
+        ParamPatch: {
+            /** Key */
+            key: string;
+            /** Value */
+            value?: unknown;
+        };
+        /** ParamPatchResult */
+        ParamPatchResult: {
+            /** Dropped */
+            dropped?: string[];
+            /** Effective Params */
+            effective_params?: {
+                [key: string]: unknown;
+            };
+            /** Key */
+            key: string;
+            /** Node */
+            node: number;
+            /** Rev */
+            rev: number;
+            /** Value */
+            value: unknown;
+        };
+        /**
+         * ParamSpecDto
+         * @description One entry of a node's ``params_spec`` (see ``vision/registry.py``).
+         */
+        ParamSpecDto: {
+            /** Label */
+            label?: string | null;
+            /** Max */
+            max?: number | null;
+            /** Min */
+            min?: number | null;
+            /**
+             * Odd
+             * @default false
+             */
+            odd: boolean;
+            /** Options */
+            options?: components["schemas"]["ParamOption"][];
+            /** Step */
+            step?: number | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "int" | "float" | "bool" | "str" | "enum";
+            /** Visible If */
+            visible_if?: {
+                [key: string]: unknown;
+            } | null;
+        };
         /**
          * PatchMsg
-         * @description Live slider drag; same validation as REST ``PATCH /api/settings`` (coalesced server side).
+         * @description Live slider drag, coalesced server side.
+         *
+         *     Settings: ``{path:"arena.sim_speed", value:3}`` (same validation as REST ``PATCH /api/settings``).
+         *     Vision node param: ``{target:"vision.node", tab:"t1", node:7, key:"min_circularity", value:0.6}`` (validated
+         *     against the node's ``params_spec``; the next ``vision.out:<tab>`` frame carries the result).
          */
         PatchMsg: {
+            /** Key */
+            key?: string | null;
+            /** Node */
+            node?: number | null;
             /** Path */
-            path: string;
+            path?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             t: "patch";
+            /** Tab */
+            tab?: string | null;
+            /** Target */
+            target?: "vision.node" | null;
             /** Value */
             value?: unknown;
         };
@@ -3126,6 +3451,13 @@ export interface components {
              */
             wall_offset_cm: number;
         };
+        /** PinInfo */
+        PinInfo: {
+            /** Name */
+            name: string;
+            /** Pin Type */
+            pin_type: string;
+        };
         /** PingMsg */
         PingMsg: {
             /** Id */
@@ -3203,6 +3535,42 @@ export interface components {
             probs: components["schemas"]["ClassProb"][];
             /** True Label */
             true_label?: string | null;
+        };
+        /** PresetEntry */
+        PresetEntry: {
+            /** Index */
+            index?: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "builtin" | "file";
+            /** Name */
+            name: string;
+        };
+        /** PresetList */
+        PresetList: {
+            /** Presets */
+            presets: components["schemas"]["PresetEntry"][];
+        };
+        /** PresetLoad */
+        PresetLoad: {
+            /** Builtin */
+            builtin?: number | null;
+            /** File */
+            file?: string | null;
+        };
+        /** PresetSave */
+        PresetSave: {
+            /** Name */
+            name: string;
+        };
+        /** PresetSaved */
+        PresetSaved: {
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
         };
         /**
          * RampDoc
@@ -3603,6 +3971,25 @@ export interface components {
              */
             vary_eye_shape: boolean;
         };
+        /** SourceInfo */
+        SourceInfo: {
+            /** Available */
+            available: boolean;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** SourceList */
+        SourceList: {
+            /** Sources */
+            sources: components["schemas"]["SourceInfo"][];
+        };
         /** SpeedBumpDoc */
         SpeedBumpDoc: {
             /**
@@ -3788,6 +4175,116 @@ export interface components {
             t: "sub";
             /** Topic */
             topic: string;
+        };
+        /** TabCreate */
+        TabCreate: {
+            /** Builtin Preset */
+            builtin_preset?: number | null;
+            /** Clone From */
+            clone_from?: string | null;
+            /** Graph */
+            graph?: {
+                [key: string]: unknown;
+            } | null;
+            /** Name */
+            name?: string | null;
+        };
+        /** TabDetail */
+        TabDetail: {
+            /** Effective Params */
+            effective_params?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** Graph */
+            graph: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: string;
+            /** Inspect Node */
+            inspect_node?: number | null;
+            /** Links */
+            links: number;
+            /** Name */
+            name: string;
+            /** Nodes */
+            nodes: number;
+            /** Rev */
+            rev: number;
+            source: components["schemas"]["TabSource"];
+            /**
+             * Source Status
+             * @default
+             */
+            source_status: string;
+            /** Stream Out */
+            stream_out: string;
+            /** Stream Src */
+            stream_src: string;
+        };
+        /**
+         * TabList
+         * @description REST response and ``vision.tabs`` topic payload.
+         */
+        TabList: {
+            /** Active */
+            active: string;
+            /** Tabs */
+            tabs: components["schemas"]["TabSummary"][];
+        };
+        /**
+         * TabSource
+         * @description Where a tab's frames come from; ``kind`` is a key of ``GET /api/vision/sources``.
+         */
+        TabSource: {
+            /** Dataset */
+            dataset?: string | null;
+            /**
+             * Kind
+             * @default sim.left
+             */
+            kind: string;
+            /**
+             * Sample
+             * @default 0
+             */
+            sample: number;
+        };
+        /** TabSummary */
+        TabSummary: {
+            /** Id */
+            id: string;
+            /** Inspect Node */
+            inspect_node?: number | null;
+            /** Links */
+            links: number;
+            /** Name */
+            name: string;
+            /** Nodes */
+            nodes: number;
+            /** Rev */
+            rev: number;
+            source: components["schemas"]["TabSource"];
+        };
+        /**
+         * TabUpdate
+         * @description PATCH body: only the given fields change.
+         */
+        TabUpdate: {
+            /** Active */
+            active?: boolean | null;
+            /**
+             * Clear Inspect
+             * @default false
+             */
+            clear_inspect: boolean;
+            /** Inspect Node */
+            inspect_node?: number | null;
+            /** Name */
+            name?: string | null;
+            source?: components["schemas"]["TabSource"] | null;
         };
         /** TesterLoadBody */
         TesterLoadBody: {
@@ -4159,6 +4656,71 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** VisionDetectionMeta */
+        VisionDetectionMeta: {
+            /** Conf */
+            conf: number;
+            /** Label */
+            label: string;
+        };
+        /**
+         * VisionFrameMeta
+         * @description Frame meta of ``vision.src:<tab>`` / ``vision.out:<tab>`` (header flag b2).
+         *
+         *     ``boxes`` are the ROIs the graph found, in pixels of the *source* frame (``src_w`` x ``src_h``); on the ``out``
+         *     stream the picture may be the inspected node or a scaled-up tiny output, so scale boxes by the source size.
+         */
+        VisionFrameMeta: {
+            /** Boxes */
+            boxes?: components["schemas"]["DetectionBox"][];
+            detection?: components["schemas"]["VisionDetectionMeta"] | null;
+            /** H */
+            h: number;
+            /** Inspect Node */
+            inspect_node?: number | null;
+            /**
+             * Inspected
+             * @default false
+             */
+            inspected: boolean;
+            /**
+             * Kind
+             * @default vision
+             * @constant
+             */
+            kind: "vision";
+            /** Nodes */
+            nodes?: components["schemas"]["NodeTimingMeta"][];
+            /** Rev */
+            rev: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "src" | "out";
+            /** Seq */
+            seq: number;
+            /** Source */
+            source: string;
+            /**
+             * Source Label
+             * @default
+             */
+            source_label: string;
+            /** Src H */
+            src_h: number;
+            /** Src W */
+            src_w: number;
+            /** Tab */
+            tab: string;
+            /**
+             * Total Ms
+             * @default 0
+             */
+            total_ms: number;
+            /** W */
+            w: number;
+        };
         /** WallPosDoc */
         WallPosDoc: {
             /**
@@ -4223,6 +4785,8 @@ export interface components {
             metric: components["schemas"]["MetricEntry"];
             /** Server */
             server: components["schemas"]["ServerHelloMsg"] | components["schemas"]["StreamOkMsg"] | components["schemas"]["TopicMsg"] | components["schemas"]["EventMsg"] | components["schemas"]["PongMsg"] | components["schemas"]["ErrorMsg"];
+            vision_meta: components["schemas"]["VisionFrameMeta"];
+            vision_tabs: components["schemas"]["TabList"];
         };
     };
     responses: never;
@@ -6382,6 +6946,388 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrainSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    nodes_api_vision_nodes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeCatalog"];
+                };
+            };
+        };
+    };
+    list_presets_api_vision_presets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetList"];
+                };
+            };
+        };
+    };
+    sources_api_vision_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceList"];
+                };
+            };
+        };
+    };
+    list_tabs_api_vision_tabs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TabList"];
+                };
+            };
+        };
+    };
+    create_tab_api_vision_tabs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TabCreate"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TabDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tab_api_vision_tabs__tab_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TabDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_tab_api_vision_tabs__tab_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_tab_api_vision_tabs__tab_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TabUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TabDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_cpp_api_vision_tabs__tab_id__cpp_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_graph_api_vision_tabs__tab_id__graph_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphPut"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TabDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_param_api_vision_tabs__tab_id__nodes__node_id__params_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tab_id: string;
+                node_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParamPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParamPatchResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    load_preset_api_vision_tabs__tab_id__preset_load_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetLoad"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TabDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_preset_api_vision_tabs__tab_id__preset_save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetSaved"];
                 };
             };
             /** @description Validation Error */
