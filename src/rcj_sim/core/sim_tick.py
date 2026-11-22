@@ -7,8 +7,9 @@ No UI imports allowed here.
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -132,3 +133,110 @@ def step_sim(
         return SimTickResult(replay_playing, replay_idx, robot.model_matrix())
     l_pos, l_rot, r_pos, r_rot, led_pos, led_dir = cams
     return SimTickResult(replay_playing, replay_idx, robot.model_matrix(), l_pos, l_rot, r_pos, r_rot, led_pos, led_dir)
+
+
+# -- victim detection + stand & blink (extracted from ``main.run_app``) ---------------------------------------
+
+DETECTION_PERIOD_S = 0.065
+DETECTOR_OPS = ("onnx_classifier", "smiley_32x32")
+MAX_DETECTION_BOXES = 6
+
+
+@dataclass
+class CamDetection:
+    """Detection output for one camera: ROI boxes in source pixels plus the graph's label/confidence."""
+
+    cam: str
+    boxes: list[dict[str, Any]] = field(default_factory=list)  # {"x0","y0","x1","y1","label","conf"}
+    label: str = ""
+    conf: float = 0.0
+    out_bgr: np.ndarray | None = None  # the graph's output image (ImGui previews)
+
+
+@dataclass
+class DetectionResult:
+    left: CamDetection
+    right: CamDetection
+    best_det: tuple[str, float] | None
+    best_cam: str
+    cog_sub: str
+    ms: float = 0.0
+
+
+def graph_has_detector(graph: Any) -> bool:
+    return any(n.op in DETECTOR_OPS for n in graph.nodes.values())
+
+
+def detection_due(res: Any, now: float, graph_version: int, period_s: float = DETECTION_PERIOD_S) -> bool:
+    """At most one detection every ``period_s`` (65 ms), unless the graph changed."""
+    return (now - res.last_det_t) >= period_s or res.last_det_ver != graph_version
+
+
+def _cam_detection(graph: Any, cam: str, out_bgr: np.ndarray | None) -> CamDetection:
+    det = graph.last_detection
+    label, conf = (det[0], float(det[1])) if det is not None else ("", 0.0)
+    boxes: list[dict[str, Any]] = []
+    for r in list(graph.last_rois)[:MAX_DETECTION_BOXES]:
+        bb = r.get("bbox")
+        if bb is None:
+            continue
+        boxes.append({"x0": int(bb[0]), "y0": int(bb[1]), "x1": int(bb[2]), "y1": int(bb[3]), "label": "", "conf": 0.0})
+    if boxes and label:  # the classifier labels the largest ROI
+        boxes[0]["label"], boxes[0]["conf"] = label, conf
+    return CamDetection(cam, boxes, label, conf, out_bgr)
+
+
+def evaluate_detection(
+    graph: Any, calib: Any, l_bgr: np.ndarray, r_bgr: np.ndarray, *, collect_roi_crops: bool = False
+) -> DetectionResult:
+    """Run the vision graph on both side cameras. Touches no GL state, so it may run on a worker thread
+    as long as nothing else evaluates ``graph`` concurrently. ``collect_roi_crops`` is needed for ROI boxes."""
+    t0 = time.perf_counter()
+    graph.active_calib = calib
+    out_l = graph.evaluate(l_bgr, collect_previews=False, collect_roi_crops=collect_roi_crops)
+    left = _cam_detection(graph, "left", out_l)
+    best_det = graph.last_detection
+    best_cam = "left" if best_det is not None else "right"
+    out_r = graph.evaluate(r_bgr, collect_previews=False, collect_roi_crops=collect_roi_crops)
+    right = _cam_detection(graph, "right", out_r)
+    if graph.last_detection is not None and (best_det is None or graph.last_detection[1] > best_det[1]):
+        best_det = graph.last_detection
+        best_cam = "right"
+    cog_sub = ""
+    for vn in graph.nodes.values():
+        if vn.op == "cognitive_rings" and vn.last_info and vn.last_info != "gated":
+            cog_sub = str(vn.last_info)
+            break
+    return DetectionResult(left, right, best_det, best_cam, cog_sub, (time.perf_counter() - t0) * 1000.0)
+
+
+def detection_wall_ok(robot: Any, cam: str) -> bool:
+    """A victim on the left camera needs a left wall, one on the right camera a right wall (audit item 10)."""
+    return bool(robot.has_left_wall()) if cam == "left" else bool(robot.has_right_wall())
+
+
+def signal_step(app: AppContext, result: DetectionResult | None, sim_dt: float, last_cam: str = "right") -> str:
+    """Stand & blink step: map the detected victim and advance the signaling state machine.
+
+    ``result`` is None on ticks without a fresh detection (the timer still advances). Returns the camera used for
+    the wall check so callers can carry it over (a signaling-only tick has no detection of its own).
+    """
+    robot = app.robot
+    vs = robot.victim_signal
+    if not vs.cfg.enabled:
+        return last_cam
+    best_det = result.best_det if result is not None else None
+    best_cam = result.best_cam if result is not None else last_cam
+    s_tile = app.maze.settings.tile_size_m
+    cur_tile = (
+        max(0, min(app.maze.cols - 1, int(robot.x // s_tile))),
+        max(0, min(app.maze.rows - 1, int(robot.z // s_tile))),
+        int(round(robot.y / max(app.maze.settings.wall_height_m, 0.05))),
+    )
+    wall_ok = detection_wall_ok(robot, best_cam)
+    if best_det is not None and wall_ok:
+        robot.record_mapped_victim(
+            best_cam, best_det[0], sub_label=result.cog_sub if result is not None else "", conf=best_det[1]
+        )
+    vs.update(sim_dt, cur_tile, best_det, wall_ok=wall_ok)
+    return best_cam

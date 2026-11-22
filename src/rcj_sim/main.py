@@ -19,7 +19,14 @@ from .core.math3d import mat4_look_at, mat4_perspective
 from .core.maze_evaluator import start_eval_session, step_eval_session
 from .core.maze_generator import generate_rcjmaze_2027, maze_data_to_rcjmaze_2027, save_rcjmaze_json
 from .core.maze_schema import _load_rcjmaze_2027, load_maze
-from .core.sim_tick import scene_signature, step_sim
+from .core.sim_tick import (
+    detection_due,
+    evaluate_detection,
+    graph_has_detector,
+    scene_signature,
+    signal_step,
+    step_sim,
+)
 from .core.victim_presets import load_last_victim_preset, save_last_victim_preset
 from .dataset.exporter_3d import iter_export_32x32_dataset
 from .dataset.pose_sampler import (
@@ -511,7 +518,7 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
 
             # Victim Detection + Stand & Blink + 3D Sim Detection Previews (async PBO readback)
             det_sig = (res.last_sim_sig, ui_state.vision.graph.graph_version, ui_state.active_workspace)
-            det_due = (now - res.last_det_t) >= 0.065 or res.last_det_ver != ui_state.vision.graph.graph_version
+            det_due = detection_due(res, now, ui_state.vision.graph.graph_version)
             run_vis_on_cams = (
                 ui_state.active_workspace == 0
                 and res.last_det_sig != det_sig
@@ -522,56 +529,29 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 and robot.victim_signal.armed
                 and ui_state.active_workspace in (0, 3)
                 and det_due
-                and any(n.op in ("onnx_classifier", "smiley_32x32") for n in ui_state.vision.graph.nodes.values())
+                and graph_has_detector(ui_state.vision.graph)
             )
-            if run_vis_on_cams or robot.victim_signal.signaling:
-                s_tile = app.maze.settings.tile_size_m
-                cur_tile = (
-                    max(0, min(app.maze.cols - 1, int(robot.x // s_tile))),
-                    max(0, min(app.maze.rows - 1, int(robot.z // s_tile))),
-                    int(round(robot.y / max(app.maze.settings.wall_height_m, 0.05))),
-                )
-                best_det: tuple[str, float] | None = None
-                best_cam = "right"
-                if run_vis_on_cams:
-                    res.last_det_sig = det_sig
-                    res.last_det_t = now
-                    res.last_det_ver = ui_state.vision.graph.graph_version
-                    vg = ui_state.vision.graph
-                    vg.active_calib = app.fisheye
-
-                    l_bgr, l_ok = app.rig.read_bgr_async("left")
-                    if not l_ok or l_bgr is None:
-                        l_bgr = read_gl_texture_bgr(app.rig.left.out_tex)
-                    out_l = vg.evaluate(l_bgr, collect_previews=False, collect_roi_crops=False)
-                    if vg.last_detection is not None:
-                        best_det = vg.last_detection
-                        best_cam = "left"
-                    if ui_state.active_workspace == 0 and out_l is not None:
-                        res.sim_det_l_tex = upload_bgr_to_gl_texture(ctx, res.sim_det_l_tex, out_l)
+            det_result = None
+            if run_vis_on_cams:
+                res.last_det_sig = det_sig
+                res.last_det_t = now
+                res.last_det_ver = ui_state.vision.graph.graph_version
+                l_bgr, l_ok = app.rig.read_bgr_async("left")
+                if not l_ok or l_bgr is None:
+                    l_bgr = read_gl_texture_bgr(app.rig.left.out_tex)
+                r_bgr, r_ok = app.rig.read_bgr_async("right")
+                if not r_ok or r_bgr is None:
+                    r_bgr = read_gl_texture_bgr(app.rig.right.out_tex)
+                det_result = evaluate_detection(ui_state.vision.graph, app.fisheye, l_bgr, r_bgr)
+                if ui_state.active_workspace == 0:
+                    if det_result.left.out_bgr is not None:
+                        res.sim_det_l_tex = upload_bgr_to_gl_texture(ctx, res.sim_det_l_tex, det_result.left.out_bgr)
                         ui_state.sim_det_left_glo = res.sim_det_l_tex.glo
-
-                    r_bgr, r_ok = app.rig.read_bgr_async("right")
-                    if not r_ok or r_bgr is None:
-                        r_bgr = read_gl_texture_bgr(app.rig.right.out_tex)
-                    out_r = vg.evaluate(r_bgr, collect_previews=False, collect_roi_crops=False)
-                    if vg.last_detection is not None and (best_det is None or vg.last_detection[1] > best_det[1]):
-                        best_det = vg.last_detection
-                        best_cam = "right"
-                    if ui_state.active_workspace == 0 and out_r is not None:
-                        res.sim_det_r_tex = upload_bgr_to_gl_texture(ctx, res.sim_det_r_tex, out_r)
+                    if det_result.right.out_bgr is not None:
+                        res.sim_det_r_tex = upload_bgr_to_gl_texture(ctx, res.sim_det_r_tex, det_result.right.out_bgr)
                         ui_state.sim_det_right_glo = res.sim_det_r_tex.glo
-
-                if robot.victim_signal.cfg.enabled:
-                    wall_ok = robot.has_left_wall() if best_cam == "left" else robot.has_right_wall()
-                    if best_det is not None and wall_ok:
-                        cog_sub = ""
-                        for vn in ui_state.vision.graph.nodes.values():
-                            if vn.op == "cognitive_rings" and vn.last_info and vn.last_info != "gated":
-                                cog_sub = str(vn.last_info)
-                                break
-                        robot.record_mapped_victim(best_cam, best_det[0], sub_label=cog_sub, conf=best_det[1])
-                    robot.victim_signal.update(dt * max(1.0, float(ui_state.sim_speed)), cur_tile, best_det, wall_ok=wall_ok)
+            if run_vis_on_cams or robot.victim_signal.signaling:
+                signal_step(app, det_result, dt * max(1.0, float(ui_state.sim_speed)))
 
             # ImGui HUD
             imgui.new_frame()
