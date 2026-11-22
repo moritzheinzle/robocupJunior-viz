@@ -96,7 +96,7 @@ class UIState:
     dataset_seed: int = 123
     dataset_roi_mode: int = 0  # 0=Vision+IoU, 1=GT 3D ROI, 2=Vision Raw
     dataset_roi_script_idx: int = 0  # 0=Active Vision Tab, 1..N=Presets, N+1..=Saved JSONs
-    dataset_gt_bw: int = 1     # 0=Grayscale, 1=Otsu BW
+    dataset_gt_bw: int = 0     # 0=Grayscale, 1=Otsu BW (the 3D exporter reads this one; the Format combo keeps it in sync with dataset_fast2d_bw)
     dataset_save_fp: bool = True
     dataset_group_unknown: bool = True
     dataset_synth_all: bool = True
