@@ -226,9 +226,9 @@
       "params": {
         "min_area": 2269,
         "max_area": 65000,
-        "min_aspect": 0.44999998807907104,
-        "max_aspect": 1.7999999523162842,
-        "min_circularity": 0.5400000214576721,
+        "min_aspect": 0.8899999856948853,
+        "max_aspect": 1.7599999904632568,
+        "min_circularity": 0.6700000166893005,
         "min_solidity": 0.6499999761581421,
         "draw_ellipse": true,
         "draw_bbox": true,
@@ -472,7 +472,7 @@
         164.0
       ],
       "params": {
-        "source_mode": 2
+        "source_mode": 3
       },
       "bypass": false,
       "inputs": [],

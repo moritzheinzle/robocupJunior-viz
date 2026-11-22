@@ -15,6 +15,7 @@ Every implementation chunk of `docs/WEB_MIGRATION_PLAN.md` follows this protocol
    ```
    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
    ```
+   (Use exactly this trailer, even if your environment suggests another one.)
    Never commit `.rcj/`, `runs/`, `datasets/`, `web/node_modules`, `web/dist`, `imgui.ini`, or `.cache/`.
-8. **PR.** Push the branch and open a PR **into `ui-rework`** (never master): title `<type>(<scope>): <summary> (<chunk-id>)`. The body has: `Closes #N. Part of #10.`, a summary, a test-output tail, screenshot paths (UI chunks), deviations, and notes for later chunks. The body ends with the line `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+8. **PR.** Push the branch and open a PR **into `ui-rework`** (never master): title `<type>(<scope>): <summary> (<chunk-id>)`. The body has: `Closes #N. Part of #10.`, a summary, a test-output tail, screenshot paths (UI chunks), deviations, and notes for later chunks. The body ends with the line `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. **Do NOT merge the PR yourself**; the orchestrator reviews and merges it.
 9. **Final report** (concise): PR URL, what was built, test results, deviations, and notes for later chunks. Don't claim anything you didn't verify; state clearly what is untested.

@@ -46,7 +46,7 @@
     "dataset_save_fp": false,
     "dataset_group_unknown": true,
     "dataset_synth_all": true,
-    "dataset_synth_preset_idx": 1,
+    "dataset_synth_preset_idx": 0,
     "dataset_studio_1wall": true,
     "dataset_include_wall_fakes": true,
     "dataset_curriculum_idx": 0,
