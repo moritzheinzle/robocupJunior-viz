@@ -620,6 +620,11 @@ export interface components {
         };
         /** Meta */
         Meta: {
+            /**
+             * Dev
+             * @default false
+             */
+            dev: boolean;
             /** Git Sha */
             git_sha: string;
             gl: components["schemas"]["GlInfo"];

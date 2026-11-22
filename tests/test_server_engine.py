@@ -58,6 +58,25 @@ def test_meta_endpoint(engine: Engine) -> None:
     assert data["gl"]["renderer"] == engine.gl_info.renderer
 
 
+def test_meta_reports_dev_flag(engine: Engine) -> None:
+    assert TestClient(create_app(engine)).get("/api/meta").json()["dev"] is False
+    assert TestClient(create_app(engine, dev=True)).get("/api/meta").json()["dev"] is True
+
+
+def test_spa_fallback_serves_dist(engine: Engine, tmp_path) -> None:
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<!doctype html>INDEX")
+    (tmp_path / "assets" / "a.js").write_text("console.log(1)")
+    client = TestClient(create_app(engine, web_dist=tmp_path))
+    assert "INDEX" in client.get("/arena").text
+    assert "INDEX" in client.get("/").text
+    assert client.get("/assets/a.js").text == "console.log(1)"
+    assert client.get("/api/nope").status_code == 404
+    assert client.get("/api/meta").json()["version"]
+    # no dist: no fallback
+    assert TestClient(create_app(engine, web_dist=tmp_path / "missing")).get("/arena").status_code == 404
+
+
 def test_engine_stop_is_clean_and_rejects_calls() -> None:
     eng = Engine(MAZE, gl="auto")
     try:

@@ -865,6 +865,11 @@
       },
       "Meta": {
         "properties": {
+          "dev": {
+            "default": false,
+            "title": "Dev",
+            "type": "boolean"
+          },
           "git_sha": {
             "title": "Git Sha",
             "type": "string"
