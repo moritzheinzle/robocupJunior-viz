@@ -57,17 +57,62 @@ if (!url) {
   }
 }
 
+// Maze editor actions: `tile` selects a tile, `issues` makes a rule violation and clicks it, `gen` opens the generator with a preview,
+// `open` opens the maze list, `victim` picks the cognitive victim tool, `paint` the paint tool, `floor` adds a floor.
+async function mazeAction(page, a) {
+  const tilePoint = (col, row, fx = 0.5, fy = 0.5) =>
+    page.evaluate(([c, r, x, y]) => {
+      const el = document.querySelector('[data-testid=maze-canvas]')
+      const b = el.getBoundingClientRect()
+      return [b.left + Number(el.dataset.ox) + (c + x) * Number(el.dataset.scale), b.top + Number(el.dataset.oy) + (r + y) * Number(el.dataset.scale)]
+    }, [col, row, fx, fy])
+  const click = async (col, row, fx, fy) => {
+    const [x, y] = await tilePoint(col, row, fx, fy)
+    await page.mouse.click(x, y)
+  }
+  if (a === 'tile') {
+    await click(2, 2)
+    await page.mouse.move(...(await tilePoint(3, 1)))
+  } else if (a === 'issues') {
+    await page.keyboard.press('p')
+    await page.click('[data-testid=surface-black]')
+    await click(1, 0)
+    await page.waitForSelector('[data-testid=issue-row]', { timeout: 8000 })
+    await page.keyboard.press('v')
+    await page.click('[data-testid=issue-row]')
+  } else if (a === 'gen') {
+    await page.click('[data-testid=maze-generate]')
+    await page.click('[data-testid=gen-preview]')
+    await page.waitForSelector('[data-testid=gen-meta] .tnum', { timeout: 15000 })
+  } else if (a === 'open') {
+    await page.click('[data-testid=maze-open]')
+    await page.waitForSelector('[data-testid=maze-item]')
+  } else if (a === 'victim') {
+    await page.keyboard.press('i')
+    await page.getByRole('radio', { name: 'Cognitive victim' }).click()
+    await page.mouse.move(...(await tilePoint(1, 0, 0.7, 0.08)))
+  } else if (a === 'paint') {
+    await page.keyboard.press('p')
+    await page.click('[data-testid=surface-blue]')
+    await page.mouse.move(...(await tilePoint(2, 1)))
+  } else if (a === 'floor') {
+    await page.click('[data-testid=level-add]')
+  }
+  await page.waitForTimeout(500)
+}
+
 const browser = await chromium.launch()
 try {
   for (const theme of themes) {
     const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 2, colorScheme: theme })
-    await ctx.addInitScript((t) => { localStorage.setItem('rcj.theme', t); localStorage.removeItem('rcj.arena.ui'); localStorage.removeItem('rcj.arena.eval'); localStorage.removeItem('rcj.split.arena.eval') }, theme)
+    await ctx.addInitScript((t) => { localStorage.setItem('rcj.theme', t); localStorage.removeItem('rcj.arena.ui'); localStorage.removeItem('rcj.maze.ui'); localStorage.removeItem('rcj.arena.eval'); localStorage.removeItem('rcj.split.arena.eval') }, theme)
     const page = await ctx.newPage()
     for (const spec of specs) {
       const [p, action] = spec.split('+')
       const name = (p.replace(/^\/+/, '').replace(/[^\w-]+/g, '_') || 'index') + (action ? `-${action}` : '') + suffix
       await page.goto(new URL(p, url).toString(), { waitUntil: 'networkidle' })
       await page.evaluate(() => document.fonts.ready)
+      if (p.startsWith('/maze')) await page.waitForSelector('[data-testid=maze-editor][data-ready="1"] [data-testid=maze-canvas][data-scale]', { timeout: 15000 })
       if (!p.startsWith('/__ds')) {
         await page.waitForSelector('[data-testid=conn-status]:has-text("Connected")', { timeout: 5000 }).catch(() => {})
         // every StreamCanvas has drawn its first frame
@@ -101,6 +146,8 @@ try {
           const vm = d.getByRole('grid', { name: 'Victim matches' }).getByRole('row').filter({ hasText: 'Match' })
           await (await vm.count() ? vm.first() : d.getByRole('grid', { name: 'Victim matches' }).getByRole('row').nth(1)).click()
           await page.waitForTimeout(800)
+        } else if (['tile', 'issues', 'gen', 'open', 'victim', 'paint', 'floor'].includes(a)) {
+          await mazeAction(page, a)
         } else if (a === 'auto') {
           await page.click('[data-testid=arena-reset]')
           await page.click('[data-testid=arena-auto]')

@@ -1,0 +1,42 @@
+.bar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  width: 44px;
+  padding: var(--space-2) 0;
+  border-right: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.bar button {
+  width: 32px;
+  height: 32px;
+}
+
+.bar svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* tools are flat until active, like a pixel editor's palette */
+.bar button:not([aria-pressed='true']):not([data-testid^='maze-']) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.bar button:not([aria-pressed='true']):not([data-testid^='maze-']):hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.bar button[data-testid^='maze-'] {
+  border-color: transparent;
+  background: transparent;
+}
+
+.gap {
+  flex: 1;
+}

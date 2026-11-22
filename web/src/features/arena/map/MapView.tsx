@@ -5,18 +5,12 @@ import { api } from '../../../api/client'
 import type { components } from '../../../api/schema'
 import { IconButton, Segmented, useTheme } from '../../../ds'
 import { useTopic } from '../../../ws/topics'
-import { drawMap, fitView, zoomAt, type MapPalette, type View } from './draw'
+import { drawMap, fitView, readMapPalette, zoomAt, type View } from './draw'
 import { buildMapModel, floorAtHeight, type MazeDoc } from './model'
 import s from './MapView.module.css'
 
 type ArenaMap = components['schemas']['ArenaMap']
 type ArenaState = components['schemas']['ArenaState']
-
-function readPalette(el: HTMLElement): MapPalette {
-  const cs = getComputedStyle(el)
-  const v = (n: string) => cs.getPropertyValue(n).trim()
-  return { bg: v('--surface'), text: v('--text'), muted: v('--text-muted'), danger: v('--danger') }
-}
 
 /** Client-side 2D map: the maze document, the SLAM overlay from `arena.map` and the robot pose from `arena.state`. */
 export function MapView({ showOverlay = true }: { showOverlay?: boolean }) {
@@ -89,7 +83,7 @@ export function MapView({ showOverlay = true }: { showOverlay?: boolean }) {
       size,
       map ?? null,
       pose ? { x: pose.x, z: pose.z, yawDeg: pose.yaw_deg, floor: robotFloor } : null,
-      { theme, palette: readPalette(root.current!), floor: activeFloor, showOverlay },
+      { theme, palette: readMapPalette(root.current!), floor: activeFloor, showOverlay },
     )
     setReady(true)
   }, [model, view, size, map, pose, theme, robotFloor, activeFloor, showOverlay])

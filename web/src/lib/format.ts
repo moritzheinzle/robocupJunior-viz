@@ -10,6 +10,13 @@ export function formatPercent(frac: number | null | undefined): string {
   return `${Math.round(frac * 100)}%`
 }
 
+/** Byte count as "512 B" / "3.4 kB" / "1.2 MB". */
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} kB`
+  return `${(n / 1024 / 1024).toFixed(1)} MB`
+}
+
 /** Seconds as "1m 05s" / "42s". */
 export function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.round(seconds))
