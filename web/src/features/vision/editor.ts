@@ -187,6 +187,7 @@ export function createEditor(io: EditorIO, opts: EditorOptions = {}) {
       if (liveBusy()) return schedule(500) // a param edit is open: look again (its commit also reschedules, a lost one expires)
       const tab = s.tabId
       const sent = { seq, gen: generation }
+      urgent = false // this PUT carries the structural edit: later moves get the longer debounce again
       set({ status: 'saving' })
       const r = await io.putGraph(tab, s.graph, s.rev)
       if (get().tabId !== tab || generation !== sent.gen) return
@@ -232,10 +233,16 @@ export function createEditor(io: EditorIO, opts: EditorOptions = {}) {
       set({ effective: next })
     }
 
-    const commitParam = async (tab: string, node: number, key: string, value: unknown, id: string, gen: number) => {
+    const commitParam = async (tab: string, node: number, key: string, value: unknown, id: string, gen: number, startedAt: number) => {
       const r = await io.patchParam(tab, node, key, value)
-      live.delete(id)
-      if (get().tabId !== tab || generation !== gen) return
+      if (live.get(id) === startedAt) live.delete(id) // a newer drag of the same param stays open
+      if (get().tabId !== tab) return
+      if (generation !== gen) {
+        // The local graph was reloaded while this patch was queued, so it may lack the value the server just applied.
+        const d = await io.getTab(tab)
+        if (d.ok && get().tabId === tab && seq === savedSeq && !liveBusy()) adopt(d.data)
+        return
+      }
       if (r.ok) {
         const eff = { ...get().effective }
         if (Object.keys(r.data.effective_params ?? {}).length) eff[String(node)] = r.data.effective_params
@@ -375,7 +382,7 @@ export function createEditor(io: EditorIO, opts: EditorOptions = {}) {
 
       paramLive(node, key, value) {
         const id = `${node}:${key}`
-        live.set(id, Date.now())
+        live.set(id, Math.max(Date.now(), (live.get(id) ?? 0) + 1)) // a commit still in flight must not close this drag
         set((s) => ({ graph: setParam(s.graph, node, key, value) }))
         clearOverride(node, key)
         const tab = get().tabId
@@ -390,12 +397,13 @@ export function createEditor(io: EditorIO, opts: EditorOptions = {}) {
         const tab = get().tabId
         if (!tab) return
         const id = `${node}:${key}`
-        live.set(id, Date.now())
+        const startedAt = Math.max(Date.now(), (live.get(id) ?? 0) + 1) // unique per commit, even within one millisecond
+        live.set(id, startedAt)
         liveLatest.delete(id)
         const gen = generation
         set((s) => ({ graph: setParam(s.graph, node, key, value) }))
         clearOverride(node, key)
-        void enqueue(() => commitParam(tab, node, key, value, id, gen))
+        void enqueue(() => commitParam(tab, node, key, value, id, gen, startedAt))
       },
       paramSet(node, key, value) {
         get().paramCommit(node, key, value)

@@ -92,6 +92,50 @@ describe('editor commits', () => {
     expect(puts[1].graph.nodes).toHaveLength(3)
   })
 
+  it('uses the long move debounce again after a structural edit was saved', async () => {
+    const { store, puts } = setup()
+    store.getState().addNode(info, [5, 5])
+    await vi.advanceTimersByTimeAsync(20)
+    expect(puts).toHaveLength(1)
+    store.getState().move({ 1: [7, 7] })
+    await vi.advanceTimersByTimeAsync(50)
+    expect(puts).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(60)
+    expect(puts).toHaveLength(2)
+  })
+
+  const holdPatch = (io: EditorIO) => {
+    let release!: () => void
+    ;(io.patchParam as ReturnType<typeof vi.fn>).mockImplementationOnce(
+      (_t: string, node: number, key: string, value: unknown) =>
+        new Promise((res) => (release = () => res(ok<ParamPatchResult>({ rev: 6, node, key, value, dropped: [], effective_params: {} })))),
+    )
+    return () => release()
+  }
+
+  it('a finishing param commit does not end a newer drag of the same param', async () => {
+    const { store, io, puts } = setup()
+    const release = holdPatch(io)
+    store.getState().paramCommit(1, 'k', 2)
+    await vi.advanceTimersByTimeAsync(1)
+    store.getState().paramLive(1, 'k', 3)
+    store.getState().move({ 1: [7, 7] })
+    release()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(puts).toHaveLength(0) // the PUT waits for the open drag
+  })
+
+  it('reloads when a queued param patch lands after the local graph was replaced', async () => {
+    const { store, io } = setup()
+    const release = holdPatch(io)
+    store.getState().paramCommit(1, 'k', 2)
+    await vi.advanceTimersByTimeAsync(1)
+    store.getState().open(detail(graph(), 9))
+    release()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(store.getState().rev).toBe(42)
+  })
+
   it('on 409 refetches, replaces the local graph and tells the user, without a second PUT', async () => {
     const { store, io, puts, notes } = setup()
     ;(io.putGraph as ReturnType<typeof vi.fn>).mockResolvedValueOnce(fail(409, 'tab t1 is at revision 9, not 5'))
