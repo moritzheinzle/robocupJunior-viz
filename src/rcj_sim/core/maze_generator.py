@@ -116,6 +116,29 @@ class GeneratorConfig:
     allow_color_variance: bool = True
 
 
+_MAX_RAMP_DEG = 25.0  # rulebook Sec. 4.4.4 (outside the Hazard Zone)
+
+
+def _upper_layout(cfg: GeneratorConfig, w: int, h: int) -> tuple[int, int, int, int, int, int, int]:
+    """Upper-floor placement ``(uw, uh, ramp_len, elevation_mm, ox, oy, from_x)``.
+
+    The ramp is lengthened (up to 3 tiles) until its incline is at most 25 deg; if even that is too steep the
+    floor elevation is lowered to the steepest allowed height.
+    """
+    uw = max(2, min(8, int(cfg.upper_floor_width)))
+    uh = max(2, min(8, int(cfg.upper_floor_height)))
+    elev_mm = max(200, min(350, int(cfg.upper_floor_elevation_mm)))
+    tan_max = math.tan(math.radians(_MAX_RAMP_DEG))
+    r_len = max(1, min(3, int(cfg.ramp_length_tiles)))
+    need = math.ceil(elev_mm / (tan_max * cfg.tile_size_mm) - 1e-9)
+    r_len = max(r_len, min(3, need))
+    elev_mm = min(elev_mm, int(tan_max * r_len * cfg.tile_size_mm))
+    ox = max(r_len + 1, min(max(r_len + 1, w - uw), int(cfg.upper_floor_offset_x)))
+    oy = max(0, min(max(0, h - uh), int(cfg.upper_floor_offset_y)))
+    from_x = min(w - 1, max(0, ox - r_len - 1))
+    return uw, uh, r_len, elev_mm, ox, oy, from_x
+
+
 def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
     """Generate a rulebook-compliant RCJMaze 2027.1.0 JSON dictionary."""
     rng = random.Random(cfg.seed)
@@ -199,7 +222,26 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
     speed_bumps: dict[tuple[int, int], dict] = {}
     obstacles_map: dict[tuple[int, int], list[dict]] = {}
 
-    candidates = [p for p in walls if p != (0, 0)]
+    # Ground cells used by the ramp (portal + ramp footprint) keep their walls/surface: no specials, no victims.
+    ramp_cells: set[tuple[int, int]] = set()
+    if cfg.include_upper_floor:
+        _, _, r_len0, _, _, oy0, fx0 = _upper_layout(cfg, w, h)
+        ramp_cells = {(x, oy0) for x in range(fx0, fx0 + r_len0 + 1)}
+
+    def connected_without(blocked: set[tuple[int, int]]) -> bool:
+        """True when every open, non-blocked cell stays reachable from (0, 0) (void cells are not in ``walls``)."""
+        seen = {(0, 0)}
+        stack = [(0, 0)]
+        while stack:
+            cx, cy = stack.pop()
+            for d, (dx, dy) in _DELTAS.items():
+                nb = (cx + dx, cy + dy)
+                if nb in walls and nb not in seen and nb not in blocked and not walls[(cx, cy)][d]:
+                    seen.add(nb)
+                    stack.append(nb)
+        return len(seen) == len(walls) - len(blocked)
+
+    candidates = [p for p in walls if p != (0, 0) and p not in ramp_cells]
     rng.shuffle(candidates)
 
     for _ in range(max(0, cfg.silver_count)):
@@ -208,12 +250,16 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
     for _ in range(max(0, cfg.blue_count)):
         if candidates:
             surfaces[candidates.pop()] = "blue"
+    blacks: set[tuple[int, int]] = set()
     for _ in range(max(0, cfg.black_count)):
-        if not candidates:
-            break
         dead_ends = [p for p in candidates if sum(1 for v in walls[p].values() if v) >= 3]
-        blk = dead_ends[0] if dead_ends else candidates[-1]
+        # a black tile must never cut the maze (Sec. 4.2): only take one whose removal keeps the rest connected
+        ok = [p for p in dead_ends + [q for q in candidates if q not in dead_ends] if connected_without(blacks | {p})]
+        if not ok:
+            break
+        blk = ok[0]
         candidates.remove(blk)
+        blacks.add(blk)
         surfaces[blk] = "black"
 
     # Enclosed Hazard Zone gated by a "red" entrance tile (Sec. 4.2.1)
@@ -224,7 +270,10 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
             open_nbrs = [
                 (core[0] + _DELTAS[d][0], core[1] + _DELTAS[d][1])
                 for d, is_w in walls[core].items()
-                if not is_w and (core[0] + _DELTAS[d][0], core[1] + _DELTAS[d][1]) in walls
+                if not is_w
+                and (core[0] + _DELTAS[d][0], core[1] + _DELTAS[d][1]) in walls
+                and surfaces[(core[0] + _DELTAS[d][0], core[1] + _DELTAS[d][1])] == "standard"
+                and (core[0] + _DELTAS[d][0], core[1] + _DELTAS[d][1]) not in ramp_cells
             ]
             if open_nbrs and open_nbrs[0] != (0, 0):
                 gate = open_nbrs[0]
@@ -240,15 +289,22 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
                     if len(hz_tiles) >= cfg.hazard_zone_size:
                         break
                     nb = (core[0] + dx, core[1] + dy)
-                    if nb in walls and nb != gate and nb != (0, 0) and surfaces[nb] == "standard":
+                    if nb in walls and nb != gate and nb != (0, 0) and surfaces[nb] == "standard" and nb not in ramp_cells:
                         walls[core][d] = False
                         walls[nb][_OPPOSITE[d]] = False
                         hazard[nb] = True
                         hz_tiles.append(nb)
                         if nb in candidates:
                             candidates.remove(nb)
-                for d_idx in range(min(cfg.debris_count, len(hz_tiles))):
-                    debris[hz_tiles[d_idx]] = True
+                # every open edge between the zone and the rest of the maze passes through a red tile (Sec. 4.2.1)
+                for hp in hz_tiles:
+                    if any(
+                        not walls[hp][d] and (hp[0] + dx, hp[1] + dy) in walls and not hazard[(hp[0] + dx, hp[1] + dy)]
+                        for d, (dx, dy) in _DELTAS.items()
+                    ):
+                        surfaces[hp] = "red"
+                for hp in [q for q in hz_tiles if surfaces[q] != "red"][: max(0, cfg.debris_count)]:
+                    debris[hp] = True
 
     # Speed bumps & obstacles on remaining standard tiles
     std_pool = [p for p in candidates if surfaces[p] == "standard"]
@@ -279,7 +335,8 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
     valid_slots: list[tuple[int, int, str]] = []
     for (x, y) in walls:
         if (
-            surfaces[(x, y)] != "standard"
+            (x, y) in ramp_cells
+            or surfaces[(x, y)] != "standard"
             or debris[(x, y)]
             or (x, y) in speed_bumps
             or (x, y) in obstacles_map
@@ -310,9 +367,15 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
         prev_x = existing[0]["wall_pos"]["x"]
         return round(0.75 if prev_x < 0.5 else 0.25, 3)
 
-    def sample_y() -> float:
-        lo = max(0.0, min(1.0, cfg.wall_pos_y_min))
-        hi = max(lo, min(1.0, cfg.wall_pos_y_max))
+    def sample_y(diameter_mm: float) -> float:
+        # Sec. 4.4.6.1: the whole victim stays >= 70 mm above the floor and below the wall top
+        wh = max(1.0, float(cfg.wall_height_mm))
+        legal_lo = math.ceil((70.0 + diameter_mm / 2) / wh * 1000) / 1000
+        legal_hi = math.floor((wh - diameter_mm / 2) / wh * 1000) / 1000
+        lo = max(legal_lo, max(0.0, min(1.0, cfg.wall_pos_y_min)))
+        hi = min(legal_hi, min(1.0, cfg.wall_pos_y_max))
+        if lo > hi:
+            lo = hi = max(legal_lo, min(legal_hi, (lo + hi) / 2))
         return round(rng.uniform(lo, hi), 3)
 
     # Smileys per state
@@ -339,7 +402,7 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
                 "category": "smiley",
                 "state": state,
                 "kit_requirement": kit,
-                "wall_pos": {"x": next_wall_x(slot), "y": sample_y()},
+                "wall_pos": {"x": next_wall_x(slot), "y": sample_y(cfg.smiley_diameter_mm)},
                 "protrusion_mm": protr_mm,
                 "smiley": {
                     "diameter_mm": int(cfg.smiley_diameter_mm),
@@ -374,7 +437,7 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
                 "category": "cognitive",
                 "state": state,
                 "kit_requirement": kit,
-                "wall_pos": {"x": next_wall_x(slot), "y": sample_y()},
+                "wall_pos": {"x": next_wall_x(slot), "y": sample_y(cfg.cog_diameter_mm)},
                 "protrusion_mm": protr_mm,
                 "cognitive": {
                     "outer_diameter_mm": int(cfg.cog_diameter_mm),
@@ -408,7 +471,7 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
                     "category": "cognitive",
                     "state": "fake",
                     "kit_requirement": 0,
-                    "wall_pos": {"x": next_wall_x(slot), "y": sample_y()},
+                    "wall_pos": {"x": next_wall_x(slot), "y": sample_y(cfg.cog_diameter_mm)},
                     "protrusion_mm": protr_mm,
                     "cognitive": cg_obj,
                 }
@@ -421,7 +484,7 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
                     "category": "smiley",
                     "state": "fake",
                     "kit_requirement": 0,
-                    "wall_pos": {"x": next_wall_x(slot), "y": sample_y()},
+                    "wall_pos": {"x": next_wall_x(slot), "y": sample_y(cfg.smiley_diameter_mm)},
                     "protrusion_mm": protr_mm,
                     "smiley": {
                         "diameter_mm": int(cfg.smiley_diameter_mm),
@@ -479,12 +542,7 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
     connections = []
 
     if cfg.include_upper_floor:
-        uw = max(2, min(8, int(cfg.upper_floor_width)))
-        uh = max(2, min(8, int(cfg.upper_floor_height)))
-        r_len = max(1, min(3, int(cfg.ramp_length_tiles)))
-        elev_mm = max(200, min(350, int(cfg.upper_floor_elevation_mm)))
-        ox = max(r_len + 1, min(max(r_len + 1, w - uw), int(cfg.upper_floor_offset_x)))
-        oy = max(0, min(max(0, h - uh), int(cfg.upper_floor_offset_y)))
+        uw, uh, r_len, elev_mm, ox, oy, from_x = _upper_layout(cfg, w, h)
 
         # Carve a connected maze on Floor 1 (uw x uh)
         u_walls: dict[tuple[int, int], dict[str, bool]] = {
@@ -528,7 +586,6 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
                 })
 
         # Open Ground Floor portal cell at (ox - r_len - 1, oy) facing East toward ramp
-        from_x = min(w - 1, max(0, ox - r_len - 1))
         for c in cells:
             if c["x"] == from_x and c["y"] == oy:
                 c.setdefault("walls", {})["E"] = {"type": "open"}
@@ -756,7 +813,8 @@ def maze_data_to_rcjmaze_2027(maze: MazeData) -> dict:
         lvl_tiles = tiles_by_level[lvl]
         if lvl == 0:
             ox, oy = 0, 0
-            fw, fh = maze.cols, maze.rows
+            fw = max((t.col for t in lvl_tiles), default=maze.cols - 1) + 1
+            fh = max((t.row for t in lvl_tiles), default=maze.rows - 1) + 1
         else:
             ox = min(t.col for t in lvl_tiles)
             oy = min(t.row for t in lvl_tiles)
@@ -838,7 +896,7 @@ def maze_data_to_rcjmaze_2027(maze: MazeData) -> dict:
             "tile_size_mm": s_mm,
             "wall_height_mm": h_mm,
             "wall_thickness_mm": t_mm,
-            "ceiling_clearance_mm": int(getattr(maze.settings, "ceiling_clearance_mm", 450)),
+            "ceiling_clearance_mm": round(maze.settings.ceiling_clearance_mm),
         },
         "environment": {
             "start_tile": {
