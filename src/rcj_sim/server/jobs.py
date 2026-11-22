@@ -52,6 +52,7 @@ class RunSpec(BaseModel):
     name: str = ""
     config: dict[str, Any] = Field(default_factory=dict)
     parents: list[str] = Field(default_factory=list)
+    inputs: dict[str, Any] = Field(default_factory=dict)  # what the run consumed (dataset hash, model, ...)
 
 
 class JobSpec(BaseModel):
