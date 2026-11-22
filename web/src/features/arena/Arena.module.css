@@ -1,0 +1,90 @@
+.arena {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-2);
+  align-self: stretch;
+}
+
+.viewport {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  outline: none;
+  transition: border-color var(--dur-fast) var(--ease);
+}
+
+.viewport.active {
+  border-color: var(--border-strong);
+}
+
+.viewport:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+
+.main {
+  flex: 1;
+}
+
+.hint {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: 4px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  pointer-events: none;
+}
+
+.hint b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.strip {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  gap: var(--space-2);
+  height: clamp(140px, 24vh, 240px);
+}
+
+.cam {
+  flex: none;
+  height: 100%;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.camLabel {
+  position: absolute;
+  left: var(--space-2);
+  top: var(--space-2);
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  pointer-events: none;
+}

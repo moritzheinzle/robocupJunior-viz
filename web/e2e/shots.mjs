@@ -1,25 +1,29 @@
-// Screenshot harness: npm run shots -- --url http://127.0.0.1:4173 --out <dir> [--paths /__ds,/arena] [--split]
-// A path may carry an action suffix: /arena+tray (jobs tray open), /arena+palette (Ctrl+K), /arena+help (?).
-// Without --url it serves the production build with `vite preview` (run `npm run build` first).
+// Screenshot harness: npm run shots -- --section arena[,__ds] [--out DIR] [--themes light,dark] [--url URL]
+// Writes <section>[-<action>]-<theme>@2x.png (1600x1000 at DPR 2).
+// A section may carry an action suffix: arena+auto (auto-explore running), arena+tray (jobs tray open), arena+palette (Ctrl+K),
+// arena+help (?), arena+nocams (camera strip hidden). `--paths /arena,/__ds+x` takes raw URL paths instead.
+// Without --url it starts `rcj-sim-web --port 0` on the sample maze (needs `npm run build` first); `__ds`-only runs use `vite preview`.
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
+import { startServer } from './server.ts'
 
 const args = process.argv.slice(2)
 const opt = (name, fallback) => {
   const i = args.indexOf(`--${name}`)
   return i >= 0 ? args[i + 1] : fallback
 }
-const out = opt('out', 'shots')
-const paths = opt('paths', '/__ds').split(',')
+const out = opt('out', join(tmpdir(), 'rcj-shots'))
+const specs = opt('paths')?.split(',') ?? opt('section', '__ds').split(',').map((s) => (s.startsWith('/') ? s : `/${s}`))
 const split = args.includes('--split')
 const themes = opt('themes', 'light,dark').split(',')
 mkdirSync(out, { recursive: true })
 
-function freePort() {
-  return new Promise((resolve, reject) => {
+const freePort = () =>
+  new Promise((resolve, reject) => {
     const srv = createServer()
     srv.listen(0, '127.0.0.1', () => {
       const { port } = srv.address()
@@ -27,54 +31,66 @@ function freePort() {
     })
     srv.on('error', reject)
   })
-}
 
 let url = opt('url')
-let preview = null
+let stop = async () => {}
 if (!url) {
-  const port = await freePort()
-  preview = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
-    stdio: ['ignore', 'pipe', 'inherit'],
-  })
-  url = `http://127.0.0.1:${port}`
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await fetch(url)).ok) break
-    } catch {
-      /* not up yet */
+  if (specs.every((s) => s.startsWith('/__ds'))) {
+    const port = await freePort()
+    const preview = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { stdio: ['ignore', 'pipe', 'inherit'] })
+    stop = async () => void preview.kill()
+    url = `http://127.0.0.1:${port}`
+    for (let i = 0; i < 100; i++) {
+      try {
+        if ((await fetch(url)).ok) break
+      } catch {
+        /* not up yet */
+      }
+      await new Promise((r) => setTimeout(r, 100))
     }
-    await new Promise((r) => setTimeout(r, 100))
+  } else {
+    const server = await startServer()
+    stop = server.stop
+    url = server.url
   }
 }
 
 const browser = await chromium.launch()
 try {
   for (const theme of themes) {
-    const ctx = await browser.newContext({
-      viewport: { width: 1600, height: 1000 },
-      deviceScaleFactor: 2,
-      colorScheme: theme,
-    })
+    const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2, colorScheme: theme })
     await ctx.addInitScript((t) => localStorage.setItem('rcj.theme', t), theme)
     const page = await ctx.newPage()
-    for (const spec of paths) {
+    for (const spec of specs) {
       const [p, action] = spec.split('+')
       const name = (p.replace(/^\/+/, '').replace(/[^\w-]+/g, '_') || 'index') + (action ? `-${action}` : '')
       await page.goto(new URL(p, url).toString(), { waitUntil: 'networkidle' })
       await page.evaluate(() => document.fonts.ready)
-      if (!p.startsWith('/__ds')) await page.waitForSelector('[data-testid=conn-status]:has-text("Connected")', { timeout: 5000 }).catch(() => {})
+      if (!p.startsWith('/__ds')) {
+        await page.waitForSelector('[data-testid=conn-status]:has-text("Connected")', { timeout: 5000 }).catch(() => {})
+        // every StreamCanvas has drawn its first frame
+        await page
+          .waitForFunction(() => [...document.querySelectorAll('[data-stream]')].every((e) => e.dataset.ready === '1'), undefined, { timeout: 30000 })
+          .catch(() => console.warn(`warning: ${p} streams not ready`))
+      }
       if (action === 'tray') await page.click('[data-testid=jobs-trigger]')
       else if (action === 'palette') await page.keyboard.press('Control+k')
       else if (action === 'help') await page.keyboard.press('?')
-      if (action) await page.waitForTimeout(400)
-      else await page.waitForTimeout(150)
-      const file = join(out, `${name}-${theme}.png`)
+      else if (action === 'nocams') await page.click('[aria-label="Fisheye cameras"]')
+      else if (action === 'auto') {
+        await page.click('[data-testid=arena-reset]')
+        await page.click('[data-testid=arena-auto]')
+        await page.waitForTimeout(5000)
+      }
+      await page.waitForTimeout(action ? 500 : 250)
+      const file = join(out, `${name}-${theme}@2x.png`)
       await page.screenshot({ path: file, fullPage: true })
       console.log(file)
+      if (action === 'auto') await page.click('[data-testid=arena-auto]') // leave the server idle
       if (split) {
         for (const el of await page.locator('section[id]').all()) {
           const id = await el.getAttribute('id')
-          const f = join(out, `${name}-${theme}-${id}.png`)
+          const f = join(out, `${name}-${theme}-${id}@2x.png`)
           await el.screenshot({ path: f })
           console.log(f)
         }
@@ -84,5 +100,5 @@ try {
   }
 } finally {
   await browser.close()
-  preview?.kill()
+  await stop()
 }

@@ -11,7 +11,8 @@
     "check": "tsc -b && oxlint && vitest run",
     "gen:api": "uv run python -m rcj_sim.server.export_openapi src/api/openapi.json && openapi-typescript src/api/openapi.json -o src/api/schema.d.ts",
     "preview": "vite preview",
-    "shots": "node e2e/shots.mjs"
+    "shots": "node e2e/shots.mjs",
+    "e2e": "tsc -b && vite build && playwright test"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",
