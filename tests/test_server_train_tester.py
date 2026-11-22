@@ -319,6 +319,22 @@ def test_model_cache_lru_and_mtime(tmp_path: Path) -> None:
     paths[2].touch()  # new mtime: reloaded, the stale entry is dropped
     cache.get(paths[2])
     assert cache.loads == 4 and len(cache._items) == 2
+    # the export replaces the onnx first: a model cached before its labels land must not keep the old classes
+    side = paths[2].with_suffix(".labels.json")
+    meta = json.loads(side.read_text())
+    meta["classes"] = [f"new_{c}" for c in meta["classes"]]
+    time.sleep(0.01)
+    side.write_text(json.dumps(meta))
+    assert cache.get(paths[2]).classes == meta["classes"]
+    assert cache.loads == 5 and len(cache._items) == 2
+
+
+@pytest.mark.parametrize("content", ['{"input_size_idx": null}', "[]"])
+def test_malformed_train_preset_is_422(client: TestClient, content: str) -> None:
+    pdir = root_of(client) / "models" / "presets"
+    pdir.mkdir(parents=True)
+    (pdir / "bad.json").write_text(content)
+    assert client.post("/api/train/presets/bad/apply").status_code == 422
 
 
 def test_evaluate_job_run_and_artifacts(client: TestClient) -> None:

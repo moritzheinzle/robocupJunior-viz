@@ -170,9 +170,11 @@ def register_train(app: FastAPI, engine: Engine, settings: SettingsStore, runs: 
         if not f.is_file():
             raise HTTPException(404, f"no preset {name!r}")
         try:
-            patch = preset_to_patch(json.loads(f.read_text(encoding="utf-8")))
-            return settings.apply_patch(patch).train
-        except (OSError, ValueError, KeyError) as exc:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("preset is not a JSON object")
+            return settings.apply_patch(preset_to_patch(data)).train
+        except (OSError, ValueError, KeyError, TypeError) as exc:
             if isinstance(exc, SettingsError):
                 raise HTTPException(422, detail=exc.errors or str(exc)) from None
             raise HTTPException(422, f"unreadable preset: {exc}") from None
