@@ -30,6 +30,9 @@ const cssVar = (el: Element, name: string): string => getComputedStyle(el).getPr
 /** Integer epochs on the x axis; sparse ticks. */
 const epochIncrs = [1, 2, 5, 10, 20, 50, 100]
 
+/** Point markers are drawn only up to this many epochs; a live run crosses it while the plot stays mounted. */
+const MAX_MARKED_POINTS = 40
+
 /**
  * A uPlot line chart in the design tokens. Colours are read from the CSS variables of the host element at creation
  * and on theme change, so light and dark follow tokens.css. uPlot draws with the device pixel ratio itself, which keeps
@@ -51,7 +54,6 @@ export function Chart({ title, data, series, yRange, percent, height = 180, xMax
     const grid = cssVar(el, '--border')
     const font = `${cssVar(el, '--text-xs') || '11px'} ${cssVar(el, '--font-sans') || 'sans-serif'}`
     const fmt = (v: number | null | undefined) => (v == null ? '–' : percent ? `${(v * 100).toFixed(1)}%` : Math.abs(v) >= 100 ? v.toFixed(0) : v.toPrecision(3))
-    const few = (latest.current.data[0]?.length ?? 0) <= 40
     const opts: uPlot.Options = {
       width: Math.max(160, el.clientWidth),
       height,
@@ -76,7 +78,7 @@ export function Chart({ title, data, series, yRange, percent, height = 180, xMax
             dash: x.dash,
             spanGaps: true,
             value: (_u, v) => fmt(v),
-            points: { show: few, size: 5, stroke: x.tone === 'strong' ? text : muted, fill: cssVar(el, '--bg'), width: 1.5 },
+            points: { show: (u) => u.data[0].length <= MAX_MARKED_POINTS, size: 5, stroke: x.tone === 'strong' ? text : muted, fill: cssVar(el, '--bg'), width: 1.5 },
           }),
         ),
       ],

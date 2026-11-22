@@ -4,7 +4,7 @@ import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
 import { refreshSettings, settingsQuery } from '../../api/queries/settings'
 import { socket } from '../../ws/socket'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isActive, type JobInfo } from '../jobs/jobs'
 import { mergeMetrics, parseDetail, type MetricRow, type RunRecord, type TrainDetail, type TrainSettings } from './model'
 
@@ -82,7 +82,20 @@ export const trainRunsQuery = {
   },
   staleTime: 0,
 }
-export const useTrainRuns = (polling: boolean) => useQuery({ ...trainRunsQuery, refetchInterval: polling ? 2000 : false })
+
+/** Polling stops when the job ends, so fetch once more: the last poll may predate the run's final status. */
+function useRefetchWhenDone(queryKey: readonly unknown[], active: boolean): void {
+  const wasActive = useRef(active)
+  useEffect(() => {
+    if (wasActive.current && !active) void queryClient.invalidateQueries({ queryKey })
+    wasActive.current = active
+  }, [queryKey, active])
+}
+
+export function useTrainRuns(polling: boolean) {
+  useRefetchWhenDone(trainRunsQuery.queryKey, polling)
+  return useQuery({ ...trainRunsQuery, refetchInterval: polling ? 2000 : false })
+}
 
 export const useRun = (runId: string | null) =>
   useQuery({
@@ -195,9 +208,12 @@ export async function startEvaluate(model: string, dataset: string, confThresh: 
   return data
 }
 
-export const useEvalModelRuns = (polling: boolean) =>
-  useQuery({
-    queryKey: ['tester', 'eval-runs'] as const,
+const evalRunsKey = ['tester', 'eval-runs'] as const
+
+export function useEvalModelRuns(polling: boolean) {
+  useRefetchWhenDone(evalRunsKey, polling)
+  return useQuery({
+    queryKey: evalRunsKey,
     refetchInterval: polling ? 2000 : false,
     queryFn: async () => {
       const { data, error } = await api.GET('/api/runs', { params: { query: { kind: 'eval-model' } } })
@@ -205,6 +221,7 @@ export const useEvalModelRuns = (polling: boolean) =>
       return data
     },
   })
+}
 
 /** Blob/data URL helpers for uploads: read a File as a data URL. */
 export const readAsDataUrl = (f: File): Promise<string> =>
