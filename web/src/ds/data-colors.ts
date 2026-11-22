@@ -26,6 +26,18 @@ export const victimTypes: Themed<Record<'happy' | 'sad' | 'neutral' | 'cognitive
   dark: { happy: '#34d399', sad: '#60a5fa', neutral: '#fbbf24', cognitive: '#a78bfa', fake: '#f472b6' },
 }
 
+/** Cognitive victim ring colours by ring value (-2 black .. +2 blue); the sum of the rings gives the victim state. */
+export const cognitiveRings = {
+  '-2': '#212121',
+  '-1': '#d32f2f',
+  '0': '#fbc02d',
+  '1': '#388e3c',
+  '2': '#1976d2',
+} as const
+
+/** Default smiley drawing colours of a new victim (the 3D renderer's defaults). */
+export const smileyDefaults = { stroke_color: '#222222', bg_color: '#f5f5f5' } as const
+
 /** 8-colour categorical series, each >= 3:1 against its theme background. */
 export const chartSeries: Themed<readonly string[]> = {
   light: ['#2563eb', '#d97706', '#059669', '#dc2626', '#7c3aed', '#db2777', '#0891b2', '#4d7c0f'],

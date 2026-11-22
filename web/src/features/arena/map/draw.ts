@@ -24,6 +24,13 @@ export interface MapPalette {
   danger: string
 }
 
+/** Reads the palette from the theme tokens of `el` (the canvas redraws when the theme changes). */
+export function readMapPalette(el: HTMLElement): MapPalette {
+  const cs = getComputedStyle(el)
+  const v = (n: string) => cs.getPropertyValue(n).trim()
+  return { bg: v('--surface'), text: v('--text'), muted: v('--text-muted'), danger: v('--danger') }
+}
+
 export interface View {
   /** Pixels (CSS) per tile. */
   scale: number
