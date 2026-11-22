@@ -36,8 +36,16 @@ function Flow() {
     [graph, selection, edgeSel, dims],
   )
 
+  // frame the graph once every node has been measured (the `fitView` prop runs before that and zooms out too far)
+  const fitted = useRef(false)
   useEffect(() => {
-    canvasApi.fit = () => void rf.fitView({ padding: 0.25, duration: 160, maxZoom: 1 })
+    if (fitted.current || graph.nodes.length === 0 || dims.size < graph.nodes.length) return
+    fitted.current = true
+    requestAnimationFrame(() => void rf.fitView({ padding: 0.1, maxZoom: 1 }))
+  }, [dims, graph.nodes.length, rf])
+
+  useEffect(() => {
+    canvasApi.fit = () => void rf.fitView({ padding: 0.1, duration: 160, maxZoom: 1 })
     canvasApi.center = () => {
       const r = wrap.current?.getBoundingClientRect()
       const p = rf.screenToFlowPosition({ x: (r?.left ?? 0) + (r?.width ?? 0) / 2, y: (r?.top ?? 0) + (r?.height ?? 0) / 2 })
@@ -139,8 +147,6 @@ function Flow() {
         multiSelectionKeyCode={['Shift', 'Meta', 'Control']}
         minZoom={0.2}
         maxZoom={2}
-        fitView
-        fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
         connectionRadius={24}
         proOptions={{ hideAttribution: false }}
       >
