@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
 import { startServer } from './server.ts'
+import { buildBenchmark, endEvolutions, startEvolution, waitDetail } from './evolve-fixture.ts'
 import { cleanup as cleanupTrain, ensureDataset, startTinyTraining, trainToCompletion, waitJob } from './train-fixture.ts'
 
 const args = process.argv.slice(2)
@@ -140,6 +141,63 @@ async function trainAction(page, a, baseUrl) {
 }
 const shotsCleanup = []
 
+// Evolve actions (vision+eview etc.; the benchmark and evolutions live in memory of the shots server): `eview` the empty tool,
+// `ebuilt` after building a benchmark in the UI, `erun` a running evolution, `epause` paused, `epartial` hard-cancelled mid-generation,
+// `ereplace` the replace dialog, `ematrix` the palette with the Evolve commands.
+let evolveUsed = false
+async function evolveAction(page, a, baseUrl) {
+  evolveUsed = true
+  const open = async () => {
+    if (!(await page.getByTestId('evolve').isVisible())) await page.getByRole('radio', { name: /Evolve/ }).click()
+    await page.getByTestId('evolve').waitFor()
+  }
+  const running = async (pop = 20) => {
+    await endEvolutions(baseUrl)
+    const bench = await buildBenchmark(baseUrl)
+    const job = await startEvolution(baseUrl, bench, 500, pop)
+    await waitDetail(baseUrl, job, (d) => d.generation >= 4, 120000)
+    await page.reload({ waitUntil: 'networkidle' })
+    await open()
+    await page.waitForFunction(() => Number(document.querySelector('[data-testid=evolve-chart-fitness]')?.dataset.points) >= 4, undefined, { timeout: 30000 })
+    await page.getByTestId('evolve-preview').locator('[data-stream][data-ready="1"]').waitFor({ timeout: 30000 })
+    return job
+  }
+  if (a === 'eview') await open()
+  else if (a === 'ebuilt') {
+    await open()
+    const f = page.getByRole('textbox', { name: 'Samples', exact: true })
+    await f.fill('120')
+    await f.press('Enter')
+    await page.getByTestId('evolve-build').click()
+    await page.getByTestId('evolve-packs').locator('[data-selected]').waitFor({ timeout: 60000 })
+  } else if (a === 'erun') await running()
+  else if (a === 'epause') {
+    await running()
+    await page.getByTestId('evolve-pause').click()
+    await page.waitForFunction(() => document.querySelector('[data-testid=evolve-status]')?.dataset.state === 'paused', undefined, { timeout: 30000 })
+  } else if (a === 'epartial') {
+    await endEvolutions(baseUrl)
+    const bench = await buildBenchmark(baseUrl)
+    const job = await startEvolution(baseUrl, bench, 500, 40)
+    await waitDetail(baseUrl, job, (d) => d.generation >= 3 && d.gen_done >= 8, 120000)
+    await fetch(`${baseUrl}/api/jobs/${job}/cancel`, { method: 'POST' })
+    await waitDetail(baseUrl, job, (d) => d.state === 'cancelled', 30000)
+    await page.reload({ waitUntil: 'networkidle' })
+    await open()
+    await page.getByTestId('evolve-partial').waitFor({ timeout: 20000 })
+    await page.getByTestId('evolve-preview').locator('[data-stream][data-ready="1"]').waitFor({ timeout: 30000 })
+  } else if (a === 'ereplace') {
+    await running()
+    await page.getByTestId('evolve-to-replace').click()
+    await page.getByTestId('evolve-replace-tabs').waitFor()
+  } else if (a === 'esel') {
+    await running()
+    await page.getByRole('radio', { name: /^Population/ }).click()
+    await page.getByTestId('evolve-candidates').getByRole('row').nth(4).click()
+    await page.mouse.move(700, 700)
+  }
+}
+
 // Data actions: `dcap` captures a victim view, `drun` starts a long Fast 2D generation and waits for its progress bar,
 // `ddone` runs a short one to completion (its dataset is `shots_demo`, under the gitignored datasets/).
 async function dataAction(page, a) {
@@ -214,6 +272,8 @@ try {
           await mazeAction(page, a)
         } else if (['trun', 'tdone', 'tpred', 'teval'].includes(a)) {
           await trainAction(page, a, url)
+        } else if (['eview', 'ebuilt', 'erun', 'epause', 'epartial', 'ereplace', 'esel'].includes(a)) {
+          await evolveAction(page, a, url)
         } else if (['dcap', 'drun', 'ddone'].includes(a)) {
           await dataAction(page, a)
         } else if (['vsel', 'vadd', 'vpresets', 'vsrc', 'vboth'].includes(a)) {
@@ -250,6 +310,7 @@ try {
   }
 } finally {
   for (const f of shotsCleanup) await f()
+  if (evolveUsed) await endEvolutions(url).catch(() => {})
   if (trainUsed) cleanupTrain()
   await browser.close()
   await stop()
