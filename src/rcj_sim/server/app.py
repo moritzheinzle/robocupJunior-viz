@@ -22,6 +22,7 @@ from .spa import WEB_DIST, register_spa
 from .schemas.meta import GlInfo, Meta
 from .schemas.ws import WsSchema, ws_schema_example
 from .arena_api import register_arena
+from .data_api import register_data
 from .eval_api import register_eval
 from .maze_api import register_maze
 from .arena_apply import install_arena_settings
@@ -122,6 +123,7 @@ def create_app(
         return roots
 
     register_arena(app, engine, settings, allowed_roots)
+    register_data(app, engine, settings)
     register_maze(app, engine, settings, state_dir, allowed_roots)
     register_runs(app, runs)
     register_eval(app, engine, runs)

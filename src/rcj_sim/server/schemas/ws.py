@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from ..jobs import JobInfo
 from .arena import ArenaMap, DetectionMeta
+from .data import VictimFrameMeta, VictimLightingMeta, VictimNoiseMeta, VictimPoseMeta
 
 # -- client -> server ----------------------------------------------------------------------------
 
@@ -349,6 +350,7 @@ class WsSchema(BaseModel):
     arena_state: ArenaState
     arena_map: ArenaMap
     arena_meta: DetectionMeta
+    data_victim_meta: VictimFrameMeta
     jobs: JobsTopic
     job_detail: JobDetail
     job_log: JobLog
@@ -374,6 +376,14 @@ def ws_schema_example() -> WsSchema:
             maze_rev=0, cols=0, rows=0, floors=1, tile_size_m=0.3, start=[0, 0, 0], visited=[], walls=[], victims=[]
         ),
         arena_meta=DetectionMeta(cam="left", seq=0),
+        data_victim_meta=VictimFrameMeta(
+            capture_seq=0, seed=0, w=640, h=480, label="", victim_id="", victim_type="", victim_subtype="",
+            mode="maze", category="all", location="",
+            pose=VictimPoseMeta(dist_cm=0, height_cm=0, yaw_deg=0),
+            lighting=VictimLightingMeta(led=0, exposure=0, kelvin=0, surface_noise=0),
+            noise=VictimNoiseMeta(grain=0, jpeg_quality=100, motion_blur_k=0, vignette=0, chromatic_px=0),
+            noise_applied=False,
+        ),
         jobs=JobsSnapshot(jobs=[]),
         job_detail=JobDetail(),
         job_log=JobLog(id="", lines=[]),

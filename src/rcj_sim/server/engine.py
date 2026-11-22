@@ -23,6 +23,7 @@ from ..core.app_context import AppContext
 from ..core.maze_schema import load_maze
 from ..core.sim_tick import step_sim
 from .arena_streams import ARENA_SPECS, STREAM_CAM_L, STREAM_CAM_R, STREAM_MAIN, ArenaStreams
+from .data_streams import DATA_SPECS, DataStreams
 from .detection import DetectionService
 from .jobs import GL_BUDGET_IDLE_S, GL_BUDGET_INTERACTIVE_S, JobManager
 from .streams import StreamHub
@@ -185,9 +186,10 @@ class Engine:
 
         self._wake = threading.Event()
         self.input._wake = self._wake
-        self.hub = StreamHub(ARENA_SPECS, wake=self._wake.set, encoders=3)
+        self.hub = StreamHub([*ARENA_SPECS, *DATA_SPECS], wake=self._wake.set, encoders=3)
         self.topics = TopicBus()
         self.arena = ArenaStreams(self.hub, self.topics)
+        self.data = DataStreams(self.hub)
         self.detection = DetectionService()
         self.arena.detection = self.detection
         # Latest ``(app, force) -> None`` that applies the arena settings (set by ``arena_apply.install_arena_settings``).
@@ -455,3 +457,7 @@ class Engine:
                 self.arena.tick(app, animating)
             except Exception:
                 log.exception("arena stream tick failed")
+            try:
+                self.data.tick()
+            except Exception:
+                log.exception("data stream tick failed")
