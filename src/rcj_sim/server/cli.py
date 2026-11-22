@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import socket
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from .engine import DEFAULT_MAZE, ROOT_DIR, Engine
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="rcj-sim-web", description="RCJ Rescue Maze web server")
-    p.add_argument("--maze", type=Path, default=DEFAULT_MAZE, help="Path to maze JSON")
+    p.add_argument("--maze", type=Path, default=None, help="Path to maze JSON (default: last loaded maze, else sample)")
     p.add_argument("--calib", type=Path, default=None, help="Optional OpenCV fisheye JSON")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8000, help="0 picks a free port")
@@ -24,6 +25,19 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def last_maze(state_dir: Path) -> Path:
+    """The maze persisted in ``arena.last_maze`` (if it still exists), else the default sample maze."""
+    try:
+        rel = json.loads((state_dir / "settings.json").read_text(encoding="utf-8"))["arena"]["last_maze"]
+        p = Path(rel)
+        p = p if p.is_absolute() else ROOT_DIR / p
+        if p.is_file():
+            return p
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return DEFAULT_MAZE
+
+
 def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
 
@@ -31,7 +45,7 @@ def main(argv: list[str] | None = None) -> None:
 
     from .app import create_app
 
-    engine = Engine(args.maze, args.calib, gl=args.gl)
+    engine = Engine(args.maze or last_maze(args.state_dir), args.calib, gl=args.gl)
     app = create_app(
         engine,
         manage_engine=True,
