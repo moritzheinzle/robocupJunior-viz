@@ -755,6 +755,291 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/evolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sessions */
+        get: operations["list_sessions_api_evolve_get"];
+        put?: never;
+        /**
+         * Start Evolve
+         * @description Start an evolution on a cached benchmark: a thread job that records an ``evolve`` run (per-generation
+         *     metrics, champion/Pareto artifacts) and streams its state as ``EvolveDetail`` on topic ``job:<id>``. Only one
+         *     evolution runs at a time (409). The seed tab's graph is copied once; the tab is never locked while evolving.
+         */
+        post: operations["start_evolve_api_evolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evolve/backends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Backends */
+        get: operations["backends_api_evolve_backends_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evolve/benchmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Benchmarks
+         * @description Cached benchmarks (most recently used last) and the cache bounds; sample lists are left out here.
+         */
+        get: operations["list_benchmarks_api_evolve_benchmarks_get"];
+        put?: never;
+        /**
+         * Build Benchmark
+         * @description Build (or reuse) a labelled benchmark. The id is a content key, known before the build finishes: poll
+         *     ``GET /api/evolve/benchmarks/{id}`` or watch the returned job. ``synthetic`` is a thread job, the 3D modes are
+         *     GL-slice jobs on the engine (they hold the ``scene`` resource).
+         */
+        post: operations["build_benchmark_api_evolve_benchmarks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evolve/benchmarks/{benchmark_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Benchmark */
+        get: operations["get_benchmark_api_evolve_benchmarks__benchmark_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Benchmark */
+        delete: operations["delete_benchmark_api_evolve_benchmarks__benchmark_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evolve/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Evolve */
+        get: operations["get_evolve_api_evolve__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evolve/{job_id}/burst": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Burst
+         * @description Temporarily raise the mutation rate (backends without the hook ignore it).
+         */
+        post: operations["burst_api_evolve__job_id__burst_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evolve/{job_id}/candidates/{k}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Candidate
+         * @description One candidate with its graph document (``k`` = id or ``champion``).
+         */
+        get: operations["get_candidate_api_evolve__job_id__candidates__k__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evolve/{job_id}/candidates/{k}/cpp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Candidate Cpp
+         * @description The candidate as standalone C++20 (``export_graph_to_cpp``).
+         */
+        post: operations["candidate_cpp_api_evolve__job_id__candidates__k__cpp_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evolve/{job_id}/candidates/{k}/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Candidate
+         * @description Write the graph to ``assets/vision_pipelines/<name>.json`` (the ImGui file format). 409 when the file
+         *     exists and ``overwrite`` is false.
+         */
+        post: operations["save_candidate_api_evolve__job_id__candidates__k__save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evolve/{job_id}/candidates/{k}/to-vision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * To Vision
+         * @description Candidate -> Vision tab. Default: a **new** tab (409 when ``MAX_TABS`` tabs are open). ``mode=replace``
+         *     overwrites ``target_tab`` and requires ``target_tab`` and ``base_rev``; it goes through the validated graph PUT
+         *     path, so a stale ``base_rev`` is a 409 and an invalid graph a 422 that leaves the tab untouched.
+         */
+        post: operations["to_vision_api_evolve__job_id__candidates__k__to_vision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evolve/{job_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause
+         * @description Hold before the next candidate (in-flight candidates finish).
+         */
+        post: operations["pause_api_evolve__job_id__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evolve/{job_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Preview */
+        get: operations["get_preview_api_evolve__job_id__preview_get"];
+        /**
+         * Put Preview
+         * @description Select the candidate (omit for the champion, which the preview then follows) and benchmark sample shown on
+         *     the ``evolve.preview:<job>`` stream.
+         */
+        put: operations["put_preview_api_evolve__job_id__preview_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evolve/{job_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume */
+        post: operations["resume_api_evolve__job_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evolve/{job_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop
+         * @description Graceful early finish: stops before the next candidate, keeps the partial result and ends the job as
+         *     ``succeeded`` with state ``stopped``. (``POST /api/jobs/{id}/cancel`` ends it as ``cancelled``; the partial
+         *     result is kept as well.)
+         */
+        post: operations["stop_api_evolve__job_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs": {
         parameters: {
             query?: never;
@@ -1639,6 +1924,142 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * BenchmarkBuild
+         * @description Answer of ``POST /api/evolve/benchmarks``: ``job`` is null when the benchmark was already cached (``cached``) or
+         *     an identical build is already running (then ``job`` is that job).
+         */
+        BenchmarkBuild: {
+            /** Benchmark Id */
+            benchmark_id: string;
+            /** Cached */
+            cached: boolean;
+            job?: components["schemas"]["JobInfo"] | null;
+        };
+        /** BenchmarkInfo */
+        BenchmarkInfo: {
+            /**
+             * Bytes
+             * @default 0
+             */
+            bytes: number;
+            config: components["schemas"]["BenchmarkRequest"];
+            /**
+             * Created
+             * @default 0
+             */
+            created: number;
+            /**
+             * Height
+             * @default 0
+             */
+            height: number;
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id?: string | null;
+            /** Labels */
+            labels?: {
+                [key: string]: number;
+            };
+            mode: components["schemas"]["BenchmarkMode"];
+            /**
+             * N Holdout
+             * @default 0
+             */
+            n_holdout: number;
+            /**
+             * N Positive
+             * @default 0
+             */
+            n_positive: number;
+            /**
+             * N Samples
+             * @default 0
+             */
+            n_samples: number;
+            /** Samples */
+            samples?: components["schemas"]["BenchmarkSampleInfo"][];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "building" | "ready";
+            /**
+             * Width
+             * @default 0
+             */
+            width: number;
+        };
+        /** BenchmarkList */
+        BenchmarkList: {
+            /** Benchmarks */
+            benchmarks: components["schemas"]["BenchmarkInfo"][];
+            /** Cache Bytes */
+            cache_bytes: number;
+            /** Cache Max Bytes */
+            cache_max_bytes: number;
+            /** Cache Max Entries */
+            cache_max_entries: number;
+        };
+        /**
+         * BenchmarkMode
+         * @enum {string}
+         */
+        BenchmarkMode: "synthetic" | "pack3d" | "maze";
+        /**
+         * BenchmarkRequest
+         * @description ``POST /api/evolve/benchmarks``. ``maze_sim_s`` only applies to ``maze``. The 3D modes use the live maze,
+         *     lighting and lens: those are part of the cache key.
+         */
+        BenchmarkRequest: {
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+            /**
+             * Holdout Frac
+             * @default 0.2
+             */
+            holdout_frac: number;
+            /**
+             * Maze Sim S
+             * @default 25
+             */
+            maze_sim_s: number;
+            /** @default synthetic */
+            mode: components["schemas"]["BenchmarkMode"];
+            /**
+             * Num Samples
+             * @default 24
+             */
+            num_samples: number;
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+        };
+        /** BenchmarkSampleInfo */
+        BenchmarkSampleInfo: {
+            /** Bbox */
+            bbox?: number[] | null;
+            /**
+             * Holdout
+             * @default false
+             */
+            holdout: boolean;
+            /** Index */
+            index: number;
+            /** Label */
+            label: string;
+            /**
+             * Meta
+             * @default
+             */
+            meta: string;
+        };
         /** BlinkRequest */
         BlinkRequest: {
             /**
@@ -1646,6 +2067,19 @@ export interface components {
              * @default happy
              */
             label: string;
+        };
+        /** BurstBody */
+        BurstBody: {
+            /**
+             * Generations
+             * @default 3
+             */
+            generations: number;
+            /**
+             * Multiplier
+             * @default 2.5
+             */
+            multiplier: number;
         };
         /**
          * CalibBoard
@@ -1667,6 +2101,57 @@ export interface components {
              * @default 25
              */
             square_mm: number;
+        };
+        /** CandidateDto */
+        CandidateDto: {
+            /** Generation */
+            generation: number;
+            /** Id */
+            id: number;
+            metrics: components["schemas"]["CandidateMetrics"];
+            /** Ops */
+            ops: string[];
+            /** Quality */
+            quality: number;
+        };
+        /** CandidateFull */
+        CandidateFull: {
+            /** Generation */
+            generation: number;
+            /** Graph */
+            graph: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: number;
+            metrics: components["schemas"]["CandidateMetrics"];
+            /** Ops */
+            ops: string[];
+            /** Quality */
+            quality: number;
+        };
+        /** CandidateMetrics */
+        CandidateMetrics: {
+            /** Active Nodes */
+            active_nodes: number;
+            /** Avg Fp Per Frame */
+            avg_fp_per_frame: number;
+            /** Avg Ms */
+            avg_ms: number;
+            /** Error */
+            error?: string | null;
+            /** Fitness */
+            fitness: number;
+            /** Mean Iou */
+            mean_iou: number;
+            /** Precision */
+            precision: number;
+            /** Recall */
+            recall: number;
+            /** Train F1 */
+            train_f1: number;
+            /** Val F1 */
+            val_f1: number;
         };
         /** CaptureResponse */
         CaptureResponse: {
@@ -1952,6 +2437,229 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** EvolveBackendInfo */
+        EvolveBackendInfo: {
+            /** Description */
+            description: string;
+            /** Display Name */
+            display_name: string;
+            /** Name */
+            name: string;
+        };
+        /** EvolveBackendList */
+        EvolveBackendList: {
+            /** Backends */
+            backends: components["schemas"]["EvolveBackendInfo"][];
+            /** Benchmark Modes */
+            benchmark_modes: string[];
+            /** Target Modes */
+            target_modes: string[];
+        };
+        /**
+         * EvolveConfigDto
+         * @description Bounds mirror what the backends and the ImGui panel accept; ``workers`` stays small because candidate evaluation
+         *     shares the GIL with the engine and the web server.
+         */
+        EvolveConfigDto: {
+            /**
+             * Backend
+             * @default cgp_nsga2
+             */
+            backend: string;
+            /**
+             * Classifier Op
+             * @default onnx_classifier
+             */
+            classifier_op: string;
+            /**
+             * Complexity Weight
+             * @default 0.008
+             */
+            complexity_weight: number;
+            /**
+             * Crossover Rate
+             * @default 0.55
+             */
+            crossover_rate: number;
+            /**
+             * Elite Count
+             * @default 3
+             */
+            elite_count: number;
+            /**
+             * Fp Penalty Weight
+             * @default 0.08
+             */
+            fp_penalty_weight: number;
+            /**
+             * Iou Threshold
+             * @default 0.35
+             */
+            iou_threshold: number;
+            /**
+             * Latency Weight
+             * @default 0.015
+             */
+            latency_weight: number;
+            /**
+             * Max Generations
+             * @default 40
+             */
+            max_generations: number;
+            /**
+             * Mutation Rate
+             * @default 0.22
+             */
+            mutation_rate: number;
+            /**
+             * Num Nodes
+             * @default 12
+             */
+            num_nodes: number;
+            /**
+             * Onnx Path
+             * @default models/smiley_32x32.onnx
+             */
+            onnx_path: string;
+            /**
+             * Population Size
+             * @default 20
+             */
+            population_size: number;
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+            /**
+             * Target Mode
+             * @default roi_finder
+             * @enum {string}
+             */
+            target_mode: "roi_finder" | "end_to_end";
+            /**
+             * Workers
+             * @default 2
+             */
+            workers: number;
+        };
+        /**
+         * EvolveDetail
+         * @description Live state of one evolution. ``pareto`` is the non-dominated front (quality, latency, nodes), ``population`` the
+         *     last evaluated generation (best 100 by fitness). After a cancel or stop mid-generation the already evaluated
+         *     candidates of that generation are merged into ``champion``/``pareto`` (``partial``).
+         */
+        EvolveDetail: {
+            /** Backend */
+            backend: string;
+            /** Benchmark Id */
+            benchmark_id: string;
+            champion?: components["schemas"]["CandidateDto"] | null;
+            /**
+             * Elapsed S
+             * @default 0
+             */
+            elapsed_s: number;
+            /** Error */
+            error?: string | null;
+            /**
+             * Evals Per Sec
+             * @default 0
+             */
+            evals_per_sec: number;
+            /**
+             * Evals Total
+             * @default 0
+             */
+            evals_total: number;
+            /**
+             * Gen Done
+             * @default 0
+             */
+            gen_done: number;
+            /**
+             * Gen Size
+             * @default 0
+             */
+            gen_size: number;
+            /** Generation */
+            generation: number;
+            /** History */
+            history?: components["schemas"]["GenerationDto"][];
+            /** Job Id */
+            job_id: string;
+            /** Max Generations */
+            max_generations: number;
+            /** N Samples */
+            n_samples: number;
+            /** Pareto */
+            pareto?: components["schemas"]["CandidateDto"][];
+            /**
+             * Partial
+             * @default false
+             */
+            partial: boolean;
+            /** Population */
+            population?: components["schemas"]["CandidateDto"][];
+            /** Run Id */
+            run_id?: string | null;
+            /** Seed */
+            seed: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "starting" | "running" | "paused" | "stopping" | "finished" | "stopped" | "cancelled" | "failed";
+            /**
+             * Status Text
+             * @default
+             */
+            status_text: string;
+            /** Target Mode */
+            target_mode: string;
+        };
+        /** EvolveSessionList */
+        EvolveSessionList: {
+            /** Sessions */
+            sessions: components["schemas"]["EvolveSessionSummary"][];
+        };
+        /** EvolveSessionSummary */
+        EvolveSessionSummary: {
+            /** Backend */
+            backend: string;
+            /** Benchmark Id */
+            benchmark_id: string;
+            /** Best Fitness */
+            best_fitness?: number | null;
+            /** Generation */
+            generation: number;
+            /** Job Id */
+            job_id: string;
+            /** Max Generations */
+            max_generations: number;
+            /** Run Id */
+            run_id?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "starting" | "running" | "paused" | "stopping" | "finished" | "stopped" | "cancelled" | "failed";
+            /** Stream Preview */
+            stream_preview: string;
+        };
+        /**
+         * EvolveStart
+         * @description ``POST /api/evolve``. ``seed_tab`` seeds the backend with a copy of that tab's graph (read once, briefly).
+         */
+        EvolveStart: {
+            /** Benchmark Id */
+            benchmark_id: string;
+            config?: components["schemas"]["EvolveConfigDto"];
+            /** Name */
+            name?: string | null;
+            /** Seed Tab */
+            seed_tab?: string | null;
+        };
         /**
          * FloorPreset
          * @enum {string}
@@ -2136,6 +2844,33 @@ export interface components {
              * @default true
              */
             white_outside: boolean;
+        };
+        /** GenerationDto */
+        GenerationDto: {
+            /** Best F1 */
+            best_f1: number;
+            /** Best Fitness */
+            best_fitness: number;
+            /** Best Iou */
+            best_iou: number;
+            /** Best Ms */
+            best_ms: number;
+            /** Best Nodes */
+            best_nodes: number;
+            /** Best Val F1 */
+            best_val_f1: number;
+            /** Elapsed S */
+            elapsed_s: number;
+            /** Generation */
+            generation: number;
+            /** Mean F1 */
+            mean_f1: number;
+            /** Mean Fitness */
+            mean_fitness: number;
+            /** Mutation Rate */
+            mutation_rate: number;
+            /** Pareto Size */
+            pareto_size: number;
         };
         /**
          * GeneratorParams
@@ -3573,6 +4308,36 @@ export interface components {
             path: string;
         };
         /**
+         * PreviewSelect
+         * @description Which candidate (``null`` = the current champion) is drawn on which benchmark sample.
+         */
+        PreviewSelect: {
+            /** Cand */
+            cand?: number | null;
+            /**
+             * Sample
+             * @default 0
+             */
+            sample: number;
+        };
+        /** PreviewState */
+        PreviewState: {
+            /** Cand */
+            cand?: number | null;
+            /**
+             * N Samples
+             * @default 0
+             */
+            n_samples: number;
+            /**
+             * Sample
+             * @default 0
+             */
+            sample: number;
+            /** Stream */
+            stream: string;
+        };
+        /**
          * RampDoc
          * @description Ramp tile geometry: the floor rises towards ``direction`` from ``elevation_mm`` to ``end_elevation_mm``.
          */
@@ -3842,6 +4607,19 @@ export interface components {
             meta: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * SaveCandidateBody
+         * @description Write the candidate graph to ``assets/vision_pipelines/<name>.json``; an existing file needs ``overwrite``.
+         */
+        SaveCandidateBody: {
+            /** Name */
+            name: string;
+            /**
+             * Overwrite
+             * @default false
+             */
+            overwrite: boolean;
         };
         /** SceneSettings */
         SceneSettings: {
@@ -4377,6 +5155,25 @@ export interface components {
              */
             surface: "standard" | "silver" | "blue" | "black" | "red" | "ramp";
             walls?: components["schemas"]["WallsDoc"];
+        };
+        /**
+         * ToVisionBody
+         * @description Champion/candidate -> Vision tab. The default creates a **new** tab. ``replace`` overwrites ``target_tab`` and
+         *     needs both ``target_tab`` and ``base_rev`` (the revision the client last saw; 409 when it moved on).
+         */
+        ToVisionBody: {
+            /** Base Rev */
+            base_rev?: number | null;
+            /**
+             * Mode
+             * @default new_tab
+             * @enum {string}
+             */
+            mode: "new_tab" | "replace";
+            /** Name */
+            name?: string | null;
+            /** Target Tab */
+            target_tab?: string | null;
         };
         /** TopicMsg */
         TopicMsg: {
@@ -6047,6 +6844,555 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalCombosResponse"];
+                };
+            };
+        };
+    };
+    list_sessions_api_evolve_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvolveSessionList"];
+                };
+            };
+        };
+    };
+    start_evolve_api_evolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvolveStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backends_api_evolve_backends_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvolveBackendList"];
+                };
+            };
+        };
+    };
+    list_benchmarks_api_evolve_benchmarks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkList"];
+                };
+            };
+        };
+    };
+    build_benchmark_api_evolve_benchmarks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BenchmarkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkBuild"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_benchmark_api_evolve_benchmarks__benchmark_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                benchmark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_benchmark_api_evolve_benchmarks__benchmark_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                benchmark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_evolve_api_evolve__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvolveDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    burst_api_evolve__job_id__burst_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BurstBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvolveDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_candidate_api_evolve__job_id__candidates__k__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                k: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateFull"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    candidate_cpp_api_evolve__job_id__candidates__k__cpp_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                k: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_candidate_api_evolve__job_id__candidates__k__save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                k: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCandidateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetSaved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    to_vision_api_evolve__job_id__candidates__k__to_vision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                k: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ToVisionBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TabDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pause_api_evolve__job_id__pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvolveDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_preview_api_evolve__job_id__preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_preview_api_evolve__job_id__preview_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewSelect"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_api_evolve__job_id__resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvolveDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_api_evolve__job_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvolveDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
