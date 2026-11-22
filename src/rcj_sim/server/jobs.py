@@ -175,6 +175,8 @@ class JobManager:
         self.process_grace_s = PROCESS_GRACE_S
         # ``run_factory(spec, info) -> RunHandle | None``, called when a job with ``spec.run`` starts (see runs.py)
         self.run_factory: Callable[[JobSpec, JobInfo], Any] | None = None
+        # ``fn(info, spec, result)`` called (on the finishing thread) whenever a job reaches a terminal state
+        self.finish_listeners: list[Callable[[JobInfo, JobSpec, Any], None]] = []
         self._lock = threading.RLock()
         self._cond = threading.Condition(self._lock)
         self._jobs: dict[str, _Job] = {}
@@ -223,6 +225,14 @@ class JobManager:
         self._publish_job(job)
         self._schedule()
         return self.info(job_id)
+
+    def io_pool(self) -> ThreadPoolExecutor:
+        """The shared io pool (4 threads): file/SSH/ONNX work of REST handlers and ``thread`` jobs."""
+        if self._pool is None:
+            with self._lock:
+                if self._pool is None:
+                    self._pool = ThreadPoolExecutor(4, thread_name_prefix="rcj-io")
+        return self._pool
 
     def info(self, job_id: str) -> JobInfo:
         with self._lock:
@@ -312,11 +322,7 @@ class JobManager:
                 self._gl_new.append(job)
             self._wake()
         elif ex == "thread":
-            if self._pool is None:
-                with self._lock:
-                    if self._pool is None:
-                        self._pool = ThreadPoolExecutor(4, thread_name_prefix="rcj-io")
-            self._pool.submit(self._run_thread, job)
+            self.io_pool().submit(self._run_thread, job)
         else:
             t = threading.Thread(target=self._run_process, args=(job,), name=f"job-pump-{job.info.id}", daemon=True)
             self._pumps.append(t)
@@ -337,6 +343,11 @@ class JobManager:
                     del self._held[r]
         self._finish_run(job, state, error, result)
         self._publish_job(job)
+        for fn in list(self.finish_listeners):
+            try:
+                fn(job.info.model_copy(), job.spec, result)
+            except Exception:
+                log.exception("job finish listener failed")
         self._flush_extras(job, force=True)
         job.done.set()
         with self._cond:
