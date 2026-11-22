@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import math
 from pathlib import Path
 import random
 import time
@@ -20,6 +19,7 @@ from .core.math3d import mat4_look_at, mat4_perspective
 from .core.maze_evaluator import start_eval_session, step_eval_session
 from .core.maze_generator import generate_rcjmaze_2027, maze_data_to_rcjmaze_2027, save_rcjmaze_json
 from .core.maze_schema import _load_rcjmaze_2027, load_maze
+from .core.sim_tick import scene_signature, step_sim
 from .core.victim_presets import load_last_victim_preset, save_last_victim_preset
 from .dataset.exporter_3d import iter_export_32x32_dataset
 from .dataset.pose_sampler import (
@@ -34,6 +34,7 @@ from .dataset.studio_scene import STUDIO_CONFIGS, render_studio_victim_pose
 from .dataset.synth_2d import iter_generate_fast_2d_dataset
 from .hardware.cm5_vision_hub import stop_cm5_vision_polling
 from .hardware.pi_calib_hub import stop_pi_stream_polling
+from .render.debug_overlay import render_debug_overlay
 from .render.fisheye_rig import project_victim_bbox_fisheye
 from .ui.overlay import apply_ui_theme, draw_hud, init_ui_fonts
 from .ui.panels.dataset_panel import load_dataset_async, sync_dataset_textures
@@ -43,55 +44,6 @@ from .vision.gl_interop import apply_sensor_noise, read_gl_texture_bgr, upload_b
 
 def _default_maze_path() -> Path:
     return Path(__file__).resolve().parents[2] / "assets" / "sample_maze.json"
-
-
-def _scene_signature(app: AppContext, ui_state: UIState) -> tuple:
-    lighting = app.lighting
-    fisheye = app.fisheye
-    robot = app.robot
-    lights_sig = tuple(
-        (
-            ol.enabled,
-            round(ol.offset_x, 3),
-            round(ol.offset_z, 3),
-            round(ol.height, 3),
-            round(ol.intensity, 2),
-            round(ol.size, 3),
-            round(ol.kelvin, 0),
-        )
-        for ol in lighting.overhead_lights
-    )
-    return (
-        round(robot.x, 4),
-        round(robot.y, 4),
-        round(robot.z, 4),
-        round(robot.yaw_rad, 4),
-        round(robot.pitch_rad, 4),
-        len(app.renderer.static_items),
-        len(app.renderer.instanced_static_items),
-        ui_state.wall_preset_idx,
-        ui_state.alu_preset_idx,
-        ui_state.floor_preset_idx,
-        round(lighting.shadow_softness, 2),
-        round(lighting.led_left_brightness, 2),
-        round(lighting.led_right_brightness, 2),
-        round(lighting.exposure, 2),
-        round(lighting.bounce_intensity, 2),
-        round(lighting.surface_noise, 2),
-        lighting.noise_seed,
-        round(lighting.led_falloff, 2),
-        round(lighting.led_cone_deg, 1),
-        lights_sig,
-        round(fisheye.fov_deg, 1),
-        round(fisheye.k1, 4),
-        round(fisheye.k2, 4),
-        round(fisheye.k3, 4),
-        round(fisheye.k4, 4),
-        round(fisheye.cx_norm, 3),
-        round(fisheye.cy_norm, 3),
-        round(fisheye.aspect_ratio, 3),
-        fisheye.circular_mask,
-    )
 
 
 def _upload_vision_previews(app: AppContext, ui_state: UIState, disp_l: np.ndarray, disp_r: np.ndarray) -> None:
@@ -292,46 +244,6 @@ def _update_vision_workspace(app: AppContext, ui_state: UIState) -> None:
         _upload_vision_previews(app, ui_state, disp_l, disp_r)
 
 
-def _render_debug_overlay(app: AppContext, ui_state: UIState, vp_main: np.ndarray, vp_w: int, vp_h: int) -> None:
-    if not (ui_state.show_debug_rays or ui_state.show_3d_map):
-        return
-    robot = app.robot
-    app.resources.sim_fbo.use()  # type: ignore[union-attr]
-    app.ctx.viewport = (0, 0, vp_w, vp_h)
-    segs: list[tuple[np.ndarray, np.ndarray, tuple[float, float, float]]] = []
-    if ui_state.show_3d_map:
-        segs.extend(robot.debug_map_lines())
-    if ui_state.show_debug_rays:
-        tof_segs, (arr_orig, arr_tip) = robot.debug_rays()
-        dy = np.array([0.0, 0.015, 0.0], dtype=np.float32)
-        for p0, p1, dist in tof_segs:
-            col = (1.0, 0.25, 0.15) if dist < 0.16 else (0.15, 0.90, 1.0)
-            segs.append((p0, p1, col))
-            segs.append((p1 - dy, p1 + dy, col))
-
-        arrow_col = (0.25, 1.0, 0.25) if robot.nav_state != "TURN" else (1.0, 0.85, 0.15)
-        segs.append((arr_orig, arr_tip, arrow_col))
-        d_vec = arr_tip - arr_orig
-        d_len = float(np.linalg.norm(d_vec))
-        if d_len > 1e-4:
-            d_unit = d_vec / d_len
-            side = np.array([-d_unit[2], 0.0, d_unit[0]], dtype=np.float32)
-            segs.append((arr_tip, arr_tip - d_unit * 0.045 + side * 0.025, arrow_col))
-            segs.append((arr_tip, arr_tip - d_unit * 0.045 - side * 0.025, arrow_col))
-        if robot.victim_signal.signaling and robot.victim_signal.blink_on:
-            bc = np.array([robot.x, robot.y + 0.14, robot.z], dtype=np.float32)
-            b_col = (1.0, 0.85, 0.10)
-            for a_i in range(12):
-                th0 = a_i * (math.tau / 12.0)
-                th1 = (a_i + 1) * (math.tau / 12.0)
-                p_a = bc + np.array([math.cos(th0) * 0.05, 0.0, math.sin(th0) * 0.05], dtype=np.float32)
-                p_b = bc + np.array([math.cos(th1) * 0.05, 0.0, math.sin(th1) * 0.05], dtype=np.float32)
-                segs.append((p_a, p_b, b_col))
-            v_bar = np.array([0.0, 0.03, 0.0], dtype=np.float32)
-            segs.append((bc - v_bar, bc + v_bar, b_col))
-    if segs:
-        app.debug_lines.render(vp_main, segs)
-
 
 def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
     maze = load_maze(maze_path)
@@ -449,44 +361,34 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                 space_was_down = space_down
 
             # Physics / replay step
-            if ui_state.replay_playing and robot.replay_frames:
-                robot.auto_explore = False
-                res.replay_acc += dt * max(1.0, float(ui_state.sim_speed))
-                while res.replay_acc >= 0.15:
-                    res.replay_acc -= 0.15
-                    ui_state.replay_idx += 1
-                    if ui_state.replay_idx >= len(robot.replay_frames):
-                        ui_state.replay_idx = len(robot.replay_frames) - 1
-                        ui_state.replay_playing = False
-                        break
-                robot.apply_replay_frame(ui_state.replay_idx)
-                robot_model = robot.model_matrix()
-                l_pos, l_rot, r_pos, r_rot, led_pos, led_dir = robot.side_cameras_and_leds()
-            elif need_3d_sim or fwd_in != 0.0 or turn_in != 0.0:
-                spd_mult = max(1.0, float(ui_state.sim_speed)) if robot.auto_explore else 1.0
-                total_sim_dt = dt * spd_mult
-                n_sub = max(1, min(25, int(math.ceil(total_sim_dt / 0.025))))
-                sub_dt = total_sim_dt / n_sub
-                for _ in range(n_sub):
-                    robot.update(sub_dt, fwd_in, turn_in)
-                if ui_state.live_server.running and not robot.auto_explore:
-                    ext_pose = ui_state.live_server.state.get_pose_copy()
-                    if ext_pose is not None:
-                        robot.x = float(ext_pose.get("x", robot.x))
-                        robot.z = float(ext_pose.get("z", robot.z))
-                        if "yaw_deg" in ext_pose:
-                            robot.yaw_rad = math.radians(float(ext_pose["yaw_deg"]))
-                robot_model = robot.model_matrix()
-                l_pos, l_rot, r_pos, r_rot, led_pos, led_dir = robot.side_cameras_and_leds()
-            else:
-                robot_model = robot.model_matrix()
-                l_pos = l_rot = r_pos = r_rot = led_pos = led_dir = None  # type: ignore[assignment]
+            tick = step_sim(
+                app,
+                dt,
+                fwd_in,
+                turn_in,
+                need_sim=need_3d_sim,
+                replay_playing=ui_state.replay_playing,
+                replay_idx=ui_state.replay_idx,
+                sim_speed=ui_state.sim_speed,
+                ext_pose_fn=ui_state.live_server.state.get_pose_copy if ui_state.live_server.running else None,
+            )
+            ui_state.replay_playing = tick.replay_playing
+            ui_state.replay_idx = tick.replay_idx
+            robot_model = tick.robot_model
+            l_pos, l_rot, r_pos, r_rot, led_pos, led_dir = (
+                tick.l_pos,
+                tick.l_rot,
+                tick.r_pos,
+                tick.r_rot,
+                tick.led_pos,
+                tick.led_dir,
+            )
 
             fb_w, fb_h = glfw.get_framebuffer_size(window)
             win_w, win_h = glfw.get_window_size(window)
 
             if ui_state.active_workspace == 0:
-                scene_sig = _scene_signature(app, ui_state)
+                scene_sig = scene_signature(app, ui_state.wall_preset_idx, ui_state.alu_preset_idx, ui_state.floor_preset_idx)
                 if res.last_sim_sig != scene_sig:
                     res.last_sim_sig = scene_sig
                     app.renderer.begin_frame(app.lighting, led_pos=led_pos, led_dir=led_dir)
@@ -550,10 +452,17 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
                         lighting=app.lighting,
                         include_robot=True,
                     )
-                    _render_debug_overlay(app, ui_state, vp_main, vp_w, vp_h)
+                    render_debug_overlay(
+                        app,
+                        vp_main,
+                        vp_w,
+                        vp_h,
+                        show_debug_rays=ui_state.show_debug_rays,
+                        show_3d_map=ui_state.show_3d_map,
+                    )
             else:
                 if ui_state.active_workspace == 3 and ui_state.vision.source_mode in (1, 2, 3):
-                    vis_sig = _scene_signature(app, ui_state)
+                    vis_sig = scene_signature(app, ui_state.wall_preset_idx, ui_state.alu_preset_idx, ui_state.floor_preset_idx)
                     if res.last_sim_sig != vis_sig:
                         res.last_sim_sig = vis_sig
                         app.renderer.begin_frame(app.lighting, led_pos=led_pos, led_dir=led_dir)
