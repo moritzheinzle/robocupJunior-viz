@@ -1067,6 +1067,181 @@ export interface paths {
         patch: operations["patch_settings_api_settings_patch"];
         trace?: never;
     };
+    "/api/tester/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Evaluate
+         * @description Evaluate a model on a whole dataset: a thread job (``eval.model``) recording an ``eval-model`` run with
+         *     accuracy, per-class P/R/F1 (``per_class.json``), the confusion matrix and the misclassified samples
+         *     (``errors.json``: id, true, predicted, confidence).
+         */
+        post: operations["evaluate_api_tester_evaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tester/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Load
+         * @description Load a model into the LRU cache (``path`` inside models/ or the runs dir, or a train ``run_id``).
+         */
+        post: operations["load_api_tester_load_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tester/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Models
+         * @description ONNX files under ``models/`` plus the model of every succeeded train run, with labels sidecar info.
+         */
+        get: operations["models_api_tester_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tester/predict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Predict
+         * @description Class probabilities for one sample (``dataset`` + ``sample_id``) or an uploaded image, after the
+         *     perturbations; the response carries the perturbed image.
+         */
+        post: operations["predict_api_tester_predict_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/train": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Train
+         * @description Start a training job from ``train`` settings (or the posted ones) and record a ``train`` run.
+         */
+        post: operations["train_api_train_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/train/archs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Archs */
+        get: operations["archs_api_train_archs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/train/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Presets */
+        get: operations["list_presets_api_train_presets_get"];
+        put?: never;
+        /**
+         * Save Preset
+         * @description Save the current ``train`` settings as ``models/presets/<name>.json`` (loadable by the old UI too).
+         */
+        post: operations["save_preset_api_train_presets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/train/presets/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Preset */
+        delete: operations["delete_preset_api_train_presets__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/train/presets/{name}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Preset */
+        post: operations["apply_preset_api_train_presets__name__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1086,6 +1261,22 @@ export interface components {
              * @default 1
              */
             schema_version: number;
+            train?: components["schemas"]["TrainSettings"];
+        };
+        /** ArchInfo */
+        ArchInfo: {
+            /** Default Input Size */
+            default_input_size: number;
+            key: components["schemas"]["TrainArch"];
+            /** Label */
+            label: string;
+            /** Short Name */
+            short_name: string;
+        };
+        /** ArchList */
+        ArchList: {
+            /** Archs */
+            archs: components["schemas"]["ArchInfo"][];
         };
         /** ArenaCoverage */
         ArenaCoverage: {
@@ -1313,6 +1504,13 @@ export interface components {
             /** W */
             w: number;
         };
+        /** ClassProb */
+        ClassProb: {
+            /** Label */
+            label: string;
+            /** Prob */
+            prob: number;
+        };
         /** CommandResult */
         CommandResult: {
             /**
@@ -1521,6 +1719,18 @@ export interface components {
              * @default 0.28
              */
             speed: number;
+        };
+        /** EvaluateBody */
+        EvaluateBody: {
+            /**
+             * Conf Thresh
+             * @default 0.55
+             */
+            conf_thresh: number;
+            /** Dataset */
+            dataset: string;
+            /** Model */
+            model: string;
         };
         /**
          * EventMsg
@@ -2846,6 +3056,38 @@ export interface components {
             /** Path */
             path: string;
         };
+        /** Perturb */
+        Perturb: {
+            /**
+             * Blur
+             * @description gaussian kernel size (0 = off, < 3 = off)
+             * @default 0
+             */
+            blur: number;
+            /**
+             * Brightness
+             * @description gray-level offset
+             * @default 0
+             */
+            brightness: number;
+            /**
+             * Hflip
+             * @default false
+             */
+            hflip: boolean;
+            /**
+             * Noise
+             * @description gaussian sigma, gray levels
+             * @default 0
+             */
+            noise: number;
+            /**
+             * Rotation
+             * @description degrees
+             * @default 0
+             */
+            rotation: number;
+        };
         /** PidSettings */
         PidSettings: {
             /**
@@ -2923,6 +3165,44 @@ export interface components {
              * @default 24
              */
             yaw_max_deg: number;
+        };
+        /** PredictBody */
+        PredictBody: {
+            /** Dataset */
+            dataset?: string | null;
+            /**
+             * Image B64
+             * @description PNG/JPEG bytes, base64 (alternative to dataset+sample_id)
+             */
+            image_b64?: string | null;
+            /** Model */
+            model: string;
+            perturb?: components["schemas"]["Perturb"];
+            /** Sample Id */
+            sample_id?: number | null;
+        };
+        /** PredictResponse */
+        PredictResponse: {
+            /** Conf */
+            conf: number;
+            /**
+             * Image Png B64
+             * @description the perturbed input as PNG (native size)
+             */
+            image_png_b64: string;
+            /** Infer Ms */
+            infer_ms: number;
+            /** Model */
+            model: string;
+            /** Pred */
+            pred: string;
+            /**
+             * Probs
+             * @description one entry per class, in the model's class order
+             */
+            probs: components["schemas"]["ClassProb"][];
+            /** True Label */
+            true_label?: string | null;
         };
         /**
          * RampDoc
@@ -3509,6 +3789,54 @@ export interface components {
             /** Topic */
             topic: string;
         };
+        /** TesterLoadBody */
+        TesterLoadBody: {
+            /** Path */
+            path?: string | null;
+            /** Run Id */
+            run_id?: string | null;
+        };
+        /** TesterModelInfo */
+        TesterModelInfo: {
+            /** Arch */
+            arch?: string | null;
+            /** Classes */
+            classes?: string[];
+            /**
+             * Id
+             * @description pass as ``model``: a path relative to the project (``models/x.onnx``) or ``run:<id>``
+             */
+            id: string;
+            /** Input Size */
+            input_size?: number | null;
+            /**
+             * Loaded
+             * @default false
+             */
+            loaded: boolean;
+            /** Mtime */
+            mtime: number;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Preprocess */
+            preprocess?: string | null;
+            /** Run Id */
+            run_id?: string | null;
+            /** Size Kb */
+            size_kb: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "models" | "run" | "file";
+        };
+        /** TesterModels */
+        TesterModels: {
+            /** Models */
+            models: components["schemas"]["TesterModelInfo"][];
+        };
         /** TileDoc */
         TileDoc: {
             /** Col */
@@ -3564,6 +3892,98 @@ export interface components {
              * @enum {string}
              */
             t: "topic";
+        };
+        /**
+         * TrainArch
+         * @enum {string}
+         */
+        TrainArch: "tiny" | "resnet_tiny";
+        /**
+         * TrainPreprocess
+         * @enum {string}
+         */
+        TrainPreprocess: "gray" | "otsu";
+        /** TrainPresetInfo */
+        TrainPresetInfo: {
+            /** Name */
+            name: string;
+        };
+        /** TrainPresetSave */
+        TrainPresetSave: {
+            /** Name */
+            name: string;
+        };
+        /** TrainPresets */
+        TrainPresets: {
+            /** Presets */
+            presets: components["schemas"]["TrainPresetInfo"][];
+        };
+        /**
+         * TrainSettings
+         * @description ``train``: one CNN training run. ``dataset`` is a name under ``datasets/``; the ONNX is written to
+         *     ``out_onnx`` (a path under ``models/``) and, with a run, copied into the run's artifacts.
+         */
+        TrainSettings: {
+            /** @default resnet_tiny */
+            arch: components["schemas"]["TrainArch"];
+            /**
+             * Augment
+             * @default true
+             */
+            augment: boolean;
+            /**
+             * Auto Name
+             * @default false
+             */
+            auto_name: boolean;
+            /**
+             * Batch Size
+             * @default 64
+             */
+            batch_size: number;
+            /**
+             * Class Weighted
+             * @default true
+             */
+            class_weighted: boolean;
+            /**
+             * Dataset
+             * @default smiley_32x32
+             */
+            dataset: string;
+            /**
+             * Epochs
+             * @default 25
+             */
+            epochs: number;
+            /**
+             * Input Size
+             * @default 64
+             * @enum {integer}
+             */
+            input_size: 32 | 64;
+            /**
+             * Lr
+             * @default 0.0015
+             */
+            lr: number;
+            /**
+             * Out Onnx
+             * @default models/smiley_32x32.onnx
+             */
+            out_onnx: string;
+            /**
+             * Patience
+             * @default 0
+             */
+            patience: number;
+            /** @default gray */
+            preprocess: components["schemas"]["TrainPreprocess"];
+            /**
+             * Real Cam Aug
+             * @default true
+             */
+            real_cam_aug: boolean;
         };
         /** UnsubMsg */
         UnsubMsg: {
@@ -5675,6 +6095,293 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AppSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    evaluate_api_tester_evaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    load_api_tester_load_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TesterLoadBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TesterModelInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    models_api_tester_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TesterModels"];
+                };
+            };
+        };
+    };
+    predict_api_tester_predict_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PredictBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PredictResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    train_api_train_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TrainSettings"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archs_api_train_archs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchList"];
+                };
+            };
+        };
+    };
+    list_presets_api_train_presets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainPresets"];
+                };
+            };
+        };
+    };
+    save_preset_api_train_presets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrainPresetSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainPresets"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_preset_api_train_presets__name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainPresets"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_preset_api_train_presets__name__apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainSettings"];
                 };
             };
             /** @description Validation Error */

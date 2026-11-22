@@ -26,9 +26,55 @@
             "default": 1,
             "title": "Schema Version",
             "type": "integer"
+          },
+          "train": {
+            "$ref": "#/components/schemas/TrainSettings"
           }
         },
         "title": "AppSettings",
+        "type": "object"
+      },
+      "ArchInfo": {
+        "properties": {
+          "default_input_size": {
+            "title": "Default Input Size",
+            "type": "integer"
+          },
+          "key": {
+            "$ref": "#/components/schemas/TrainArch"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "short_name": {
+            "title": "Short Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "short_name",
+          "label",
+          "default_input_size"
+        ],
+        "title": "ArchInfo",
+        "type": "object"
+      },
+      "ArchList": {
+        "properties": {
+          "archs": {
+            "items": {
+              "$ref": "#/components/schemas/ArchInfo"
+            },
+            "title": "Archs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "archs"
+        ],
+        "title": "ArchList",
         "type": "object"
       },
       "ArenaCoverage": {
@@ -513,6 +559,24 @@
         "title": "CaptureResponse",
         "type": "object"
       },
+      "ClassProb": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "prob": {
+            "title": "Prob",
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "prob"
+        ],
+        "title": "ClassProb",
+        "type": "object"
+      },
       "CommandResult": {
         "properties": {
           "ok": {
@@ -906,6 +970,31 @@
           "combos"
         ],
         "title": "EvalRequest",
+        "type": "object"
+      },
+      "EvaluateBody": {
+        "properties": {
+          "conf_thresh": {
+            "default": 0.55,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Conf Thresh",
+            "type": "number"
+          },
+          "dataset": {
+            "title": "Dataset",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "dataset"
+        ],
+        "title": "EvaluateBody",
         "type": "object"
       },
       "EventMsg": {
@@ -3410,6 +3499,49 @@
         "title": "PathRequest",
         "type": "object"
       },
+      "Perturb": {
+        "properties": {
+          "blur": {
+            "default": 0,
+            "description": "gaussian kernel size (0 = off, < 3 = off)",
+            "maximum": 7.0,
+            "minimum": 0.0,
+            "title": "Blur",
+            "type": "integer"
+          },
+          "brightness": {
+            "default": 0.0,
+            "description": "gray-level offset",
+            "maximum": 80.0,
+            "minimum": -80.0,
+            "title": "Brightness",
+            "type": "number"
+          },
+          "hflip": {
+            "default": false,
+            "title": "Hflip",
+            "type": "boolean"
+          },
+          "noise": {
+            "default": 0.0,
+            "description": "gaussian sigma, gray levels",
+            "maximum": 35.0,
+            "minimum": 0.0,
+            "title": "Noise",
+            "type": "number"
+          },
+          "rotation": {
+            "default": 0.0,
+            "description": "degrees",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Rotation",
+            "type": "number"
+          }
+        },
+        "title": "Perturb",
+        "type": "object"
+      },
       "PidSettings": {
         "properties": {
           "kd": {
@@ -3542,6 +3674,111 @@
           }
         },
         "title": "PoseRangeSettings",
+        "type": "object"
+      },
+      "PredictBody": {
+        "properties": {
+          "dataset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset"
+          },
+          "image_b64": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PNG/JPEG bytes, base64 (alternative to dataset+sample_id)",
+            "title": "Image B64"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "perturb": {
+            "$ref": "#/components/schemas/Perturb"
+          },
+          "sample_id": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Id"
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "title": "PredictBody",
+        "type": "object"
+      },
+      "PredictResponse": {
+        "properties": {
+          "conf": {
+            "title": "Conf",
+            "type": "number"
+          },
+          "image_png_b64": {
+            "description": "the perturbed input as PNG (native size)",
+            "title": "Image Png B64",
+            "type": "string"
+          },
+          "infer_ms": {
+            "title": "Infer Ms",
+            "type": "number"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "pred": {
+            "title": "Pred",
+            "type": "string"
+          },
+          "probs": {
+            "description": "one entry per class, in the model's class order",
+            "items": {
+              "$ref": "#/components/schemas/ClassProb"
+            },
+            "title": "Probs",
+            "type": "array"
+          },
+          "true_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "True Label"
+          }
+        },
+        "required": [
+          "model",
+          "pred",
+          "conf",
+          "probs",
+          "infer_ms",
+          "image_png_b64"
+        ],
+        "title": "PredictResponse",
         "type": "object"
       },
       "RampDoc": {
@@ -4786,6 +5023,150 @@
         "title": "SubMsg",
         "type": "object"
       },
+      "TesterLoadBody": {
+        "properties": {
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          }
+        },
+        "title": "TesterLoadBody",
+        "type": "object"
+      },
+      "TesterModelInfo": {
+        "properties": {
+          "arch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arch"
+          },
+          "classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
+          "id": {
+            "description": "pass as ``model``: a path relative to the project (``models/x.onnx``) or ``run:<id>``",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Size"
+          },
+          "loaded": {
+            "default": false,
+            "title": "Loaded",
+            "type": "boolean"
+          },
+          "mtime": {
+            "title": "Mtime",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "preprocess": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preprocess"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "size_kb": {
+            "title": "Size Kb",
+            "type": "number"
+          },
+          "source": {
+            "enum": [
+              "models",
+              "run",
+              "file"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "name",
+          "path",
+          "size_kb",
+          "mtime"
+        ],
+        "title": "TesterModelInfo",
+        "type": "object"
+      },
+      "TesterModels": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/TesterModelInfo"
+            },
+            "title": "Models",
+            "type": "array"
+          }
+        },
+        "required": [
+          "models"
+        ],
+        "title": "TesterModels",
+        "type": "object"
+      },
       "TileDoc": {
         "additionalProperties": false,
         "properties": {
@@ -4912,6 +5293,166 @@
           "data"
         ],
         "title": "TopicMsg",
+        "type": "object"
+      },
+      "TrainArch": {
+        "enum": [
+          "tiny",
+          "resnet_tiny"
+        ],
+        "title": "TrainArch",
+        "type": "string"
+      },
+      "TrainPreprocess": {
+        "enum": [
+          "gray",
+          "otsu"
+        ],
+        "title": "TrainPreprocess",
+        "type": "string"
+      },
+      "TrainPresetInfo": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "TrainPresetInfo",
+        "type": "object"
+      },
+      "TrainPresetSave": {
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "TrainPresetSave",
+        "type": "object"
+      },
+      "TrainPresets": {
+        "properties": {
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/TrainPresetInfo"
+            },
+            "title": "Presets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "presets"
+        ],
+        "title": "TrainPresets",
+        "type": "object"
+      },
+      "TrainSettings": {
+        "description": "``train``: one CNN training run. ``dataset`` is a name under ``datasets/``; the ONNX is written to\n``out_onnx`` (a path under ``models/``) and, with a run, copied into the run's artifacts.",
+        "properties": {
+          "arch": {
+            "$ref": "#/components/schemas/TrainArch",
+            "default": "resnet_tiny",
+            "enum_labels": {
+              "resnet_tiny": "ResNetTinyCNN (Residual, Best)",
+              "tiny": "TinySmileyCNN (Fastest)"
+            }
+          },
+          "augment": {
+            "default": true,
+            "title": "Augment",
+            "type": "boolean"
+          },
+          "auto_name": {
+            "default": false,
+            "title": "Auto Name",
+            "type": "boolean"
+          },
+          "batch_size": {
+            "default": 64,
+            "maximum": 512.0,
+            "minimum": 8.0,
+            "step": 8,
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "class_weighted": {
+            "default": true,
+            "title": "Class Weighted",
+            "type": "boolean"
+          },
+          "dataset": {
+            "default": "smiley_32x32",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Dataset",
+            "type": "string"
+          },
+          "epochs": {
+            "default": 25,
+            "maximum": 300.0,
+            "minimum": 1.0,
+            "step": 1,
+            "title": "Epochs",
+            "type": "integer"
+          },
+          "input_size": {
+            "default": 64,
+            "enum": [
+              32,
+              64
+            ],
+            "title": "Input Size",
+            "type": "integer",
+            "unit": "px"
+          },
+          "lr": {
+            "default": 0.0015,
+            "maximum": 0.05,
+            "minimum": 1e-05,
+            "step": 0.0001,
+            "title": "Lr",
+            "type": "number"
+          },
+          "out_onnx": {
+            "default": "models/smiley_32x32.onnx",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Out Onnx",
+            "type": "string"
+          },
+          "patience": {
+            "default": 0,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "step": 1,
+            "title": "Patience",
+            "type": "integer",
+            "unit": "epochs"
+          },
+          "preprocess": {
+            "$ref": "#/components/schemas/TrainPreprocess",
+            "default": "gray",
+            "enum_labels": {
+              "gray": "Normal Grayscale",
+              "otsu": "Otsu Threshold"
+            }
+          },
+          "real_cam_aug": {
+            "default": true,
+            "title": "Real Cam Aug",
+            "type": "boolean"
+          }
+        },
+        "title": "TrainSettings",
         "type": "object"
       },
       "UnsubMsg": {
@@ -7938,6 +8479,339 @@
           }
         },
         "summary": "Patch Settings"
+      }
+    },
+    "/api/tester/evaluate": {
+      "post": {
+        "description": "Evaluate a model on a whole dataset: a thread job (``eval.model``) recording an ``eval-model`` run with\naccuracy, per-class P/R/F1 (``per_class.json``), the confusion matrix and the misclassified samples\n(``errors.json``: id, true, predicted, confidence).",
+        "operationId": "evaluate_api_tester_evaluate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Evaluate"
+      }
+    },
+    "/api/tester/load": {
+      "post": {
+        "description": "Load a model into the LRU cache (``path`` inside models/ or the runs dir, or a train ``run_id``).",
+        "operationId": "load_api_tester_load_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TesterLoadBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TesterModelInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Load"
+      }
+    },
+    "/api/tester/models": {
+      "get": {
+        "description": "ONNX files under ``models/`` plus the model of every succeeded train run, with labels sidecar info.",
+        "operationId": "models_api_tester_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TesterModels"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Models"
+      }
+    },
+    "/api/tester/predict": {
+      "post": {
+        "description": "Class probabilities for one sample (``dataset`` + ``sample_id``) or an uploaded image, after the\nperturbations; the response carries the perturbed image.",
+        "operationId": "predict_api_tester_predict_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PredictBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Predict"
+      }
+    },
+    "/api/train": {
+      "post": {
+        "description": "Start a training job from ``train`` settings (or the posted ones) and record a ``train`` run.",
+        "operationId": "train_api_train_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TrainSettings"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Train"
+      }
+    },
+    "/api/train/archs": {
+      "get": {
+        "operationId": "archs_api_train_archs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Archs"
+      }
+    },
+    "/api/train/presets": {
+      "get": {
+        "operationId": "list_presets_api_train_presets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainPresets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Presets"
+      },
+      "post": {
+        "description": "Save the current ``train`` settings as ``models/presets/<name>.json`` (loadable by the old UI too).",
+        "operationId": "save_preset_api_train_presets_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainPresetSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainPresets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Preset"
+      }
+    },
+    "/api/train/presets/{name}": {
+      "delete": {
+        "operationId": "delete_preset_api_train_presets__name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainPresets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Preset"
+      }
+    },
+    "/api/train/presets/{name}/apply": {
+      "post": {
+        "operationId": "apply_preset_api_train_presets__name__apply_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apply Preset"
       }
     }
   }
