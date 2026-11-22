@@ -12,6 +12,8 @@ uv run pytest -q                          # full suite (~55 tests, ~15 s, needs 
 uv run pytest tests/test_vision_pipeline.py -k cognitive   # single test
 ```
 
+Web: `npm --prefix web run gen:api` regenerates the API types, `npm --prefix web run check` runs tsc, oxlint and vitest, `npm --prefix web run dev` starts Vite (proxies `/api` and `/ws` to :8000).
+
 Tests create a hidden GLFW window (`tests/conftest.py::gl_ctx`), so they need a display (X11/Wayland); there is no pure-headless mode.
 
 ## Architecture
@@ -46,6 +48,7 @@ Top-level `src/rcj_sim/*.py` other than `main.py` are **backward-compat re-expor
 - Work on feature branches and open PRs against `master`. Never force-push `master`.
 - Never commit `.cache/`, `.venv/`, `.idea/`, `imgui.ini`, `datasets/`, or generated C++.
 - Run `uv run pytest -q` before committing.
+- Web API types: never hand-edit or hand-merge `web/src/api/openapi.json` / `schema.d.ts`; after changing any server model or route run `npm --prefix web run gen:api` and commit the result (`tests/test_openapi_drift.py` enforces it).
 - Python ≥3.11 with `from __future__ import annotations`. Keep heavy imports (torch, onnx) lazy.
 - UI colors and sizes must come from `ui/theme.py` tokens, not hardcoded RGBA.
 

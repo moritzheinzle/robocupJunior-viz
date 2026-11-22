@@ -8,6 +8,7 @@ from fastapi import Body, FastAPI, HTTPException
 
 from .engine import Engine
 from .jobs import JobInfo
+from .schemas.common import JobLogResponse
 
 
 def register_jobs(app: FastAPI, engine: Engine, *, dev: bool = False) -> None:
@@ -34,10 +35,10 @@ def register_jobs(app: FastAPI, engine: Engine, *, dev: bool = False) -> None:
         jobs.cancel(job_id)
         return jobs.info(job_id)
 
-    @app.get("/api/jobs/{job_id}/log")
-    def job_log(job_id: str, since: int = 0) -> dict[str, Any]:
+    @app.get("/api/jobs/{job_id}/log", response_model=JobLogResponse)
+    def job_log(job_id: str, since: int = 0) -> JobLogResponse:
         lines = _ctx(job_id).log_since(since)
-        return {"id": job_id, "lines": lines, "last_seq": lines[-1]["seq"] if lines else since}
+        return JobLogResponse(id=job_id, lines=lines, last_seq=lines[-1]["seq"] if lines else since)
 
     if dev:
         from .jobs_demo import demo_spec
