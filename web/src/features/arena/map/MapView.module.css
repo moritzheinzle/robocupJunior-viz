@@ -1,0 +1,47 @@
+.root {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+  cursor: grab;
+  touch-action: none;
+}
+
+.root:active {
+  cursor: grabbing;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.floors {
+  position: absolute;
+  left: var(--space-2);
+  top: var(--space-2);
+  background: var(--bg);
+}
+
+.fit {
+  position: absolute;
+  right: var(--space-2);
+  top: var(--space-2);
+  background: var(--bg);
+}
+
+.hint {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  padding: 4px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  pointer-events: none;
+}
