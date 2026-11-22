@@ -205,6 +205,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/arena/replay/from-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replay From Run */
+        post: operations["replay_from_run_api_arena_replay_from_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/arena/replay/pause": {
         parameters: {
             query?: never;
@@ -378,6 +395,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/eval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Eval */
+        post: operations["start_eval_api_eval_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval/combos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Eval Combos */
+        get: operations["eval_combos_api_eval_combos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs": {
         parameters: {
             query?: never;
@@ -497,6 +548,26 @@ export interface paths {
         head?: never;
         /** Patch Run */
         patch: operations["patch_run_api_runs__run_id__patch"];
+        trace?: never;
+    };
+    "/api/runs/{run_id}/artifacts/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run Artifact
+         * @description Serve one file from ``runs/<id>/artifacts/`` (the path may not leave that directory).
+         */
+        get: operations["run_artifact_api_runs__run_id__artifacts__path__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/runs/{run_id}/metrics": {
@@ -852,6 +923,66 @@ export interface components {
              * @enum {string}
              */
             t: "error";
+        };
+        /** EvalComboInfo */
+        EvalComboInfo: {
+            /**
+             * Default Enabled
+             * @default false
+             */
+            default_enabled: boolean;
+            /**
+             * File Path
+             * @default
+             */
+            file_path: string;
+            /**
+             * Id
+             * @description stable slug, pass it in EvalRequest.combos
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "file" | "preset";
+            /** Name */
+            name: string;
+            /** Num Rays */
+            num_rays: number;
+            /** Preset Idx */
+            preset_idx: number;
+        };
+        /** EvalCombosResponse */
+        EvalCombosResponse: {
+            /** Combos */
+            combos: components["schemas"]["EvalComboInfo"][];
+        };
+        /** EvalRequest */
+        EvalRequest: {
+            /**
+             * Cam Hz
+             * @description camera/vision rate during the run
+             * @default 12
+             */
+            cam_hz: number;
+            /**
+             * Combos
+             * @description combo ids from GET /api/eval/combos
+             */
+            combos: string[];
+            /**
+             * Max Sim S
+             * @description simulated seconds per combo
+             * @default 45
+             */
+            max_sim_s: number;
+            /**
+             * Speed
+             * @description robot target speed, m/s
+             * @default 0.28
+             */
+            speed: number;
         };
         /**
          * EventMsg
@@ -1476,6 +1607,21 @@ export interface components {
             yaw_rad: number;
             /** Z */
             z: number;
+        };
+        /** ReplayFromRun */
+        ReplayFromRun: {
+            /**
+             * Combo
+             * @description combo name or slug (see the eval run's metrics rows)
+             */
+            combo: string;
+            /**
+             * Play
+             * @default true
+             */
+            play: boolean;
+            /** Run Id */
+            run_id: string;
         };
         /** ReplayLoad */
         ReplayLoad: {
@@ -2218,6 +2364,39 @@ export interface operations {
             };
         };
     };
+    replay_from_run_api_arena_replay_from_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplayFromRun"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     replay_pause_api_arena_replay_pause_post: {
         parameters: {
             query?: never;
@@ -2483,6 +2662,59 @@ export interface operations {
             };
         };
     };
+    start_eval_api_eval_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    eval_combos_api_eval_combos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalCombosResponse"];
+                };
+            };
+        };
+    };
     list_jobs_api_jobs_get: {
         parameters: {
             query?: never;
@@ -2735,6 +2967,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_artifact_api_runs__run_id__artifacts__path__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
                 };
             };
             /** @description Validation Error */

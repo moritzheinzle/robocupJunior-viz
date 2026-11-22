@@ -22,6 +22,7 @@ from .spa import WEB_DIST, register_spa
 from .schemas.meta import GlInfo, Meta
 from .schemas.ws import WsSchema, ws_schema_example
 from .arena_api import register_arena
+from .eval_api import register_eval
 from .arena_apply import install_arena_settings
 from .settings import SettingsStore
 from .settings_api import register_settings
@@ -121,5 +122,6 @@ def create_app(
 
     register_arena(app, engine, settings, allowed_roots)
     register_runs(app, runs)
+    register_eval(app, engine, runs)
     register_spa(app, web_dist if web_dist is not None else WEB_DIST)
     return app

@@ -567,6 +567,113 @@
         "title": "ErrorMsg",
         "type": "object"
       },
+      "EvalComboInfo": {
+        "properties": {
+          "default_enabled": {
+            "default": false,
+            "title": "Default Enabled",
+            "type": "boolean"
+          },
+          "file_path": {
+            "default": "",
+            "title": "File Path",
+            "type": "string"
+          },
+          "id": {
+            "description": "stable slug, pass it in EvalRequest.combos",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "file",
+              "preset"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "num_rays": {
+            "title": "Num Rays",
+            "type": "integer"
+          },
+          "preset_idx": {
+            "title": "Preset Idx",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "preset_idx",
+          "num_rays"
+        ],
+        "title": "EvalComboInfo",
+        "type": "object"
+      },
+      "EvalCombosResponse": {
+        "properties": {
+          "combos": {
+            "items": {
+              "$ref": "#/components/schemas/EvalComboInfo"
+            },
+            "title": "Combos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "combos"
+        ],
+        "title": "EvalCombosResponse",
+        "type": "object"
+      },
+      "EvalRequest": {
+        "properties": {
+          "cam_hz": {
+            "default": 12.0,
+            "description": "camera/vision rate during the run",
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Cam Hz",
+            "type": "number"
+          },
+          "combos": {
+            "description": "combo ids from GET /api/eval/combos",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Combos",
+            "type": "array"
+          },
+          "max_sim_s": {
+            "default": 45.0,
+            "description": "simulated seconds per combo",
+            "maximum": 600.0,
+            "minimum": 2.0,
+            "title": "Max Sim S",
+            "type": "number"
+          },
+          "speed": {
+            "default": 0.28,
+            "description": "robot target speed, m/s",
+            "maximum": 0.6,
+            "minimum": 0.1,
+            "title": "Speed",
+            "type": "number"
+          }
+        },
+        "required": [
+          "combos"
+        ],
+        "title": "EvalRequest",
+        "type": "object"
+      },
       "EventMsg": {
         "additionalProperties": true,
         "description": "Out-of-band event; extra fields depend on ``kind`` (see ``SettingsChanged`` / ``RunsChanged``).",
@@ -1780,6 +1887,30 @@
           "yaw_rad"
         ],
         "title": "ReplayFrameIn",
+        "type": "object"
+      },
+      "ReplayFromRun": {
+        "properties": {
+          "combo": {
+            "description": "combo name or slug (see the eval run's metrics rows)",
+            "title": "Combo",
+            "type": "string"
+          },
+          "play": {
+            "default": true,
+            "title": "Play",
+            "type": "boolean"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "combo"
+        ],
+        "title": "ReplayFromRun",
         "type": "object"
       },
       "ReplayLoad": {
@@ -3153,6 +3284,44 @@
         "summary": "Replay Load"
       }
     },
+    "/api/arena/replay/from-run": {
+      "post": {
+        "operationId": "replay_from_run_api_arena_replay_from_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplayFromRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replay From Run"
+      }
+    },
     "/api/arena/replay/pause": {
       "post": {
         "operationId": "replay_pause_api_arena_replay_pause_post",
@@ -3430,6 +3599,62 @@
           }
         },
         "summary": "Get State"
+      }
+    },
+    "/api/eval": {
+      "post": {
+        "operationId": "start_eval_api_eval_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Eval"
+      }
+    },
+    "/api/eval/combos": {
+      "get": {
+        "operationId": "eval_combos_api_eval_combos_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalCombosResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Eval Combos"
       }
     },
     "/api/jobs": {
@@ -3802,6 +4027,51 @@
           }
         },
         "summary": "Patch Run"
+      }
+    },
+    "/api/runs/{run_id}/artifacts/{path}": {
+      "get": {
+        "description": "Serve one file from ``runs/<id>/artifacts/`` (the path may not leave that directory).",
+        "operationId": "run_artifact_api_runs__run_id__artifacts__path__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Artifact"
       }
     },
     "/api/runs/{run_id}/metrics": {
