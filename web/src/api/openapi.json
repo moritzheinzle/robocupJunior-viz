@@ -726,6 +726,342 @@
         "title": "FrameHeader",
         "type": "object"
       },
+      "GeneratorParams": {
+        "additionalProperties": false,
+        "description": "Mirrors ``core.maze_generator.GeneratorConfig``; ranges are those of the ImGui generator panel.",
+        "properties": {
+          "allow_color_variance": {
+            "default": true,
+            "title": "Allow Color Variance",
+            "type": "boolean"
+          },
+          "black_count": {
+            "default": 1,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Black Count",
+            "type": "integer"
+          },
+          "blue_count": {
+            "default": 1,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Blue Count",
+            "type": "integer"
+          },
+          "ceiling_clearance_mm": {
+            "default": 250,
+            "maximum": 400.0,
+            "minimum": 250.0,
+            "title": "Ceiling Clearance Mm",
+            "type": "integer",
+            "unit": "mm"
+          },
+          "cog_diameter_mm": {
+            "default": 50,
+            "maximum": 65.0,
+            "minimum": 40.0,
+            "title": "Cog Diameter Mm",
+            "type": "integer",
+            "unit": "mm"
+          },
+          "cog_harmed": {
+            "default": 2,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Cog Harmed",
+            "type": "integer"
+          },
+          "cog_stable": {
+            "default": 2,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Cog Stable",
+            "type": "integer"
+          },
+          "cog_unharmed": {
+            "default": 2,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Cog Unharmed",
+            "type": "integer"
+          },
+          "corridor_straightness": {
+            "default": 0.55,
+            "maximum": 0.95,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Corridor Straightness",
+            "type": "number"
+          },
+          "debris_count": {
+            "default": 1,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Debris Count",
+            "type": "integer"
+          },
+          "fake_decoys": {
+            "default": 1,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Fake Decoys",
+            "type": "integer"
+          },
+          "hazard_zone_size": {
+            "default": 2,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Hazard Zone Size",
+            "type": "integer",
+            "unit": "tiles"
+          },
+          "height": {
+            "default": 6,
+            "maximum": 24.0,
+            "minimum": 3.0,
+            "title": "Height",
+            "type": "integer",
+            "unit": "tiles"
+          },
+          "include_upper_floor": {
+            "default": false,
+            "title": "Include Upper Floor",
+            "type": "boolean"
+          },
+          "loop_ratio": {
+            "default": 0.25,
+            "maximum": 0.65,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Loop Ratio",
+            "type": "number"
+          },
+          "multiple_victims_per_wall": {
+            "default": true,
+            "title": "Multiple Victims Per Wall",
+            "type": "boolean"
+          },
+          "obstacle_count": {
+            "default": 1,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Obstacle Count",
+            "type": "integer"
+          },
+          "ramp_length_tiles": {
+            "default": 1,
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Ramp Length Tiles",
+            "type": "integer",
+            "unit": "tiles"
+          },
+          "ramp_speed_bump": {
+            "default": false,
+            "title": "Ramp Speed Bump",
+            "type": "boolean"
+          },
+          "room_openness": {
+            "default": 0.0,
+            "maximum": 0.8,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Room Openness",
+            "type": "number"
+          },
+          "rotation_max_deg": {
+            "default": 15.0,
+            "maximum": 180.0,
+            "minimum": 0.0,
+            "step": 1,
+            "title": "Rotation Max Deg",
+            "type": "number",
+            "unit": "deg"
+          },
+          "seed": {
+            "default": 42,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "silver_count": {
+            "default": 1,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Silver Count",
+            "type": "integer"
+          },
+          "smiley_diameter_mm": {
+            "default": 40,
+            "maximum": 55.0,
+            "minimum": 30.0,
+            "title": "Smiley Diameter Mm",
+            "type": "integer",
+            "unit": "mm"
+          },
+          "smiley_harmed": {
+            "default": 2,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Smiley Harmed",
+            "type": "integer"
+          },
+          "smiley_stable": {
+            "default": 2,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Smiley Stable",
+            "type": "integer"
+          },
+          "smiley_stroke_width": {
+            "default": 5.0,
+            "maximum": 6.5,
+            "minimum": 2.0,
+            "step": 0.1,
+            "title": "Smiley Stroke Width",
+            "type": "number"
+          },
+          "smiley_unharmed": {
+            "default": 2,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Smiley Unharmed",
+            "type": "integer"
+          },
+          "speed_bump_count": {
+            "default": 1,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Speed Bump Count",
+            "type": "integer"
+          },
+          "tile_size_mm": {
+            "default": 280,
+            "maximum": 320.0,
+            "minimum": 260.0,
+            "title": "Tile Size Mm",
+            "type": "integer",
+            "unit": "mm"
+          },
+          "upper_floor_elevation_mm": {
+            "default": 260,
+            "maximum": 380.0,
+            "minimum": 200.0,
+            "title": "Upper Floor Elevation Mm",
+            "type": "integer",
+            "unit": "mm"
+          },
+          "upper_floor_height": {
+            "default": 3,
+            "maximum": 12.0,
+            "minimum": 2.0,
+            "title": "Upper Floor Height",
+            "type": "integer",
+            "unit": "tiles"
+          },
+          "upper_floor_offset_x": {
+            "default": 2,
+            "maximum": 24.0,
+            "minimum": 2.0,
+            "title": "Upper Floor Offset X",
+            "type": "integer"
+          },
+          "upper_floor_offset_y": {
+            "default": 1,
+            "maximum": 24.0,
+            "minimum": 0.0,
+            "title": "Upper Floor Offset Y",
+            "type": "integer"
+          },
+          "upper_floor_width": {
+            "default": 3,
+            "maximum": 12.0,
+            "minimum": 2.0,
+            "title": "Upper Floor Width",
+            "type": "integer",
+            "unit": "tiles"
+          },
+          "use_stairs": {
+            "default": false,
+            "title": "Use Stairs",
+            "type": "boolean"
+          },
+          "victim_protrusion_mm": {
+            "default": 1.0,
+            "maximum": 3.0,
+            "minimum": 0.5,
+            "step": 0.1,
+            "title": "Victim Protrusion Mm",
+            "type": "number",
+            "unit": "mm"
+          },
+          "void_cutouts": {
+            "default": 0,
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Void Cutouts",
+            "type": "integer"
+          },
+          "wall_height_mm": {
+            "default": 125,
+            "maximum": 200.0,
+            "minimum": 125.0,
+            "title": "Wall Height Mm",
+            "type": "integer",
+            "unit": "mm"
+          },
+          "wall_pos_x_max": {
+            "default": 0.75,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Wall Pos X Max",
+            "type": "number"
+          },
+          "wall_pos_x_min": {
+            "default": 0.25,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Wall Pos X Min",
+            "type": "number"
+          },
+          "wall_pos_y_max": {
+            "default": 0.84,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Wall Pos Y Max",
+            "type": "number"
+          },
+          "wall_pos_y_min": {
+            "default": 0.72,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Wall Pos Y Min",
+            "type": "number"
+          },
+          "wall_thickness_mm": {
+            "default": 20,
+            "maximum": 30.0,
+            "minimum": 12.0,
+            "title": "Wall Thickness Mm",
+            "type": "integer",
+            "unit": "mm"
+          },
+          "width": {
+            "default": 6,
+            "maximum": 24.0,
+            "minimum": 3.0,
+            "title": "Width",
+            "type": "integer",
+            "unit": "tiles"
+          }
+        },
+        "title": "GeneratorParams",
+        "type": "object"
+      },
       "GitInfo": {
         "properties": {
           "dirty": {
@@ -1059,6 +1395,65 @@
           }
         },
         "title": "InputZoomMsg",
+        "type": "object"
+      },
+      "IssueDto": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "col": {
+            "default": 0,
+            "title": "Col",
+            "type": "integer"
+          },
+          "level": {
+            "default": 0,
+            "title": "Level",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "row": {
+            "default": 0,
+            "title": "Row",
+            "type": "integer"
+          },
+          "severity": {
+            "enum": [
+              "error",
+              "warning"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "N",
+                  "E",
+                  "S",
+                  "W"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "message"
+        ],
+        "title": "IssueDto",
         "type": "object"
       },
       "JobDetail": {
@@ -1423,6 +1818,26 @@
         "title": "LensSettings",
         "type": "object"
       },
+      "LevelDoc": {
+        "additionalProperties": false,
+        "properties": {
+          "elevation_mm": {
+            "default": 0.0,
+            "title": "Elevation Mm",
+            "type": "number"
+          },
+          "level": {
+            "minimum": 0.0,
+            "title": "Level",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "title": "LevelDoc",
+        "type": "object"
+      },
       "LightSettings": {
         "properties": {
           "enabled": {
@@ -1636,6 +2051,461 @@
         "title": "MappedVictim",
         "type": "object"
       },
+      "MazeApplyResponse": {
+        "properties": {
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/IssueDto"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "MazeApplyResponse",
+        "type": "object"
+      },
+      "MazeDoc": {
+        "additionalProperties": false,
+        "description": "Canonical editable maze: one flat tile list per level, mm units, N/E/S/W sides.",
+        "properties": {
+          "cols": {
+            "maximum": 64.0,
+            "minimum": 1.0,
+            "title": "Cols",
+            "type": "integer"
+          },
+          "format": {
+            "const": "rcj-maze-doc/1",
+            "default": "rcj-maze-doc/1",
+            "title": "Format",
+            "type": "string"
+          },
+          "levels": {
+            "items": {
+              "$ref": "#/components/schemas/LevelDoc"
+            },
+            "title": "Levels",
+            "type": "array"
+          },
+          "name": {
+            "default": "RCJ Maze",
+            "title": "Name",
+            "type": "string"
+          },
+          "rows": {
+            "maximum": 64.0,
+            "minimum": 1.0,
+            "title": "Rows",
+            "type": "integer"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/MazeSettingsDoc"
+          },
+          "start": {
+            "$ref": "#/components/schemas/StartDoc"
+          },
+          "tiles": {
+            "items": {
+              "$ref": "#/components/schemas/TileDoc"
+            },
+            "title": "Tiles",
+            "type": "array"
+          },
+          "victims": {
+            "items": {
+              "$ref": "#/components/schemas/VictimDoc"
+            },
+            "title": "Victims",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cols",
+          "rows"
+        ],
+        "title": "MazeDoc",
+        "type": "object"
+      },
+      "MazeExport": {
+        "properties": {
+          "doc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MazeDoc"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null exports the maze that is live in the arena"
+          },
+          "format": {
+            "default": "2027",
+            "enum": [
+              "2027",
+              "v1"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "MazeExport",
+        "type": "object"
+      },
+      "MazeExportResult": {
+        "properties": {
+          "format": {
+            "enum": [
+              "2027",
+              "v1"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/IssueDto"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "format"
+        ],
+        "title": "MazeExportResult",
+        "type": "object"
+      },
+      "MazeGenerate": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/GeneratorParams"
+          },
+          "load": {
+            "default": false,
+            "description": "true also loads the generated maze into the arena",
+            "title": "Load",
+            "type": "boolean"
+          }
+        },
+        "title": "MazeGenerate",
+        "type": "object"
+      },
+      "MazeInfo": {
+        "properties": {
+          "cols": {
+            "default": 0,
+            "title": "Cols",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "enum": [
+                  "2027",
+                  "v1"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "levels": {
+            "default": 0,
+            "title": "Levels",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "rows": {
+            "default": 0,
+            "title": "Rows",
+            "type": "integer"
+          },
+          "size_bytes": {
+            "default": 0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "assets",
+              "user"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "victims": {
+            "default": 0,
+            "title": "Victims",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "name",
+          "source"
+        ],
+        "title": "MazeInfo",
+        "type": "object"
+      },
+      "MazeIssues": {
+        "properties": {
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/IssueDto"
+            },
+            "title": "Issues",
+            "type": "array"
+          }
+        },
+        "required": [
+          "issues"
+        ],
+        "title": "MazeIssues",
+        "type": "object"
+      },
+      "MazeJobResult": {
+        "description": "Result of a maze job (``GET /api/maze/jobs/{id}``); ``doc`` is set for generate jobs.",
+        "properties": {
+          "applied": {
+            "default": false,
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "doc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MazeDoc"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/IssueDto"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "job": {
+            "$ref": "#/components/schemas/JobInfo"
+          },
+          "maze_rev": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maze Rev"
+          },
+          "upload_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Ms"
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "title": "MazeJobResult",
+        "type": "object"
+      },
+      "MazeList": {
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "mazes": {
+            "items": {
+              "$ref": "#/components/schemas/MazeInfo"
+            },
+            "title": "Mazes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mazes"
+        ],
+        "title": "MazeList",
+        "type": "object"
+      },
+      "MazePath": {
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "MazePath",
+        "type": "object"
+      },
+      "MazePut": {
+        "properties": {
+          "doc": {
+            "$ref": "#/components/schemas/MazeDoc"
+          },
+          "rebuild": {
+            "default": true,
+            "description": "false only validates",
+            "title": "Rebuild",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "doc"
+        ],
+        "title": "MazePut",
+        "type": "object"
+      },
+      "MazeSettingsDoc": {
+        "additionalProperties": false,
+        "properties": {
+          "ceiling_clearance_mm": {
+            "default": 250.0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Ceiling Clearance Mm",
+            "type": "number"
+          },
+          "ramp_elevation_mm": {
+            "default": 80.0,
+            "description": "v1.0 level step (elevation per level)",
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Ramp Elevation Mm",
+            "type": "number"
+          },
+          "tile_size_mm": {
+            "default": 300.0,
+            "description": "Rulebook 260..320 mm",
+            "maximum": 320.0,
+            "minimum": 260.0,
+            "title": "Tile Size Mm",
+            "type": "number"
+          },
+          "wall_height_mm": {
+            "default": 150.0,
+            "maximum": 400.0,
+            "minimum": 50.0,
+            "title": "Wall Height Mm",
+            "type": "number"
+          },
+          "wall_thickness_mm": {
+            "default": 20.0,
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Wall Thickness Mm",
+            "type": "number"
+          }
+        },
+        "title": "MazeSettingsDoc",
+        "type": "object"
+      },
+      "MazeState": {
+        "properties": {
+          "doc": {
+            "$ref": "#/components/schemas/MazeDoc"
+          },
+          "maze_rev": {
+            "title": "Maze Rev",
+            "type": "integer"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          }
+        },
+        "required": [
+          "maze_rev",
+          "doc"
+        ],
+        "title": "MazeState",
+        "type": "object"
+      },
+      "MazeValidate": {
+        "properties": {
+          "doc": {
+            "$ref": "#/components/schemas/MazeDoc"
+          }
+        },
+        "required": [
+          "doc"
+        ],
+        "title": "MazeValidate",
+        "type": "object"
+      },
       "Meta": {
         "properties": {
           "dev": {
@@ -1686,6 +2556,61 @@
           "t"
         ],
         "title": "MetricEntry",
+        "type": "object"
+      },
+      "ObstacleDoc": {
+        "additionalProperties": false,
+        "properties": {
+          "depth_mm": {
+            "default": 60.0,
+            "minimum": 0.0,
+            "title": "Depth Mm",
+            "type": "number"
+          },
+          "height_mm": {
+            "default": 150.0,
+            "minimum": 0.0,
+            "title": "Height Mm",
+            "type": "number"
+          },
+          "radius_mm": {
+            "default": 35.0,
+            "minimum": 0.0,
+            "title": "Radius Mm",
+            "type": "number"
+          },
+          "shape": {
+            "default": "cylinder",
+            "enum": [
+              "cylinder",
+              "box"
+            ],
+            "title": "Shape",
+            "type": "string"
+          },
+          "width_mm": {
+            "default": 60.0,
+            "minimum": 0.0,
+            "title": "Width Mm",
+            "type": "number"
+          },
+          "x": {
+            "default": 0.5,
+            "description": "Position in the tile, 0..1",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "default": 0.5,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "title": "ObstacleDoc",
         "type": "object"
       },
       "OnOff": {
@@ -1844,6 +2769,32 @@
           "server_time_ms"
         ],
         "title": "PongMsg",
+        "type": "object"
+      },
+      "RampDoc": {
+        "additionalProperties": false,
+        "description": "Ramp tile geometry: the floor rises towards ``direction`` from ``elevation_mm`` to ``end_elevation_mm``.",
+        "properties": {
+          "direction": {
+            "enum": [
+              "N",
+              "E",
+              "S",
+              "W"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "end_elevation_mm": {
+            "title": "End Elevation Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "direction",
+          "end_elevation_mm"
+        ],
+        "title": "RampDoc",
         "type": "object"
       },
       "ReplayFrameIn": {
@@ -2414,6 +3365,88 @@
         "title": "SimSpeedRequest",
         "type": "object"
       },
+      "SmileyStyleDoc": {
+        "additionalProperties": false,
+        "properties": {
+          "bg_color": {
+            "default": "#f5f5f5",
+            "title": "Bg Color",
+            "type": "string"
+          },
+          "eye_shape": {
+            "default": "oval",
+            "enum": [
+              "circle",
+              "oval",
+              "arc",
+              "dot"
+            ],
+            "title": "Eye Shape",
+            "type": "string"
+          },
+          "stroke_color": {
+            "default": "#222222",
+            "title": "Stroke Color",
+            "type": "string"
+          },
+          "stroke_width": {
+            "default": 5.0,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Stroke Width",
+            "type": "number"
+          }
+        },
+        "title": "SmileyStyleDoc",
+        "type": "object"
+      },
+      "SpeedBumpDoc": {
+        "additionalProperties": false,
+        "properties": {
+          "height_mm": {
+            "default": 15.0,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Height Mm",
+            "type": "number"
+          },
+          "orientation": {
+            "default": "E-W",
+            "enum": [
+              "N-S",
+              "E-W"
+            ],
+            "title": "Orientation",
+            "type": "string"
+          }
+        },
+        "title": "SpeedBumpDoc",
+        "type": "object"
+      },
+      "StartDoc": {
+        "additionalProperties": false,
+        "properties": {
+          "col": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Col",
+            "type": "integer"
+          },
+          "heading_deg": {
+            "default": 0.0,
+            "title": "Heading Deg",
+            "type": "number"
+          },
+          "row": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Row",
+            "type": "integer"
+          }
+        },
+        "title": "StartDoc",
+        "type": "object"
+      },
       "StreamAckMsg": {
         "properties": {
           "seq": {
@@ -2632,6 +3665,111 @@
         "title": "SubMsg",
         "type": "object"
       },
+      "TileDoc": {
+        "additionalProperties": false,
+        "properties": {
+          "col": {
+            "minimum": 0.0,
+            "title": "Col",
+            "type": "integer"
+          },
+          "debris": {
+            "default": false,
+            "title": "Debris",
+            "type": "boolean"
+          },
+          "elevation_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null = the level's elevation",
+            "title": "Elevation Mm"
+          },
+          "hazard_zone": {
+            "default": false,
+            "title": "Hazard Zone",
+            "type": "boolean"
+          },
+          "layer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Storage layer when it differs from the level (2027 ramps overlay a ground tile at 100+level)",
+            "title": "Layer"
+          },
+          "level": {
+            "default": 0,
+            "description": "Floor level (elevation_level)",
+            "minimum": 0.0,
+            "title": "Level",
+            "type": "integer"
+          },
+          "obstacles": {
+            "items": {
+              "$ref": "#/components/schemas/ObstacleDoc"
+            },
+            "title": "Obstacles",
+            "type": "array"
+          },
+          "ramp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RampDoc"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "row": {
+            "minimum": 0.0,
+            "title": "Row",
+            "type": "integer"
+          },
+          "speed_bump": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpeedBumpDoc"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "surface": {
+            "default": "standard",
+            "enum": [
+              "standard",
+              "silver",
+              "blue",
+              "black",
+              "red",
+              "ramp"
+            ],
+            "title": "Surface",
+            "type": "string"
+          },
+          "walls": {
+            "$ref": "#/components/schemas/WallsDoc"
+          }
+        },
+        "required": [
+          "col",
+          "row"
+        ],
+        "title": "TileDoc",
+        "type": "object"
+      },
       "TopicMsg": {
         "properties": {
           "data": {
@@ -2714,6 +3852,138 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VictimDoc": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "smiley",
+              "cognitive"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "col": {
+            "minimum": 0.0,
+            "title": "Col",
+            "type": "integer"
+          },
+          "diameter_mm": {
+            "default": 40.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 200.0,
+            "title": "Diameter Mm",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "level": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Level",
+            "type": "integer"
+          },
+          "offset_y_mm": {
+            "default": 0.0,
+            "title": "Offset Y Mm",
+            "type": "number"
+          },
+          "protrusion_mm": {
+            "default": 1.2,
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Protrusion Mm",
+            "type": "number"
+          },
+          "rings": {
+            "description": "Hex colours outer to inner (cognitive)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Rings",
+            "type": "array"
+          },
+          "rotation_deg": {
+            "default": 0.0,
+            "title": "Rotation Deg",
+            "type": "number"
+          },
+          "row": {
+            "minimum": 0.0,
+            "title": "Row",
+            "type": "integer"
+          },
+          "scale": {
+            "default": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Scale",
+            "type": "number"
+          },
+          "side": {
+            "enum": [
+              "N",
+              "E",
+              "S",
+              "W"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "style": {
+            "$ref": "#/components/schemas/SmileyStyleDoc"
+          },
+          "subtype": {
+            "description": "smiley: happy|sad|neutral|fake_*; cognitive: harmed|stable|unharmed|fake_*",
+            "title": "Subtype",
+            "type": "string"
+          },
+          "wall_pos": {
+            "$ref": "#/components/schemas/WallPosDoc"
+          }
+        },
+        "required": [
+          "id",
+          "col",
+          "row",
+          "side",
+          "category",
+          "subtype"
+        ],
+        "title": "VictimDoc",
+        "type": "object"
+      },
+      "WallPosDoc": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "default": 0.5,
+            "description": "Along the wall, 0 = left edge, 1 = right edge (seen from inside)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0.64,
+            "description": "Height on the wall, 0 = floor line, 1 = top; null = default",
+            "title": "Y"
+          }
+        },
+        "title": "WallPosDoc",
+        "type": "object"
+      },
       "WallPreset": {
         "enum": [
           "white_plywood",
@@ -2723,6 +3993,33 @@
         ],
         "title": "WallPreset",
         "type": "string"
+      },
+      "WallsDoc": {
+        "additionalProperties": false,
+        "properties": {
+          "E": {
+            "default": false,
+            "title": "E",
+            "type": "boolean"
+          },
+          "N": {
+            "default": false,
+            "title": "N",
+            "type": "boolean"
+          },
+          "S": {
+            "default": false,
+            "title": "S",
+            "type": "boolean"
+          },
+          "W": {
+            "default": false,
+            "title": "W",
+            "type": "boolean"
+          }
+        },
+        "title": "WallsDoc",
+        "type": "object"
       },
       "WsSchema": {
         "description": "Pulls every WebSocket model into OpenAPI components (``GET /api/_schema/ws``).",
@@ -3804,6 +5101,272 @@
           }
         },
         "summary": "Job Log"
+      }
+    },
+    "/api/maze": {
+      "get": {
+        "description": "The maze that is live in the arena as an editable :class:`MazeDoc`.",
+        "operationId": "get_maze_api_maze_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MazeState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Maze"
+      },
+      "put": {
+        "description": "Apply an edited document: validates (issues are returned, errors do not block) and rebuilds the arena.",
+        "operationId": "put_maze_api_maze_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MazePut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MazeApplyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Maze"
+      }
+    },
+    "/api/maze/export": {
+      "post": {
+        "operationId": "export_api_maze_export_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MazeExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MazeExportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export"
+      }
+    },
+    "/api/maze/generate": {
+      "post": {
+        "description": "Generate on the io pool. The result (``GET /api/maze/jobs/{id}``) carries the new :class:`MazeDoc` and its\nissues; with ``load`` the maze is also uploaded to the arena (and ``maze.changed`` is published).",
+        "operationId": "generate_api_maze_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MazeGenerate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate"
+      }
+    },
+    "/api/maze/jobs/{job_id}": {
+      "get": {
+        "operationId": "job_result_api_maze_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MazeJobResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Job Result"
+      }
+    },
+    "/api/maze/load": {
+      "post": {
+        "operationId": "load_api_maze_load_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MazePath"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Load"
+      }
+    },
+    "/api/maze/validate": {
+      "post": {
+        "operationId": "validate_api_maze_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MazeValidate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MazeIssues"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Validate"
+      }
+    },
+    "/api/mazes": {
+      "get": {
+        "operationId": "list_mazes_api_mazes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MazeList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Mazes"
       }
     },
     "/api/meta": {

@@ -497,6 +497,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Maze
+         * @description The maze that is live in the arena as an editable :class:`MazeDoc`.
+         */
+        get: operations["get_maze_api_maze_get"];
+        /**
+         * Put Maze
+         * @description Apply an edited document: validates (issues are returned, errors do not block) and rebuilds the arena.
+         */
+        put: operations["put_maze_api_maze_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maze/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export */
+        post: operations["export_api_maze_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maze/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate
+         * @description Generate on the io pool. The result (``GET /api/maze/jobs/{id}``) carries the new :class:`MazeDoc` and its
+         *     issues; with ``load`` the maze is also uploaded to the arena (and ``maze.changed`` is published).
+         */
+        post: operations["generate_api_maze_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maze/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Job Result */
+        get: operations["job_result_api_maze_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maze/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Load */
+        post: operations["load_api_maze_load_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maze/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate */
+        post: operations["validate_api_maze_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mazes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Mazes */
+        get: operations["list_mazes_api_mazes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/meta": {
         parameters: {
             query?: never;
@@ -1017,6 +1147,237 @@ export interface components {
              */
             size: number;
         };
+        /**
+         * GeneratorParams
+         * @description Mirrors ``core.maze_generator.GeneratorConfig``; ranges are those of the ImGui generator panel.
+         */
+        GeneratorParams: {
+            /**
+             * Allow Color Variance
+             * @default true
+             */
+            allow_color_variance: boolean;
+            /**
+             * Black Count
+             * @default 1
+             */
+            black_count: number;
+            /**
+             * Blue Count
+             * @default 1
+             */
+            blue_count: number;
+            /**
+             * Ceiling Clearance Mm
+             * @default 250
+             */
+            ceiling_clearance_mm: number;
+            /**
+             * Cog Diameter Mm
+             * @default 50
+             */
+            cog_diameter_mm: number;
+            /**
+             * Cog Harmed
+             * @default 2
+             */
+            cog_harmed: number;
+            /**
+             * Cog Stable
+             * @default 2
+             */
+            cog_stable: number;
+            /**
+             * Cog Unharmed
+             * @default 2
+             */
+            cog_unharmed: number;
+            /**
+             * Corridor Straightness
+             * @default 0.55
+             */
+            corridor_straightness: number;
+            /**
+             * Debris Count
+             * @default 1
+             */
+            debris_count: number;
+            /**
+             * Fake Decoys
+             * @default 1
+             */
+            fake_decoys: number;
+            /**
+             * Hazard Zone Size
+             * @default 2
+             */
+            hazard_zone_size: number;
+            /**
+             * Height
+             * @default 6
+             */
+            height: number;
+            /**
+             * Include Upper Floor
+             * @default false
+             */
+            include_upper_floor: boolean;
+            /**
+             * Loop Ratio
+             * @default 0.25
+             */
+            loop_ratio: number;
+            /**
+             * Multiple Victims Per Wall
+             * @default true
+             */
+            multiple_victims_per_wall: boolean;
+            /**
+             * Obstacle Count
+             * @default 1
+             */
+            obstacle_count: number;
+            /**
+             * Ramp Length Tiles
+             * @default 1
+             */
+            ramp_length_tiles: number;
+            /**
+             * Ramp Speed Bump
+             * @default false
+             */
+            ramp_speed_bump: boolean;
+            /**
+             * Room Openness
+             * @default 0
+             */
+            room_openness: number;
+            /**
+             * Rotation Max Deg
+             * @default 15
+             */
+            rotation_max_deg: number;
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+            /**
+             * Silver Count
+             * @default 1
+             */
+            silver_count: number;
+            /**
+             * Smiley Diameter Mm
+             * @default 40
+             */
+            smiley_diameter_mm: number;
+            /**
+             * Smiley Harmed
+             * @default 2
+             */
+            smiley_harmed: number;
+            /**
+             * Smiley Stable
+             * @default 2
+             */
+            smiley_stable: number;
+            /**
+             * Smiley Stroke Width
+             * @default 5
+             */
+            smiley_stroke_width: number;
+            /**
+             * Smiley Unharmed
+             * @default 2
+             */
+            smiley_unharmed: number;
+            /**
+             * Speed Bump Count
+             * @default 1
+             */
+            speed_bump_count: number;
+            /**
+             * Tile Size Mm
+             * @default 280
+             */
+            tile_size_mm: number;
+            /**
+             * Upper Floor Elevation Mm
+             * @default 260
+             */
+            upper_floor_elevation_mm: number;
+            /**
+             * Upper Floor Height
+             * @default 3
+             */
+            upper_floor_height: number;
+            /**
+             * Upper Floor Offset X
+             * @default 2
+             */
+            upper_floor_offset_x: number;
+            /**
+             * Upper Floor Offset Y
+             * @default 1
+             */
+            upper_floor_offset_y: number;
+            /**
+             * Upper Floor Width
+             * @default 3
+             */
+            upper_floor_width: number;
+            /**
+             * Use Stairs
+             * @default false
+             */
+            use_stairs: boolean;
+            /**
+             * Victim Protrusion Mm
+             * @default 1
+             */
+            victim_protrusion_mm: number;
+            /**
+             * Void Cutouts
+             * @default 0
+             */
+            void_cutouts: number;
+            /**
+             * Wall Height Mm
+             * @default 125
+             */
+            wall_height_mm: number;
+            /**
+             * Wall Pos X Max
+             * @default 0.75
+             */
+            wall_pos_x_max: number;
+            /**
+             * Wall Pos X Min
+             * @default 0.25
+             */
+            wall_pos_x_min: number;
+            /**
+             * Wall Pos Y Max
+             * @default 0.84
+             */
+            wall_pos_y_max: number;
+            /**
+             * Wall Pos Y Min
+             * @default 0.72
+             */
+            wall_pos_y_min: number;
+            /**
+             * Wall Thickness Mm
+             * @default 20
+             */
+            wall_thickness_mm: number;
+            /**
+             * Width
+             * @default 6
+             */
+            width: number;
+        };
         /** GitInfo */
         GitInfo: {
             /**
@@ -1185,6 +1546,35 @@ export interface components {
              * @enum {string}
              */
             t: "input.zoom";
+        };
+        /** IssueDto */
+        IssueDto: {
+            /** Code */
+            code: string;
+            /**
+             * Col
+             * @default 0
+             */
+            col: number;
+            /**
+             * Level
+             * @default 0
+             */
+            level: number;
+            /** Message */
+            message: string;
+            /**
+             * Row
+             * @default 0
+             */
+            row: number;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "error" | "warning";
+            /** Side */
+            side?: ("N" | "E" | "S" | "W") | null;
         };
         /**
          * JobDetail
@@ -1355,6 +1745,16 @@ export interface components {
              */
             k4: number;
         };
+        /** LevelDoc */
+        LevelDoc: {
+            /**
+             * Elevation Mm
+             * @default 0
+             */
+            elevation_mm: number;
+            /** Level */
+            level: number;
+        };
         /** LightSettings */
         LightSettings: {
             /**
@@ -1470,6 +1870,205 @@ export interface components {
              */
             sub_label: string;
         };
+        /** MazeApplyResponse */
+        MazeApplyResponse: {
+            /** Issues */
+            issues?: components["schemas"]["IssueDto"][];
+            job?: components["schemas"]["JobInfo"] | null;
+        };
+        /**
+         * MazeDoc
+         * @description Canonical editable maze: one flat tile list per level, mm units, N/E/S/W sides.
+         */
+        MazeDoc: {
+            /** Cols */
+            cols: number;
+            /**
+             * Format
+             * @default rcj-maze-doc/1
+             * @constant
+             */
+            format: "rcj-maze-doc/1";
+            /** Levels */
+            levels?: components["schemas"]["LevelDoc"][];
+            /**
+             * Name
+             * @default RCJ Maze
+             */
+            name: string;
+            /** Rows */
+            rows: number;
+            settings?: components["schemas"]["MazeSettingsDoc"];
+            start?: components["schemas"]["StartDoc"];
+            /** Tiles */
+            tiles?: components["schemas"]["TileDoc"][];
+            /** Victims */
+            victims?: components["schemas"]["VictimDoc"][];
+        };
+        /** MazeExport */
+        MazeExport: {
+            /** @description null exports the maze that is live in the arena */
+            doc?: components["schemas"]["MazeDoc"] | null;
+            /**
+             * Format
+             * @default 2027
+             * @enum {string}
+             */
+            format: "2027" | "v1";
+            /** Path */
+            path: string;
+        };
+        /** MazeExportResult */
+        MazeExportResult: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "2027" | "v1";
+            /** Issues */
+            issues?: components["schemas"]["IssueDto"][];
+            /** Path */
+            path: string;
+        };
+        /** MazeGenerate */
+        MazeGenerate: {
+            config?: components["schemas"]["GeneratorParams"];
+            /**
+             * Load
+             * @description true also loads the generated maze into the arena
+             * @default false
+             */
+            load: boolean;
+        };
+        /** MazeInfo */
+        MazeInfo: {
+            /**
+             * Cols
+             * @default 0
+             */
+            cols: number;
+            /** Error */
+            error?: string | null;
+            /** Format */
+            format?: ("2027" | "v1") | null;
+            /**
+             * Levels
+             * @default 0
+             */
+            levels: number;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /**
+             * Rows
+             * @default 0
+             */
+            rows: number;
+            /**
+             * Size Bytes
+             * @default 0
+             */
+            size_bytes: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "assets" | "user";
+            /**
+             * Victims
+             * @default 0
+             */
+            victims: number;
+        };
+        /** MazeIssues */
+        MazeIssues: {
+            /** Issues */
+            issues: components["schemas"]["IssueDto"][];
+        };
+        /**
+         * MazeJobResult
+         * @description Result of a maze job (``GET /api/maze/jobs/{id}``); ``doc`` is set for generate jobs.
+         */
+        MazeJobResult: {
+            /**
+             * Applied
+             * @default false
+             */
+            applied: boolean;
+            doc?: components["schemas"]["MazeDoc"] | null;
+            /** Issues */
+            issues?: components["schemas"]["IssueDto"][];
+            job: components["schemas"]["JobInfo"];
+            /** Maze Rev */
+            maze_rev?: number | null;
+            /** Upload Ms */
+            upload_ms?: number | null;
+        };
+        /** MazeList */
+        MazeList: {
+            /** Current */
+            current?: string | null;
+            /** Mazes */
+            mazes: components["schemas"]["MazeInfo"][];
+        };
+        /** MazePath */
+        MazePath: {
+            /** Path */
+            path: string;
+        };
+        /** MazePut */
+        MazePut: {
+            doc: components["schemas"]["MazeDoc"];
+            /**
+             * Rebuild
+             * @description false only validates
+             * @default true
+             */
+            rebuild: boolean;
+        };
+        /** MazeSettingsDoc */
+        MazeSettingsDoc: {
+            /**
+             * Ceiling Clearance Mm
+             * @default 250
+             */
+            ceiling_clearance_mm: number;
+            /**
+             * Ramp Elevation Mm
+             * @description v1.0 level step (elevation per level)
+             * @default 80
+             */
+            ramp_elevation_mm: number;
+            /**
+             * Tile Size Mm
+             * @description Rulebook 260..320 mm
+             * @default 300
+             */
+            tile_size_mm: number;
+            /**
+             * Wall Height Mm
+             * @default 150
+             */
+            wall_height_mm: number;
+            /**
+             * Wall Thickness Mm
+             * @default 20
+             */
+            wall_thickness_mm: number;
+        };
+        /** MazeState */
+        MazeState: {
+            doc: components["schemas"]["MazeDoc"];
+            /** Maze Rev */
+            maze_rev: number;
+            /** Path */
+            path?: string | null;
+        };
+        /** MazeValidate */
+        MazeValidate: {
+            doc: components["schemas"]["MazeDoc"];
+        };
         /** Meta */
         Meta: {
             /**
@@ -1496,6 +2095,46 @@ export interface components {
             t: number;
         } & {
             [key: string]: unknown;
+        };
+        /** ObstacleDoc */
+        ObstacleDoc: {
+            /**
+             * Depth Mm
+             * @default 60
+             */
+            depth_mm: number;
+            /**
+             * Height Mm
+             * @default 150
+             */
+            height_mm: number;
+            /**
+             * Radius Mm
+             * @default 35
+             */
+            radius_mm: number;
+            /**
+             * Shape
+             * @default cylinder
+             * @enum {string}
+             */
+            shape: "cylinder" | "box";
+            /**
+             * Width Mm
+             * @default 60
+             */
+            width_mm: number;
+            /**
+             * X
+             * @description Position in the tile, 0..1
+             * @default 0.5
+             */
+            x: number;
+            /**
+             * Y
+             * @default 0.5
+             */
+            y: number;
         };
         /** OnOff */
         OnOff: {
@@ -1584,6 +2223,19 @@ export interface components {
              * @enum {string}
              */
             t: "pong";
+        };
+        /**
+         * RampDoc
+         * @description Ramp tile geometry: the floor rises towards ``direction`` from ``elevation_mm`` to ``end_elevation_mm``.
+         */
+        RampDoc: {
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "N" | "E" | "S" | "W";
+            /** End Elevation Mm */
+            end_elevation_mm: number;
         };
         /** ReplayFrameIn */
         ReplayFrameIn: {
@@ -1855,6 +2507,62 @@ export interface components {
             /** Speed */
             speed: number;
         };
+        /** SmileyStyleDoc */
+        SmileyStyleDoc: {
+            /**
+             * Bg Color
+             * @default #f5f5f5
+             */
+            bg_color: string;
+            /**
+             * Eye Shape
+             * @default oval
+             * @enum {string}
+             */
+            eye_shape: "circle" | "oval" | "arc" | "dot";
+            /**
+             * Stroke Color
+             * @default #222222
+             */
+            stroke_color: string;
+            /**
+             * Stroke Width
+             * @default 5
+             */
+            stroke_width: number;
+        };
+        /** SpeedBumpDoc */
+        SpeedBumpDoc: {
+            /**
+             * Height Mm
+             * @default 15
+             */
+            height_mm: number;
+            /**
+             * Orientation
+             * @default E-W
+             * @enum {string}
+             */
+            orientation: "N-S" | "E-W";
+        };
+        /** StartDoc */
+        StartDoc: {
+            /**
+             * Col
+             * @default 0
+             */
+            col: number;
+            /**
+             * Heading Deg
+             * @default 0
+             */
+            heading_deg: number;
+            /**
+             * Row
+             * @default 0
+             */
+            row: number;
+        };
         /** StreamAckMsg */
         StreamAckMsg: {
             /** Seq */
@@ -1956,6 +2664,50 @@ export interface components {
             /** Topic */
             topic: string;
         };
+        /** TileDoc */
+        TileDoc: {
+            /** Col */
+            col: number;
+            /**
+             * Debris
+             * @default false
+             */
+            debris: boolean;
+            /**
+             * Elevation Mm
+             * @description null = the level's elevation
+             */
+            elevation_mm?: number | null;
+            /**
+             * Hazard Zone
+             * @default false
+             */
+            hazard_zone: boolean;
+            /**
+             * Layer
+             * @description Storage layer when it differs from the level (2027 ramps overlay a ground tile at 100+level)
+             */
+            layer?: number | null;
+            /**
+             * Level
+             * @description Floor level (elevation_level)
+             * @default 0
+             */
+            level: number;
+            /** Obstacles */
+            obstacles?: components["schemas"]["ObstacleDoc"][];
+            ramp?: components["schemas"]["RampDoc"] | null;
+            /** Row */
+            row: number;
+            speed_bump?: components["schemas"]["SpeedBumpDoc"] | null;
+            /**
+             * Surface
+             * @default standard
+             * @enum {string}
+             */
+            surface: "standard" | "silver" | "blue" | "black" | "red" | "ramp";
+            walls?: components["schemas"]["WallsDoc"];
+        };
         /** TopicMsg */
         TopicMsg: {
             /** Data */
@@ -1991,11 +2743,110 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** VictimDoc */
+        VictimDoc: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "smiley" | "cognitive";
+            /** Col */
+            col: number;
+            /**
+             * Diameter Mm
+             * @default 40
+             */
+            diameter_mm: number;
+            /** Id */
+            id: string;
+            /**
+             * Level
+             * @default 0
+             */
+            level: number;
+            /**
+             * Offset Y Mm
+             * @default 0
+             */
+            offset_y_mm: number;
+            /**
+             * Protrusion Mm
+             * @default 1.2
+             */
+            protrusion_mm: number;
+            /**
+             * Rings
+             * @description Hex colours outer to inner (cognitive)
+             */
+            rings?: string[];
+            /**
+             * Rotation Deg
+             * @default 0
+             */
+            rotation_deg: number;
+            /** Row */
+            row: number;
+            /**
+             * Scale
+             * @default 1
+             */
+            scale: number;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "N" | "E" | "S" | "W";
+            style?: components["schemas"]["SmileyStyleDoc"];
+            /**
+             * Subtype
+             * @description smiley: happy|sad|neutral|fake_*; cognitive: harmed|stable|unharmed|fake_*
+             */
+            subtype: string;
+            wall_pos?: components["schemas"]["WallPosDoc"];
+        };
+        /** WallPosDoc */
+        WallPosDoc: {
+            /**
+             * X
+             * @description Along the wall, 0 = left edge, 1 = right edge (seen from inside)
+             * @default 0.5
+             */
+            x: number;
+            /**
+             * Y
+             * @description Height on the wall, 0 = floor line, 1 = top; null = default
+             * @default 0.64
+             */
+            y: number | null;
+        };
         /**
          * WallPreset
          * @enum {string}
          */
         WallPreset: "white_plywood" | "raw_plywood" | "melamine" | "plaster";
+        /** WallsDoc */
+        WallsDoc: {
+            /**
+             * E
+             * @default false
+             */
+            E: boolean;
+            /**
+             * N
+             * @default false
+             */
+            N: boolean;
+            /**
+             * S
+             * @default false
+             */
+            S: boolean;
+            /**
+             * W
+             * @default false
+             */
+            W: boolean;
+        };
         /**
          * WsSchema
          * @description Pulls every WebSocket model into OpenAPI components (``GET /api/_schema/ws``).
@@ -2826,6 +3677,242 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_maze_api_maze_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MazeState"];
+                };
+            };
+        };
+    };
+    put_maze_api_maze_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MazePut"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MazeApplyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_api_maze_export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MazeExport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MazeExportResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_api_maze_generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MazeGenerate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    job_result_api_maze_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MazeJobResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    load_api_maze_load_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MazePath"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_api_maze_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MazeValidate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MazeIssues"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_mazes_api_mazes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MazeList"];
                 };
             };
         };
