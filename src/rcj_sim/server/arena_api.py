@@ -48,6 +48,25 @@ CALL_TIMEOUT_S = 15.0
 _NEW_LIGHT = dict(intensity=2.4, size=0.8)
 
 
+def build_replay_status(engine: Engine, a: AppContext) -> ReplayStatus:
+    frames = a.robot.replay_frames
+    idx = max(0, min(engine.replay_idx, len(frames) - 1)) if frames else 0
+    return ReplayStatus(
+        loaded=bool(frames), playing=bool(engine.replay_playing and frames), idx=idx, length=len(frames),
+        time_s=float(frames[idx].sim_time_s) if frames else 0.0,
+    )
+
+
+def install_replay(engine: Engine, a: AppContext, frames: list[ReplayFrame], play: bool) -> ReplayStatus:
+    """Make ``frames`` the live arena replay (engine thread)."""
+    a.robot.auto_explore = False
+    a.robot.replay_frames = list(frames)
+    engine.replay_idx = 0
+    engine.replay_playing = play
+    a.robot.apply_replay_frame(0)
+    return build_replay_status(engine, a)
+
+
 def register_arena(
     app: FastAPI, engine: Engine, settings: SettingsStore, file_roots: Callable[[], list[Path]]
 ) -> None:
@@ -234,12 +253,7 @@ def register_arena(
     # -- replay ------------------------------------------------------------------------------------
 
     def replay_status(a: AppContext) -> ReplayStatus:
-        frames = a.robot.replay_frames
-        idx = max(0, min(engine.replay_idx, len(frames) - 1)) if frames else 0
-        return ReplayStatus(
-            loaded=bool(frames), playing=bool(engine.replay_playing and frames), idx=idx, length=len(frames),
-            time_s=float(frames[idx].sim_time_s) if frames else 0.0,
-        )
+        return build_replay_status(engine, a)
 
     @app.get("/api/arena/replay", response_model=ReplayStatus)
     def replay_get() -> ReplayStatus:
@@ -249,15 +263,8 @@ def register_arena(
     def replay_load(body: ReplayLoad) -> ReplayStatus:
         """Load recorded frames as the replay (an eval run's ``replay.npz`` goes through this in the eval chunk)."""
 
-        def f(a: AppContext) -> ReplayStatus:
-            a.robot.auto_explore = False
-            a.robot.replay_frames = [ReplayFrame(**fr.model_dump()) for fr in body.frames]
-            engine.replay_idx = 0
-            engine.replay_playing = body.play
-            a.robot.apply_replay_frame(0)
-            return replay_status(a)
-
-        return call(f)
+        frames = [ReplayFrame(**fr.model_dump()) for fr in body.frames]
+        return call(lambda a: install_replay(engine, a, frames, body.play))
 
     @app.delete("/api/arena/replay", response_model=ReplayStatus)
     def replay_clear() -> ReplayStatus:

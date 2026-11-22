@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
 
 from .runs import RunRecord, RunStore
@@ -52,3 +53,15 @@ def register_runs(app: FastAPI, store: RunStore) -> None:
         _get(run_id)
         rows, nxt = store.metrics(run_id, max(0, since))
         return RunMetricsResponse(id=run_id, metrics=rows, next=nxt)
+
+    @app.get("/api/runs/{run_id}/artifacts/{path:path}", response_class=FileResponse, responses={200: {"content": {"application/octet-stream": {}}}})
+    def run_artifact(run_id: str, path: str) -> FileResponse:
+        """Serve one file from ``runs/<id>/artifacts/`` (the path may not leave that directory)."""
+        _get(run_id)
+        root = (store.run_dir(run_id) / "artifacts").resolve()
+        if not path or "\x00" in path:
+            raise HTTPException(404, "no such artifact")
+        p = (root / path).resolve()
+        if not p.is_relative_to(root) or not p.is_file():
+            raise HTTPException(404, "no such artifact")
+        return FileResponse(p, headers={"Cache-Control": "private, max-age=3600"})
