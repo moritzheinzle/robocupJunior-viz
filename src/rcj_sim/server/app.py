@@ -26,6 +26,8 @@ from .data_api import register_data
 from .data_generate import register_data_generate
 from .datasets_api import register_datasets
 from .eval_api import register_eval
+from .tester_api import register_tester
+from .train_api import register_train
 from .maze_api import register_maze
 from .arena_apply import install_arena_settings
 from .settings import SettingsStore
@@ -73,7 +75,7 @@ def create_app(
         r = spec.run
         if r is None:
             return None
-        return runs.create(r.kind, r.name or spec.title, config=r.config or spec.params, parents=r.parents)
+        return runs.create(r.kind, r.name or spec.title, config=r.config or spec.params, parents=r.parents, inputs=r.inputs)
 
     engine.jobs.run_factory = run_factory
 
@@ -127,7 +129,9 @@ def create_app(
     register_arena(app, engine, settings, allowed_roots)
     register_data(app, engine, settings)
     register_data_generate(app, engine, settings)
-    register_datasets(app, engine)
+    dataset_store = register_datasets(app, engine)
+    register_train(app, engine, settings, runs)
+    register_tester(app, engine, runs, dataset_store)
     register_maze(app, engine, settings, state_dir, allowed_roots)
     register_runs(app, runs)
     register_eval(app, engine, runs)
