@@ -7,7 +7,7 @@ The core configs (``dataset/variance.py``) stay pydantic-free; :func:`studio_con
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -94,8 +94,79 @@ class StudioSettings(_Dto):
     smiley: SmileyStyleSettings = Field(default_factory=SmileyStyleSettings)
 
 
+class GenMode(StrEnum):
+    fast2d = "fast2d"
+    pbr3d = "pbr3d"
+
+
+class GenFormat(StrEnum):
+    """One field for the output format (replaces the ImGui ``dataset_fast2d_bw`` / ``dataset_gt_bw`` pair)."""
+
+    gray = "gray"
+    otsu = "otsu"
+
+
+class RoiMode(StrEnum):
+    vision_iou = "vision_iou"  # Vision ROI + IoU check
+    ground_truth = "ground_truth"  # ground-truth 3D ROI (jittered)
+    vision = "vision"  # Vision ROI, no IoU
+
+
+class Difficulty(StrEnum):
+    off = "off"
+    easy = "easy"
+    medium = "medium"
+    hard = "hard"
+
+
+ROI_MODE_INDEX = {RoiMode.vision_iou: 0, RoiMode.ground_truth: 1, RoiMode.vision: 2}
+_MODE_LABELS = {"fast2d": "Fast Synthetic 2D (no 3D/ROI)", "pbr3d": "3D PBR + Fisheye/ROI"}
+_FORMAT_LABELS = {"gray": "Grayscale", "otsu": "Otsu BW"}
+_ROI_LABELS = {"vision_iou": "Vision ROI + IoU check", "ground_truth": "Ground-truth 3D ROI", "vision": "Vision ROI (no IoU)"}
+_DIFF_LABELS = {"off": "Off (manual)", "easy": "Easy", "medium": "Medium", "hard": "Hard"}
+
+
+class GenerateSettings(_Dto):
+    """``data.generate``: everything the dataset generator needs (the smiley style comes from ``data.studio.smiley``,
+    pose/lighting/noise variance of the 3D mode from ``data.studio``: one config, both modes)."""
+
+    mode: GenMode = Field(GenMode.fast2d, json_schema_extra={"enum_labels": _MODE_LABELS})
+    out_dir: str = Field("datasets/smiley_32x32", min_length=1, max_length=256)  # relative to the project root
+    append: bool = False
+    classes_preset: int = Field(
+        1, ge=0, le=len(SYNTH_CLASS_PRESETS) - 1, json_schema_extra=_ui(1, enum_labels=_CLASS_LABELS)
+    )
+    group_unknown: bool = True  # group fakes / FP crops into the "unknown" class
+    size: Literal[32, 64] = Field(32, json_schema_extra={"unit": "px"})
+    format: GenFormat = Field(GenFormat.gray, json_schema_extra={"enum_labels": _FORMAT_LABELS})
+    samples: int = Field(200, ge=1, le=100000, json_schema_extra=_ui(10))
+    seed: int = Field(123, ge=0, le=2**31 - 1)
+    # fast2d: style and camera/sensor realism
+    white_outside: bool = True
+    fake_white_ratio: float = Field(0.40, ge=0.0, le=1.0, json_schema_extra=_ui(0.01))
+    rim_pad_min: float = Field(1.04, ge=1.0, le=1.25, json_schema_extra=_ui(0.01, "x"))
+    rim_pad_max: float = Field(1.16, ge=1.0, le=1.35, json_schema_extra=_ui(0.01, "x"))
+    persp_deg: float = Field(20.0, ge=0.0, le=45.0, json_schema_extra=_ui(1, "deg"))
+    blur_prob: float = Field(0.30, ge=0.0, le=1.0, json_schema_extra=_ui(0.01))
+    noise_max: float = Field(8.0, ge=0.0, le=25.0, json_schema_extra=_ui(0.1))
+    jpeg_min: int = Field(60, ge=30, le=100, json_schema_extra=_ui(1, "q"))
+    gain_min: float = Field(0.75, ge=0.45, le=1.2, json_schema_extra=_ui(0.01, "x"))
+    gain_max: float = Field(1.25, ge=0.8, le=1.6, json_schema_extra=_ui(0.01, "x"))
+    # pbr3d: scene, ROI and curriculum
+    category: VictimCategory = Field(VictimCategory.all, json_schema_extra={"enum_labels": _CATEGORY_LABELS})
+    studio_3tile: bool = False  # isolated 3-tile PBR studio instead of the maze
+    vary_image: bool = True  # randomize the victim decal after every sample
+    include_wall_fakes: bool = False  # 3D wall fakes (rendered decoys)
+    roi_mode: RoiMode = Field(RoiMode.vision_iou, json_schema_extra={"enum_labels": _ROI_LABELS})
+    roi_script: str = "active"  # see GET /api/data/roi-scripts
+    save_fp: bool = True  # save stray ROIs as background_fp / unknown
+    difficulty: Difficulty = Field(Difficulty.off, json_schema_extra={"enum_labels": _DIFF_LABELS})
+    curriculum_seed: int | None = Field(None, ge=0, le=2**31 - 1)  # None: follows ``seed``
+
+
 class DataSettings(_Dto):
     studio: StudioSettings = Field(default_factory=StudioSettings)
+    generate: GenerateSettings = Field(default_factory=GenerateSettings)
 
 
 def _fill(dto: BaseModel, obj: Any) -> Any:
@@ -202,3 +273,84 @@ class VictimPresetNames(BaseModel):
 
 class VictimPresetSave(BaseModel):
     name: str = Field(min_length=1, max_length=64)
+
+
+# -- generation presets + ROI scripts --------------------------------------------------------------------------
+
+
+class GenPresetInfo(BaseModel):
+    name: str
+    builtin: bool  # built-ins (DATASET_GEN_PRESETS) cannot be saved over or deleted
+    mode: GenMode | None = None
+
+
+class GenPresets(BaseModel):
+    presets: list[GenPresetInfo]
+
+
+class GenPresetSave(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+
+
+class GenPresetApplied(BaseModel):
+    """What applying a preset changed: ``data.generate`` and the smiley style in ``data.studio.smiley``."""
+
+    generate: GenerateSettings
+    smiley: SmileyStyleSettings
+
+
+class RoiScript(BaseModel):
+    id: str  # value for ``data.generate.roi_script``: "active", "preset:<name>" or "file:<name>.json"
+    label: str
+    kind: str  # active | preset | file
+
+
+class RoiScripts(BaseModel):
+    scripts: list[RoiScript]
+
+
+# -- dataset explorer ------------------------------------------------------------------------------------------
+
+
+class DatasetInfo(BaseModel):
+    name: str
+    rev: str  # changes whenever the dataset files are rewritten; pass it back to relabel/delete
+    count: int
+    classes: dict[str, int]
+    size: list[int] | None = None  # [height, width] of the samples
+    bytes: int
+    has_npz: bool
+    has_metadata: bool
+    modified: float
+
+
+class SampleRow(BaseModel):
+    id: int
+    file: str
+    label: str
+    meta: dict[str, Any]
+
+
+class SamplePage(BaseModel):
+    name: str
+    rev: str
+    total: int  # samples matching the filter
+    offset: int
+    limit: int
+    samples: list[SampleRow]
+
+
+class RelabelBody(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=200000)
+    label: str = Field(min_length=1, max_length=64)
+    rev: str | None = None
+
+
+class DeleteBody(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=200000)
+    rev: str | None = None
+
+
+class MutationResult(BaseModel):
+    changed: int
+    dataset: DatasetInfo
