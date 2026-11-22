@@ -11,7 +11,9 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 from typing import Any, Callable
@@ -422,36 +424,47 @@ def export_tiny_cnn_onnx(
     arch: str = "tiny",
     preprocess: str = "gray",
 ) -> Path:
-    """Export trained CNN to ONNX (dynamic batch) and sidecar labels JSON, verified with cv2.dnn."""
+    """Export trained CNN to ONNX (dynamic batch) and sidecar labels JSON, verified with cv2.dnn.
+
+    The files are built and verified in a hidden staging directory next to ``out_onnx`` and only then moved into place,
+    so a failed export or a killed training process never damages an existing model.
+    """
     import torch
 
     model_cpu = model.to("cpu").eval()
     out_onnx.parent.mkdir(parents=True, exist_ok=True)
     dummy = torch.randn(1, 1, input_size, input_size, dtype=torch.float32)
-    torch.onnx.export(
-        model_cpu,
-        dummy,
-        str(out_onnx),
-        input_names=["input"],
-        output_names=["logits"],
-        dynamic_axes={"input": {0: "batch"}, "logits": {0: "batch"}},
-        opset_version=13,
-        do_constant_folding=True,
-        dynamo=False,
-    )
-    labels_path = out_onnx.with_suffix(".labels.json")
-    labels_path.write_text(
-        json.dumps(
-            {"classes": classes, "input_size": int(input_size), "arch": arch, "preprocess": preprocess},
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
-    net = cv2.dnn.readNetFromONNX(str(out_onnx))
-    net.setInput(np.zeros((1, 1, input_size, input_size), dtype=np.float32))
-    out = net.forward()
-    if out.shape[-1] != len(classes):
-        raise RuntimeError(f"ONNX output shape mismatch: {out.shape} vs {len(classes)} classes")
+    stage = Path(tempfile.mkdtemp(prefix=".export-", dir=out_onnx.parent))
+    try:
+        staged_onnx = stage / out_onnx.name
+        torch.onnx.export(
+            model_cpu,
+            dummy,
+            str(staged_onnx),
+            input_names=["input"],
+            output_names=["logits"],
+            dynamic_axes={"input": {0: "batch"}, "logits": {0: "batch"}},
+            opset_version=13,
+            do_constant_folding=True,
+            dynamo=False,
+        )
+        staged_labels = staged_onnx.with_suffix(".labels.json")
+        staged_labels.write_text(
+            json.dumps(
+                {"classes": classes, "input_size": int(input_size), "arch": arch, "preprocess": preprocess},
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        net = cv2.dnn.readNetFromONNX(str(staged_onnx))
+        net.setInput(np.zeros((1, 1, input_size, input_size), dtype=np.float32))
+        out = net.forward()
+        if out.shape[-1] != len(classes):
+            raise RuntimeError(f"ONNX output shape mismatch: {out.shape} vs {len(classes)} classes")
+        os.replace(staged_onnx, out_onnx)
+        os.replace(staged_labels, out_onnx.with_suffix(".labels.json"))
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
     return out_onnx
 
 
@@ -521,7 +534,265 @@ def benchmark_onnx_on_arrays(
     }
 
 
+# ---------------------------------------------------------------------------
+# Pure training core (no UI state, no thread): used by the ImGui adapter and the web process job
+# ---------------------------------------------------------------------------
+
+Emit = Callable[..., None]  # emit(kind, payload): kinds progress / log / metric / detail (see server/jobs.py)
+
+
+@dataclass
+class TrainConfig:
+    """Everything one training run needs. Plain data, so it pickles into a spawned child process."""
+
+    dataset_dir: str = "datasets/smiley_32x32"
+    out_onnx: str = "models/smiley_32x32.onnx"
+    input_size: int = 64
+    arch: str = "resnet_tiny"  # MODEL_REGISTRY key
+    preprocess: str = "gray"  # gray | otsu
+    epochs: int = 25
+    batch_size: int = 64
+    lr: float = 1.5e-3
+    augment: bool = True
+    real_cam_aug: bool = True
+    class_weights: bool = True
+    patience: int = 0  # early stop; 0 = off
+    num_workers: int | None = None
+    val_frac: float = 0.2
+    seed: int = 42
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> TrainConfig:
+        known = cls.__dataclass_fields__
+        return cls(**{k: v for k, v in d.items() if k in known})
+
+
+@dataclass
+class TrainResult:
+    cancelled: bool = False
+    classes: list[str] = field(default_factory=list)
+    out_onnx: str = ""
+    arch: str = ""
+    preprocess: str = "gray"
+    input_size: int = 0
+    device: str = "cpu"
+    n_train: int = 0
+    n_val: int = 0
+    epochs_run: int = 0
+    best_val_acc: float = 0.0
+    stop_msg: str = ""
+    param_count: int = 0
+    onnx_kb: float = 0.0
+    accuracy: float = 0.0
+    macro_f1: float = 0.0
+    ms_per_roi: float = 0.0
+    elapsed_s: float = 0.0
+    per_class: list[dict[str, Any]] = field(default_factory=list)
+    confusion: list[list[int]] = field(default_factory=list)
+
+    def summary(self) -> dict[str, Any]:
+        """JSON-able run summary (everything but the matrices, which live in artifacts)."""
+        d = {k: v for k, v in self.__dict__.items() if k not in ("per_class", "confusion")}
+        d["classes"] = list(self.classes)
+        return d
+
+
+def train_cnn(cfg: TrainConfig, emit: Emit, cancel_evt: Any, run_dir: Path | None = None) -> TrainResult:
+    """Train, export ONNX to ``cfg.out_onnx`` and benchmark. Pure: progress goes through ``emit``, cancellation is
+    polled on ``cancel_evt.is_set()`` (per batch). With ``run_dir`` the artifacts ``model.onnx``, ``labels.json``,
+    ``confusion.json``, ``per_class.json`` and ``bench.json`` are written into ``<run_dir>/artifacts``.
+
+    Emitted: ``progress {frac,text}``, ``log {line,level}``, ``detail {phase,epoch,epochs,batch,batches,eta_s,...}``
+    and ``metric`` rows ``event=epoch`` (epoch, train/val loss+acc, lr, elapsed_s) and one final ``event=final``
+    (accuracy, per-class f1, params, size, latency).
+    """
+    import multiprocessing
+
+    import torch
+    import torch.nn as nn
+    from torch.utils.data import DataLoader
+
+    arch_spec = get_model_spec(cfg.arch)
+    in_sz = int(cfg.input_size)
+    prep = "otsu" if str(cfg.preprocess).lower() == "otsu" else "gray"
+    epochs = max(1, int(cfg.epochs))
+    batch = max(1, int(cfg.batch_size))
+    ds_dir, out_onnx = Path(cfg.dataset_dir), Path(cfg.out_onnx)
+
+    def log(line: str, level: str = "info") -> None:
+        emit("log", {"line": line, "level": level})
+
+    emit("progress", {"frac": 0.0, "text": "Loading dataset"})
+    x, y, classes = load_dataset_arrays(ds_dir, input_size=in_sz, preprocess=prep)
+    tr_idx, va_idx = _stratified_split(y, val_frac=cfg.val_frac, seed=cfg.seed)
+    tr_ds = _ArrayDataset(x[tr_idx], y[tr_idx], augment=cfg.augment, real_cam_aug=cfg.real_cam_aug, seed=cfg.seed)
+    va_ds = _ArrayDataset(x[va_idx], y[va_idx], augment=False)
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if cfg.num_workers is not None:
+        n_workers = max(0, int(cfg.num_workers))
+    else:
+        n_workers = min(4, os.cpu_count() or 1) if len(tr_ds) >= 512 else 0
+    if multiprocessing.current_process().daemon:
+        n_workers = 0  # daemonic processes (the web job child) may not have children
+    dl_kwargs: dict[str, Any] = {"batch_size": batch, "num_workers": n_workers, "pin_memory": device.type == "cuda"}
+    if n_workers > 0:
+        dl_kwargs["multiprocessing_context"] = "spawn"
+    tr_loader = DataLoader(tr_ds, shuffle=True, **dl_kwargs)
+    va_loader = DataLoader(va_ds, shuffle=False, **dl_kwargs)
+
+    model = arch_spec.builder(len(classes), in_sz).to(device)
+    param_count = sum(p.numel() for p in model.parameters())
+    opt = torch.optim.AdamW(model.parameters(), lr=float(cfg.lr), weight_decay=1e-4)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
+    weight_t: torch.Tensor | None = None
+    if cfg.class_weights and len(classes) > 1:
+        counts = np.maximum(np.bincount(y[tr_idx], minlength=len(classes)).astype(np.float32), 1.0)
+        w = np.clip(counts.sum() / (len(classes) * counts), 0.3, 4.0)
+        weight_t = torch.from_numpy(w).to(device)
+    crit = nn.CrossEntropyLoss(weight=weight_t, label_smoothing=0.05)
+
+    res = TrainResult(
+        classes=classes, out_onnx=str(out_onnx), arch=arch_spec.key, preprocess=prep, input_size=in_sz,
+        device=device.type, n_train=len(tr_idx), n_val=len(va_idx), param_count=param_count,
+    )
+    log(f"Training {arch_spec.key} on {device.type.upper()} ({len(tr_idx)} train / {len(va_idx)} val, {len(classes)} classes)")
+
+    best_state: dict[str, Any] | None = None
+    best_val_acc = 0.0
+    no_imp = 0
+    t_start = time.perf_counter()
+    last_detail = 0.0
+    n_batches = max(1, len(tr_loader))
+
+    def detail(phase: str, ep: int, b: int, force: bool = False, **extra: Any) -> None:
+        nonlocal last_detail
+        now = time.perf_counter()
+        if not force and now - last_detail < 0.1:
+            return
+        last_detail = now
+        elapsed = now - t_start
+        done = (ep - 1) + b / n_batches
+        eta = elapsed / done * (epochs - done) if done > 0 else 0.0
+        emit("detail", {"phase": phase, "epoch": ep, "epochs": epochs, "batch": b, "batches": n_batches,
+                        "elapsed_s": round(elapsed, 2), "eta_s": round(max(eta, 0.0), 1), **extra})
+
+    for ep in range(1, epochs + 1):
+        if cancel_evt.is_set():
+            res.cancelled = True
+            return res
+        model.train()
+        loss_sum, tr_corr, n_tr = 0.0, 0, 0
+        lr_now = float(opt.param_groups[0]["lr"])
+        for bi, (xb, yb) in enumerate(tr_loader, 1):
+            if cancel_evt.is_set():
+                res.cancelled = True
+                return res
+            xb, yb = xb.to(device), yb.to(device)
+            opt.zero_grad(set_to_none=True)
+            logits = model(xb)
+            loss = crit(logits, yb)
+            loss.backward()
+            opt.step()
+            loss_sum += float(loss.item()) * len(yb)
+            tr_corr += int((logits.argmax(dim=1) == yb).sum().item())
+            n_tr += len(yb)
+            detail("train", ep, bi, train_loss=loss_sum / max(n_tr, 1))
+        sched.step()
+
+        model.eval()
+        val_loss_sum, correct, total_v = 0.0, 0, 0
+        with torch.no_grad():
+            for xb, yb in va_loader:
+                xb, yb = xb.to(device), yb.to(device)
+                v_logits = model(xb)
+                val_loss_sum += float(crit(v_logits, yb).item()) * len(yb)
+                correct += int((v_logits.argmax(dim=1) == yb).sum().item())
+                total_v += len(yb)
+        tr_loss, va_loss = loss_sum / max(n_tr, 1), val_loss_sum / max(total_v, 1)
+        tr_acc, va_acc = tr_corr / max(n_tr, 1), correct / max(total_v, 1)
+        elapsed = time.perf_counter() - t_start
+
+        stop_msg = ""
+        if va_acc > best_val_acc + 1e-4:
+            best_val_acc, no_imp = va_acc, 0
+            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        else:
+            no_imp += 1
+            if best_state is None:
+                best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+            if cfg.patience > 0 and no_imp >= cfg.patience:
+                stop_msg = f"Early-stopped at epoch {ep} (Best Val {best_val_acc * 100:.1f}%)"
+
+        res.epochs_run, res.best_val_acc, res.stop_msg = ep, best_val_acc, stop_msg
+        emit("metric", {"event": "epoch", "epoch": ep, "epochs": epochs, "train_loss": tr_loss, "val_loss": va_loss,
+                        "train_acc": tr_acc, "val_acc": va_acc, "lr": lr_now, "elapsed_s": round(elapsed, 2)})
+        emit("progress", {"frac": ep / epochs, "text": f"epoch {ep}/{epochs}  val {va_acc * 100:.1f}%"})
+        detail("val", ep, n_batches, force=True, train_loss=tr_loss, val_loss=va_loss, val_acc=va_acc, best_val_acc=best_val_acc)
+        if stop_msg:
+            log(stop_msg)
+            break
+
+    if cancel_evt.is_set():
+        res.cancelled = True
+        return res
+    emit("detail", {"phase": "export", "epoch": res.epochs_run, "epochs": epochs, "batch": 0, "batches": n_batches,
+                    "elapsed_s": round(time.perf_counter() - t_start, 2), "eta_s": 0.0})
+    emit("progress", {"frac": 1.0, "text": "Exporting ONNX"})
+    if best_state is not None:
+        model.load_state_dict(best_state)
+    export_tiny_cnn_onnx(model, out_onnx, classes, in_sz, arch=arch_spec.key, preprocess=prep)
+    res.onnx_kb = out_onnx.stat().st_size / 1024.0
+    bench = benchmark_onnx_on_arrays(out_onnx, x[va_idx], y[va_idx], classes, in_sz)
+    res.accuracy, res.ms_per_roi = float(bench["accuracy"]), float(bench["ms_per_roi"])
+    res.per_class, res.confusion = bench["per_class"], bench["confusion"]
+    res.macro_f1 = float(np.mean([r["f1"] for r in res.per_class])) if res.per_class else 0.0
+    res.elapsed_s = round(time.perf_counter() - t_start, 2)
+    emit("metric", {"event": "final", "accuracy": res.accuracy, "macro_f1": res.macro_f1, "ms_per_roi": res.ms_per_roi,
+                    "params": param_count, "onnx_kb": res.onnx_kb, "best_val_acc": best_val_acc,
+                    "f1": {r["class"]: r["f1"] for r in res.per_class}})
+    log(f"Exported {out_onnx} (val acc {res.accuracy * 100:.1f}%, {res.ms_per_roi:.2f} ms/ROI, {res.onnx_kb:.1f} KB)")
+    if run_dir is not None:
+        _write_train_artifacts(Path(run_dir) / "artifacts", out_onnx, res)
+    return res
+
+
+def _write_train_artifacts(art: Path, out_onnx: Path, res: TrainResult) -> None:
+    art.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(out_onnx, art / "model.onnx")
+    shutil.copy2(out_onnx.with_suffix(".labels.json"), art / "labels.json")  # classes, input_size, arch, preprocess
+
+    def dump(name: str, obj: Any) -> None:
+        (art / name).write_text(json.dumps(obj, indent=2) + "\n", encoding="utf-8")
+
+    dump("confusion.json", {"classes": res.classes, "matrix": res.confusion})
+    dump("per_class.json", res.per_class)
+    dump("bench.json", {
+        "params": res.param_count, "onnx_kb": round(res.onnx_kb, 2), "ms_per_roi": res.ms_per_roi, "accuracy": res.accuracy,
+        "macro_f1": res.macro_f1, "n_val": res.n_val, "device": res.device, "input_size": res.input_size, "arch": res.arch,
+    })
+
+
+def run_train(params: dict[str, Any], emit: Emit, cancel_evt: Any) -> dict[str, Any]:
+    """Process-executor entry (``fn(params, emit, cancel_evt)``): ``params["cfg"]`` is a :class:`TrainConfig` dict,
+    ``_run_dir`` is added by the job manager when the job records a run."""
+    run_dir = params.get("_run_dir")
+    res = train_cnn(TrainConfig.from_dict(params["cfg"]), emit, cancel_evt, Path(run_dir) if run_dir else None)
+    return {"cancelled": True} if res.cancelled else res.summary()
+
+
+class _StateCancel:
+    """``cancel_evt`` adapter over ``TrainState.cancel_requested`` for the ImGui path."""
+
+    def __init__(self, state: TrainState) -> None:
+        self._s = state
+
+    def is_set(self) -> bool:
+        return self._s.cancel_requested
+
+
 def start_cnn_training(state: TrainState, root_dir: Path) -> None:
+    """ImGui adapter: run :func:`train_cnn` on a thread and mirror its events into ``state``."""
     with state._lock:
         if state.training:
             return
@@ -529,184 +800,70 @@ def start_cnn_training(state: TrainState, root_dir: Path) -> None:
         state.cancel_requested = False
         state.progress = 0.0
         state.epoch = 0
-        state.train_loss = 0.0
-        state.val_loss = 0.0
-        state.train_acc = 0.0
-        state.val_acc = 0.0
-        state.best_val_acc = 0.0
-        state.elapsed_s = 0.0
-        state.eta_s = 0.0
+        state.train_loss = state.val_loss = state.train_acc = state.val_acc = state.best_val_acc = 0.0
+        state.elapsed_s = state.eta_s = 0.0
         state.param_count = 0
         state.onnx_size_kb = 0.0
-        state.per_class_rows.clear()
-        state.train_loss_hist.clear()
-        state.val_loss_hist.clear()
-        state.train_acc_hist.clear()
-        state.val_acc_hist.clear()
-        state.confusion_matrix.clear()
-        state.confusion_classes.clear()
+        for lst in (state.per_class_rows, state.train_loss_hist, state.val_loss_hist, state.train_acc_hist,
+                    state.val_acc_hist, state.confusion_matrix, state.confusion_classes):
+            lst.clear()
         state.bench_summary = ""
         state.status_msg = "Loading dataset..."
-
         ds_dir = Path(state.dataset_dir.strip())
-        if not ds_dir.is_absolute():
-            ds_dir = root_dir / ds_dir
         out_onnx = Path(state.out_onnx.strip())
-        if not out_onnx.is_absolute():
-            out_onnx = root_dir / out_onnx
-        in_sz = state.input_size
-        arch_spec = get_model_spec(state.arch_idx)
-        arch_name = arch_spec.key
-        prep_name = "otsu" if state.preprocess_idx == 1 else "gray"
-        cfg_epochs = max(1, int(state.epochs))
-        cfg_batch = max(8, int(state.batch_size))
-        cfg_lr = float(state.lr)
-        cfg_aug = bool(state.augment)
-        cfg_real_cam_aug = bool(state.real_cam_aug)
-        cfg_class_weights = bool(state.use_class_weights)
-        cfg_patience = int(state.early_stop_patience)
-        cfg_num_workers = state.num_workers
+        cfg = TrainConfig(
+            dataset_dir=str(ds_dir if ds_dir.is_absolute() else root_dir / ds_dir),
+            out_onnx=str(out_onnx if out_onnx.is_absolute() else root_dir / out_onnx),
+            input_size=state.input_size,
+            arch=get_model_spec(state.arch_idx).key,
+            preprocess="otsu" if state.preprocess_idx == 1 else "gray",
+            epochs=max(1, int(state.epochs)),
+            batch_size=max(8, int(state.batch_size)),
+            lr=float(state.lr),
+            augment=bool(state.augment),
+            real_cam_aug=bool(state.real_cam_aug),
+            class_weights=bool(state.use_class_weights),
+            patience=int(state.early_stop_patience),
+            num_workers=state.num_workers,
+        )
+
+    def emit(kind: str, payload: Any = None) -> None:
+        if kind == "log" and payload.get("line", "").startswith("Training "):
+            with state._lock:
+                state.status_msg = payload["line"]
+        elif kind == "metric" and payload.get("event") == "epoch":
+            with state._lock:
+                ep = int(payload["epoch"])
+                state.epoch = ep
+                state.train_loss, state.val_loss = payload["train_loss"], payload["val_loss"]
+                state.train_acc, state.val_acc = payload["train_acc"], payload["val_acc"]
+                state.best_val_acc = max(state.best_val_acc, payload["val_acc"])
+                state.elapsed_s = payload["elapsed_s"]
+                state.eta_s = (state.elapsed_s / ep) * max(0, cfg.epochs - ep)
+                state.progress = ep / float(cfg.epochs)
+                state.train_loss_hist.append(payload["train_loss"])
+                state.val_loss_hist.append(payload["val_loss"])
+                state.train_acc_hist.append(payload["train_acc"])
+                state.val_acc_hist.append(payload["val_acc"])
 
     def _worker() -> None:
         try:
-            import torch
-            import torch.nn as nn
-            from torch.utils.data import DataLoader
-
-            x, y, classes = load_dataset_arrays(ds_dir, input_size=in_sz, preprocess=prep_name)
-            tr_idx, va_idx = _stratified_split(y, val_frac=0.2, seed=42)
-            tr_ds = _ArrayDataset(
-                x[tr_idx], y[tr_idx],
-                augment=cfg_aug,
-                real_cam_aug=cfg_real_cam_aug,
-                seed=42,
-            )
-            va_ds = _ArrayDataset(x[va_idx], y[va_idx], augment=False)
-
-            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-            if cfg_num_workers is not None:
-                n_workers = max(0, int(cfg_num_workers))
-            else:
-                n_workers = min(4, os.cpu_count() or 1) if len(tr_ds) >= 512 else 0
-
-            dl_kwargs: dict[str, Any] = {
-                "batch_size": cfg_batch,
-                "num_workers": n_workers,
-                "pin_memory": device.type == "cuda",
-            }
-            if n_workers > 0:
-                dl_kwargs["multiprocessing_context"] = "spawn"
-
-            tr_loader = DataLoader(tr_ds, shuffle=True, **dl_kwargs)
-            va_loader = DataLoader(va_ds, shuffle=False, **dl_kwargs)
-
-            model = arch_spec.builder(len(classes), in_sz).to(device)
-            param_count = sum(p.numel() for p in model.parameters())
-            opt = torch.optim.AdamW(model.parameters(), lr=cfg_lr, weight_decay=1e-4)
-            sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=cfg_epochs)
-            weight_t: torch.Tensor | None = None
-            if cfg_class_weights and len(classes) > 1:
-                counts = np.bincount(y[tr_idx], minlength=len(classes)).astype(np.float32)
-                counts = np.maximum(counts, 1.0)
-                w = counts.sum() / (len(classes) * counts)
-                w = np.clip(w, 0.3, 4.0)
-                weight_t = torch.from_numpy(w).to(device)
-            crit = nn.CrossEntropyLoss(weight=weight_t, label_smoothing=0.05)
-
-            best_state: dict[str, torch.Tensor] | None = None
-            best_val_acc = 0.0
-            no_imp = 0
-            t_start = time.perf_counter()
+            res = train_cnn(cfg, emit, _StateCancel(state), None)
             with state._lock:
-                state.param_count = param_count
-                state.status_msg = f"Training {arch_name} on {device.type.upper()} ({len(tr_idx)} train / {len(va_idx)} val)..."
-
-            for ep in range(1, cfg_epochs + 1):
-                if state.cancel_requested:
-                    with state._lock:
-                        state.status_msg = "Training cancelled."
+                state.param_count = res.param_count
+                if res.cancelled:
+                    state.status_msg = "Training cancelled."
                     return
-                model.train()
-                loss_sum = 0.0
-                tr_corr = 0
-                n_tr = 0
-                for xb, yb in tr_loader:
-                    xb, yb = xb.to(device), yb.to(device)
-                    opt.zero_grad(set_to_none=True)
-                    logits = model(xb)
-                    loss = crit(logits, yb)
-                    loss.backward()
-                    opt.step()
-                    loss_sum += float(loss.item()) * len(yb)
-                    tr_corr += int((logits.argmax(dim=1) == yb).sum().item())
-                    n_tr += len(yb)
-                sched.step()
-
-                model.eval()
-                val_loss_sum = 0.0
-                correct = 0
-                total_v = 0
-                with torch.no_grad():
-                    for xb, yb in va_loader:
-                        xb, yb = xb.to(device), yb.to(device)
-                        v_logits = model(xb)
-                        val_loss_sum += float(crit(v_logits, yb).item()) * len(yb)
-                        correct += int((v_logits.argmax(dim=1) == yb).sum().item())
-                        total_v += len(yb)
-
-                tr_loss = loss_sum / max(n_tr, 1)
-                va_loss = val_loss_sum / max(total_v, 1)
-                tr_acc = tr_corr / max(n_tr, 1)
-                va_acc = correct / max(total_v, 1)
-                elapsed = time.perf_counter() - t_start
-
-                early_stop_msg: str | None = None
-                if va_acc > best_val_acc + 1e-4:
-                    best_val_acc = va_acc
-                    best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
-                    no_imp = 0
-                else:
-                    no_imp += 1
-                    if best_state is None:
-                        best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
-                    if cfg_patience > 0 and no_imp >= cfg_patience:
-                        early_stop_msg = f"Early-stopped at epoch {ep} (Best Val {best_val_acc*100:.1f}%)"
-
-                with state._lock:
-                    state.epoch = ep
-                    state.train_loss = tr_loss
-                    state.val_loss = va_loss
-                    state.train_acc = tr_acc
-                    state.val_acc = va_acc
-                    state.best_val_acc = best_val_acc
-                    state.elapsed_s = elapsed
-                    state.eta_s = (elapsed / ep) * max(0, cfg_epochs - ep)
-                    state.progress = ep / float(cfg_epochs)
-                    state.train_loss_hist.append(tr_loss)
-                    state.val_loss_hist.append(va_loss)
-                    state.train_acc_hist.append(tr_acc)
-                    state.val_acc_hist.append(va_acc)
-                    if early_stop_msg is not None:
-                        state.status_msg = early_stop_msg
-
-                if early_stop_msg is not None:
-                    break
-
-            if best_state is not None:
-                model.load_state_dict(best_state)
-            export_tiny_cnn_onnx(model, out_onnx, classes, in_sz, arch=arch_name, preprocess=prep_name)
-            onnx_kb = out_onnx.stat().st_size / 1024.0 if out_onnx.exists() else 0.0
-            bench = benchmark_onnx_on_arrays(out_onnx, x[va_idx], y[va_idx], classes, in_sz)
-            with state._lock:
-                state.onnx_size_kb = onnx_kb
-                state.per_class_rows = bench["per_class"]
-                state.confusion_matrix = bench["confusion"]
-                state.confusion_classes = bench["classes"]
+                state.best_val_acc = res.best_val_acc
+                state.onnx_size_kb = res.onnx_kb
+                state.per_class_rows = res.per_class
+                state.confusion_matrix = res.confusion
+                state.confusion_classes = res.classes
                 state.bench_summary = (
-                    f"Val Acc: {bench['accuracy']*100:.1f}% ({bench['n']} ROIs) | "
-                    f"DNN: {bench['ms_per_roi']:.2f} ms/ROI | {onnx_kb:.1f} KB"
+                    f"Val Acc: {res.accuracy * 100:.1f}% ({res.n_val} ROIs) | "
+                    f"DNN: {res.ms_per_roi:.2f} ms/ROI | {res.onnx_kb:.1f} KB"
                 )
-                state.status_msg = f"Exported {out_onnx} (Best Val Acc {best_val_acc*100:.1f}%)"
+                state.status_msg = res.stop_msg or f"Exported {res.out_onnx} (Best Val Acc {res.best_val_acc * 100:.1f}%)"
         except Exception as exc:
             with state._lock:
                 state.status_msg = f"Train err: {exc}"
@@ -770,17 +927,30 @@ class OnnxNetWrapper:
         return getattr(self.net, name)
 
 
+def read_labels_meta(onnx_path: Path) -> dict[str, Any] | None:
+    """The sidecar of an ONNX classifier: ``<name>.labels.json`` next to it, else ``labels.json`` (run artifacts store
+    ``model.onnx`` + ``labels.json``). Keys: classes, input_size, arch, preprocess. None when there is none."""
+    for p in (onnx_path.with_suffix(".labels.json"), onnx_path.with_name("labels.json")):
+        if p.is_file():
+            try:
+                meta = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return None
+            return meta if isinstance(meta, dict) else None
+    return None
+
+
 def load_onnx_classifier(onnx_path: Path) -> tuple[OnnxNetWrapper, list[str], int]:
-    """Load an exported ONNX classifier + sidecar .labels.json for OpenCV DNN inference."""
+    """Load an exported ONNX classifier + its labels sidecar for OpenCV DNN inference. The wrapper carries the
+    sidecar's ``preprocess`` (``gray`` | ``otsu``), which :func:`predict_onnx_sample` applies."""
     if not onnx_path.is_file():
         raise FileNotFoundError(f"ONNX model not found: {onnx_path}")
     net = cv2.dnn.readNetFromONNX(str(onnx_path))
     classes = ["happy", "sad", "neutral", "unknown"]
     input_size = 32
     preprocess = "gray"
-    labels_p = onnx_path.with_suffix(".labels.json")
-    if labels_p.is_file():
-        meta = json.loads(labels_p.read_text(encoding="utf-8"))
+    meta = read_labels_meta(onnx_path)
+    if meta is not None:
         classes = list(meta.get("classes", classes))
         input_size = int(meta.get("input_size", input_size))
         preprocess = str(meta.get("preprocess", "gray")).lower()
@@ -843,8 +1013,12 @@ def evaluate_onnx_detailed(
     classes: list[str],
     input_size: int,
     conf_thresh: float = 0.55,
+    on_progress: Callable[[int, int], bool | None] | None = None,
 ) -> dict[str, Any]:
-    """Compute accuracy, ms/ROI, confusion matrix, per-class P/R/F1, and per-sample results."""
+    """Compute accuracy, ms/ROI, confusion matrix, per-class P/R/F1, and per-sample results.
+
+    ``on_progress(done, total)`` is called after each sample; returning ``False`` stops early (the result then covers
+    the samples seen so far and has ``"stopped": True``)."""
     cm_labels = list(classes)
     for s in samples:
         if s.label not in cm_labels:
@@ -859,7 +1033,13 @@ def evaluate_onnx_detailed(
     low_conf = 0
     total_ms = 0.0
 
+    stopped = False
+    seen = 0
     for s in samples:
+        if on_progress is not None and on_progress(seen, len(samples)) is False:
+            stopped = True
+            break
+        seen += 1
         pred_lbl, pred_conf, _probs, dt_ms = predict_onnx_sample(net, s.image_u8, classes, input_size)
         total_ms += dt_ms
         is_ok = pred_lbl == s.label
@@ -892,8 +1072,9 @@ def evaluate_onnx_detailed(
             "support": sup,
         })
 
-    n = len(samples)
+    n = seen
     return {
+        "stopped": stopped,
         "accuracy": (correct / n) if n else 0.0,
         "avg_ms": (total_ms / n) if n else 0.0,
         "total": n,
