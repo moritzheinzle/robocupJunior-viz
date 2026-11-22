@@ -1,7 +1,7 @@
 // Screenshot harness: npm run shots -- --section arena[,__ds] [--out DIR] [--themes light,dark] [--url URL]
 // Writes <section>[-<action>]-<theme>@2x.png (1600x1000 at DPR 2).
 // A section may carry an action suffix: arena+auto (auto-explore running), arena+tray (jobs tray open), arena+palette (Ctrl+K),
-// arena+help (?), arena+nocams (camera strip hidden). `--paths /arena,/__ds+x` takes raw URL paths instead.
+// arena+help (?), arena+eval (eval drawer with results), arena+nocams (camera strip hidden). `--paths /arena,/__ds+x` takes raw URL paths instead.
 // Without --url it starts `rcj-sim-web --port 0` on the sample maze (needs `npm run build` first); `__ds`-only runs use `vite preview`.
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
@@ -61,7 +61,7 @@ const browser = await chromium.launch()
 try {
   for (const theme of themes) {
     const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 2, colorScheme: theme })
-    await ctx.addInitScript((t) => { localStorage.setItem('rcj.theme', t); localStorage.removeItem('rcj.arena.ui') }, theme)
+    await ctx.addInitScript((t) => { localStorage.setItem('rcj.theme', t); localStorage.removeItem('rcj.arena.ui'); localStorage.removeItem('rcj.arena.eval'); localStorage.removeItem('rcj.split.arena.eval') }, theme)
     const page = await ctx.newPage()
     for (const spec of specs) {
       const [p, action] = spec.split('+')
@@ -84,7 +84,24 @@ try {
         else if (a === '2d') await page.getByRole('radio', { name: '2D map' }).click()
         else if (a === 'split') await page.getByRole('radio', { name: 'Split view' }).click()
         else if (a === 'lights' || a === 'scene' || a === 'lens') await page.getByRole('tab', { name: a[0].toUpperCase() + a.slice(1) }).click()
-        else if (a === 'auto') {
+        else if (a === 'eval') {
+          // open the eval drawer, run a short 3-pipeline evaluation and select the first result with its first victim
+          await page.keyboard.press('e')
+          const d = page.getByTestId('eval-drawer')
+          await d.getByRole('button', { name: 'None', exact: true }).click()
+          for (const n of ['P1: Smiley Adaptive+Ellipse', 'P5: Canny+ConvexHull', 'P8: Cog Ray-Sampler (12 rays)']) await d.getByRole('checkbox', { name: n }).check()
+          const mt = d.getByRole('textbox', { name: 'Max time' })
+          await mt.fill('120')
+          await mt.press('Enter')
+          await d.getByTestId('eval-run').click()
+          await d.getByTestId('eval-stop').waitFor({ timeout: 20000 })
+          await d.getByTestId('eval-run').waitFor({ timeout: 120000 })
+          await d.getByRole('grid', { name: 'Evaluation results' }).getByRole('row').nth(3).waitFor({ timeout: 20000 })
+          await d.getByRole('grid', { name: 'Evaluation results' }).getByRole('row').nth(1).click()
+          const vm = d.getByRole('grid', { name: 'Victim matches' }).getByRole('row').filter({ hasText: 'Match' })
+          await (await vm.count() ? vm.first() : d.getByRole('grid', { name: 'Victim matches' }).getByRole('row').nth(1)).click()
+          await page.waitForTimeout(800)
+        } else if (a === 'auto') {
           await page.click('[data-testid=arena-reset]')
           await page.click('[data-testid=arena-auto]')
           await page.waitForTimeout(6000)

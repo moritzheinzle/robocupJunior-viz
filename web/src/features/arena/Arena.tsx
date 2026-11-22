@@ -1,4 +1,4 @@
-import { Box, Camera, Columns2, Map as MapIcon, PanelRight, Pause, Play, RotateCcw } from 'lucide-react'
+import { Box, Camera, ClipboardCheck, Columns2, Map as MapIcon, PanelRight, Pause, Play, RotateCcw } from 'lucide-react'
 import { useEffect } from 'react'
 import { HeaderActions, StatusSlot } from '../../app/slots'
 import { useUi } from '../../app/uiStore'
@@ -13,6 +13,9 @@ import { useTopic } from '../../ws/topics'
 import { blinkNow, centerCamera, clearMap, resetRobot, toggleAuto, toggleFollow } from './actions'
 import { useArena, type ViewMode } from './arenaStore'
 import { CamStrip } from './CamStrip'
+import { registerEvalCommands } from './eval/commands'
+import { EvalDrawer } from './eval/EvalDrawer'
+import { useEvalUi } from './eval/evalStore'
 import { Inspector } from './inspector/Inspector'
 import { MapView } from './map/MapView'
 import { ReplayBar } from './ReplayBar'
@@ -54,6 +57,7 @@ export function Arena() {
   const setView = useArena((a) => a.setView)
   const cams = useArena((a) => a.cams)
   const inspector = useUi((u) => u.rightPanel)
+  const evalOpen = useEvalUi((e) => e.open)
   const latency = useLatency((l) => l.avg)
   const auto = state?.nav.auto ?? false
 
@@ -77,6 +81,7 @@ export function Arena() {
       registerCommand({ id: 'arena.blink', title: 'Blink now (victim signal)', group: 'Arena', run: () => void blinkNow() }),
       registerCommand({ id: 'arena.clearMap', title: 'Clear SLAM map', group: 'Arena', run: () => void clearMap() }),
     ]
+    offs.push(registerEvalCommands())
     return () => offs.forEach((o) => o())
   }, [])
 
@@ -89,6 +94,7 @@ export function Arena() {
         <Segmented<ViewMode> size="sm" aria-label="View mode" value={view} onChange={setView} options={VIEW_OPTIONS} />
         <div className={s.spacer} />
         <IconButton label="Fisheye cameras" icon={<Camera />} keys="C" active={cams} onClick={() => useArena.getState().toggleCams()} size="sm" variant="default" />
+        <IconButton label="Evaluation" icon={<ClipboardCheck />} keys="E" active={evalOpen} onClick={() => useEvalUi.getState().toggle()} size="sm" variant="default" data-testid="eval-toggle" />
         <IconButton label="Inspector" icon={<PanelRight />} keys="]" active={inspector} onClick={() => useUi.getState().toggleRightPanel()} size="sm" variant="default" data-testid="inspector-toggle" />
         <SpeedSelect />
         <Button size="sm" icon={<RotateCcw />} onClick={() => void resetRobot()} data-testid="arena-reset">
@@ -115,6 +121,8 @@ export function Arena() {
 
       <div className={s.body}>
         <div className={s.left}>
+          <SplitPane direction="vertical" fixed="second" collapsed={!evalOpen} storageKey="arena.eval" defaultSize={340} min={220} max={640} className={s.evalSplit}>
+            <div className={s.stack}>
           <div className={s.stage}>
             <div className={s.views}>
             {view === '3d' && <Viewport3D />}
@@ -135,6 +143,9 @@ export function Arena() {
             <ReplayBar />
           </div>
           {cams && <CamStrip />}
+            </div>
+            {evalOpen ? <EvalDrawer /> : null}
+          </SplitPane>
         </div>
         {inspector && <Inspector />}
       </div>

@@ -69,3 +69,8 @@
   background: var(--text);
   outline: none;
 }
+
+.pane[hidden],
+.handle[hidden] {
+  display: none;
+}
