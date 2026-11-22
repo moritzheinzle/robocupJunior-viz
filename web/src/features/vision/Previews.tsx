@@ -1,0 +1,90 @@
+import { useState } from 'react'
+import { Segmented } from '../../ds'
+import { StreamCanvas } from '../stream/StreamCanvas'
+import { useEditor } from './api'
+import { asVisionMeta, pushMeta, roiBoxes, useVisionMeta } from './meta'
+import s from './Vision.module.css'
+
+type Which = 'out' | 'both'
+
+function RoiOverlay({ meta, size }: { meta: unknown; size: { w: number; h: number } }) {
+  const m = asVisionMeta(meta)
+  if (!m) return null
+  return (
+    <g>
+      {roiBoxes(m, size).map((b, i) => (
+        <g key={i}>
+          <rect className={s.roiHalo} x={b.x} y={b.y} width={b.w} height={b.h} />
+          <rect className={s.roiBox} x={b.x} y={b.y} width={b.w} height={b.h} />
+          {b.text && (
+            <text className={s.roiText} x={b.x + 3} y={b.labelY}>
+              {b.text}
+            </text>
+          )}
+        </g>
+      ))}
+    </g>
+  )
+}
+
+function Stats() {
+  const meta = useVisionMeta((m) => m.meta)
+  if (!meta) return <div className={s.stats} />
+  return (
+    <div className={s.stats} data-testid="vision-stats">
+      <span className="tnum">{meta.total_ms.toFixed(1)} ms</span>
+      <span className="tnum">
+        {meta.boxes.length} ROI{meta.boxes.length === 1 ? '' : 's'}
+      </span>
+      {meta.detection && (
+        <span className="tnum">
+          {meta.detection.label} {Math.round(meta.detection.conf * 100)}%
+        </span>
+      )}
+      {meta.inspected && <span>inspected node</span>}
+    </div>
+  )
+}
+
+/** Source picture and pipeline output (or the inspected node) of the open tab, with ROI boxes drawn client side. */
+export function Previews() {
+  const tab = useEditor((e) => e.tab)
+  const [which, setWhich] = useState<Which>('out')
+  if (!tab) return null
+  const out = (
+    <StreamCanvas key={tab.streamOut} streamKey={tab.streamOut} className={s.preview} fit="contain" overlay={(m, size) => <RoiOverlay meta={m} size={size} />} onFrame={(f) => pushMeta(f.meta)}>
+      <span className={s.previewLabel}>Output</span>
+    </StreamCanvas>
+  )
+  const src = (
+    <StreamCanvas key={tab.streamSrc} streamKey={tab.streamSrc} className={s.preview} fit="contain">
+      <span className={s.previewLabel}>Source</span>
+    </StreamCanvas>
+  )
+  return (
+    <div className={s.previews} data-testid="vision-previews">
+      <div className={s.previewHead}>
+        <Segmented<Which>
+          size="sm"
+          aria-label="Preview"
+          value={which}
+          onChange={setWhich}
+          options={[
+            { value: 'out', label: 'Output' },
+            { value: 'both', label: 'Both' },
+          ]}
+        />
+        <Stats />
+      </div>
+      <div className={which === 'both' ? s.previewBoth : s.previewOne}>
+        {out}
+        {which === 'both' && src}
+      </div>
+      {tab.sourceStatus && (
+        <p className={s.note} data-testid="vision-source-status">
+          Source unavailable: {tab.sourceStatus}
+        </p>
+      )}
+    </div>
+  )
+}
