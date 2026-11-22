@@ -64,6 +64,7 @@ class MazeSettings:
     wall_height_m: float = 0.15
     wall_thickness_m: float = 0.02
     ramp_elevation_m: float = 0.08
+    ceiling_clearance_mm: float = 250.0  # free height under overpasses (rulebook: >= 250 mm)
 
 
 @dataclass
@@ -255,6 +256,7 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
         wall_height_m=h_m,
         wall_thickness_m=t_m,
         ramp_elevation_m=0.08,
+        ceiling_clearance_mm=float(meta.get("ceiling_clearance_mm", 250)),
     )
 
     floors_by_level = {int(fl["level"]): fl for fl in env.get("floors", [])}
@@ -582,9 +584,17 @@ def _load_rcjmaze_2027(data: dict) -> MazeData:
 
 def load_maze(path: str | Path) -> MazeData:
     """Load either canonical RCJ JSON (v1.0) or RCJMaze 2027.1 (.rcjmaze.json)."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return maze_from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
 
-    if "format_version" in data and "environment" in data:
+
+def maze_format(data: dict) -> str:
+    """``"2027"`` for RCJMaze 2027.1 documents, ``"v1"`` for the canonical v1.0 JSON."""
+    return "2027" if "format_version" in data and "environment" in data else "v1"
+
+
+def maze_from_dict(data: dict) -> MazeData:
+    """Parse an already decoded maze document (either format)."""
+    if maze_format(data) == "2027":
         return _load_rcjmaze_2027(data)
 
     raw_settings = data.get("settings", {})
@@ -603,16 +613,37 @@ def load_maze(path: str | Path) -> MazeData:
         col = int(t["col"])
         row = int(t["row"])
         elev_lvl = int(t.get("elevation_level", 0))
-        elev_m = elev_lvl * settings.ramp_elevation_m
+        elev_m = float(t["elevation_m"]) if "elevation_m" in t else elev_lvl * settings.ramp_elevation_m
         w = t.get("walls", {})
-        tiles[(col, row, elev_lvl)] = TileSpec(
+        sb_raw = t.get("speed_bump")
+        tiles[(col, row, int(t.get("layer", elev_lvl)))] = TileSpec(
             col=col,
             row=row,
             floor=t.get("floor", "white"),
             elevation_level=elev_lvl,
             elevation_m=elev_m,
-            ramp_end_elevation_m=elev_m + settings.ramp_elevation_m,
+            ramp_end_elevation_m=float(t.get("ramp_end_elevation_m", elev_m + settings.ramp_elevation_m)),
             ramp_direction=t.get("ramp_direction"),
+            hazard_zone=bool(t.get("hazard_zone", False)),
+            debris=bool(t.get("debris", False)),
+            speed_bump=(
+                SpeedBumpSpec(
+                    height_m=float(sb_raw.get("height_m", 0.015)), orientation=str(sb_raw.get("orientation", "E-W"))
+                )
+                if sb_raw
+                else None
+            ),
+            obstacles=[
+                ObstacleSpec(
+                    shape=str(o.get("shape", "cylinder")),
+                    pos_xy=(float(o.get("pos_xy", (0.5, 0.5))[0]), float(o.get("pos_xy", (0.5, 0.5))[1])),
+                    radius_m=float(o.get("radius_m", 0.035)),
+                    width_m=float(o.get("width_m", 0.06)),
+                    depth_m=float(o.get("depth_m", 0.06)),
+                    height_m=float(o.get("height_m", 0.15)),
+                )
+                for o in t.get("obstacles", [])
+            ],
             walls={
                 "north": bool(w.get("north", False)),
                 "east": bool(w.get("east", False)),
@@ -639,9 +670,13 @@ def load_maze(path: str | Path) -> MazeData:
                 wall_side=v["wall_side"],
                 type=v["type"],
                 subtype=str(v.get("subtype", "happy")),
+                elevation_level=int(v.get("elevation_level", 0)),
                 offset_xy=(float(off[0]), float(off[1])),
                 rotation_deg=float(v.get("rotation_deg", 0.0)),
                 scale=float(v.get("scale", 1.0)),
+                diameter_m=float(v.get("diameter_m", 0.055)),
+                mount_y_m=(float(v["mount_y_m"]) if v.get("mount_y_m") is not None else None),
+                protrusion_m=float(v.get("protrusion_m", 0.0012)),
                 style=style,
                 rings=list(
                     v.get("rings", ["#d32f2f", "#fbc02d", "#388e3c", "#1976d2", "#212121"])
@@ -665,4 +700,74 @@ def load_maze(path: str | Path) -> MazeData:
         tiles=tiles,
         victims=victims,
         spawn=spawn,
+        max_level=max((t.elevation_level for t in tiles.values() if t.floor != "ramp"), default=0),
     )
+
+
+def maze_data_to_v1_dict(maze: MazeData) -> dict:
+    """Serialise ``maze`` as canonical v1.0 JSON (the inverse of :func:`load_maze` for v1.0 files).
+
+    Besides the original v1.0 keys it writes optional extension keys (tile ``layer``/``elevation_m``/
+    ``ramp_end_elevation_m``/``hazard_zone``/``debris``/``speed_bump``/``obstacles``, victim ``elevation_level``/
+    ``diameter_m``/``mount_y_m``/``protrusion_m``, ``settings.ceiling_clearance_mm``) that older readers ignore,
+    so every :class:`MazeData` survives a save/load round trip.
+    """
+    st = maze.settings
+    tiles = []
+    for (_, _, layer), t in sorted(maze.tiles.items(), key=lambda kv: (kv[0][2], kv[0][1], kv[0][0])):
+        d: dict = {
+            "col": t.col,
+            "row": t.row,
+            "floor": t.floor,
+            "elevation_level": t.elevation_level,
+            "elevation_m": t.elevation_m,
+            "ramp_end_elevation_m": t.ramp_end_elevation_m,
+            "walls": dict(t.walls),
+        }
+        if layer != t.elevation_level:
+            d["layer"] = layer
+        if t.ramp_direction:
+            d["ramp_direction"] = t.ramp_direction
+        if t.hazard_zone:
+            d["hazard_zone"] = True
+        if t.debris:
+            d["debris"] = True
+        if t.speed_bump is not None:
+            d["speed_bump"] = {"height_m": t.speed_bump.height_m, "orientation": t.speed_bump.orientation}
+        if t.obstacles:
+            d["obstacles"] = [
+                {
+                    "shape": o.shape, "pos_xy": list(o.pos_xy), "radius_m": o.radius_m, "width_m": o.width_m,
+                    "depth_m": o.depth_m, "height_m": o.height_m,
+                }
+                for o in t.obstacles
+            ]
+        tiles.append(d)
+    victims = []
+    for v in maze.victims:
+        victims.append(
+            {
+                "id": v.id, "col": v.col, "row": v.row, "wall_side": v.wall_side, "type": v.type,
+                "subtype": v.subtype, "elevation_level": v.elevation_level, "offset_xy": list(v.offset_xy),
+                "rotation_deg": v.rotation_deg, "scale": v.scale, "diameter_m": v.diameter_m,
+                "mount_y_m": v.mount_y_m, "protrusion_m": v.protrusion_m,
+                "style": {
+                    "stroke_color": v.style.stroke_color, "stroke_width": v.style.stroke_width,
+                    "bg_color": v.style.bg_color, "eye_shape": v.style.eye_shape,
+                },
+                "rings": list(v.rings),
+            }
+        )
+    return {
+        "schema_version": "1.0",
+        "name": maze.name,
+        "settings": {
+            "tile_size_m": st.tile_size_m, "wall_height_m": st.wall_height_m,
+            "wall_thickness_m": st.wall_thickness_m, "ramp_elevation_m": st.ramp_elevation_m,
+            "ceiling_clearance_mm": st.ceiling_clearance_mm,
+        },
+        "grid": {"cols": maze.cols, "rows": maze.rows},
+        "tiles": tiles,
+        "victims": victims,
+        "spawn": {"col": maze.spawn.col, "row": maze.spawn.row, "heading_deg": maze.spawn.heading_deg},
+    }
