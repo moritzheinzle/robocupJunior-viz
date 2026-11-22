@@ -5,26 +5,13 @@ from __future__ import annotations
 import subprocess
 import sys
 import time
-from pathlib import Path
-
 import pytest
 from fastapi.testclient import TestClient
 
 from rcj_sim.server.app import create_app
 from rcj_sim.server.engine import Engine
 
-MAZE = Path(__file__).resolve().parents[1] / "assets" / "sample_maze.json"
-
-
-@pytest.fixture(scope="module")
-def engine():
-    eng = Engine(MAZE, gl="auto")
-    try:
-        eng.start(timeout=120)
-    except Exception as exc:  # noqa: BLE001
-        pytest.skip(f"no GL backend (EGL or GLFW) usable for the engine: {exc}")
-    yield eng
-    eng.stop()
+from conftest import MAZE
 
 
 def _pose(app):

@@ -7,6 +7,7 @@ Everything else talks to it through :meth:`Engine.call` (futures) or :class:`Inp
 from __future__ import annotations
 
 import logging
+import math
 import queue
 import threading
 import time
@@ -21,6 +22,9 @@ import moderngl
 from ..core.app_context import AppContext
 from ..core.maze_schema import load_maze
 from ..core.sim_tick import step_sim
+from .arena_streams import ARENA_SPECS, ArenaStreams
+from .streams import StreamHub
+from .topics import TopicBus
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +49,8 @@ class InputSnapshot:
     orbit_dyaw: float
     orbit_dpitch: float
     zoom: float
+    pan_dx: float = 0.0
+    pan_dy: float = 0.0
 
 
 @dataclass
@@ -57,6 +63,8 @@ class InputState:
     _orbit_dyaw: float = 0.0
     _orbit_dpitch: float = 0.0
     _zoom: float = 0.0
+    _pan_dx: float = 0.0
+    _pan_dy: float = 0.0
     _wake: threading.Event | None = None
 
     def set_key(self, key: str, down: bool) -> None:
@@ -82,6 +90,12 @@ class InputState:
             self._zoom += zoom
         self._poke()
 
+    def pan(self, dx: float, dy: float) -> None:
+        with self._lock:
+            self._pan_dx += dx
+            self._pan_dy += dy
+        self._poke()
+
     def held(self) -> frozenset[str]:
         with self._lock:
             return frozenset(self._keys)
@@ -99,9 +113,12 @@ class InputState:
                 orbit_dyaw=self._orbit_dyaw,
                 orbit_dpitch=self._orbit_dpitch,
                 zoom=self._zoom,
+                pan_dx=self._pan_dx,
+                pan_dy=self._pan_dy,
             )
             self._toggle_auto = False
             self._orbit_dyaw = self._orbit_dpitch = self._zoom = 0.0
+            self._pan_dx = self._pan_dy = 0.0
         return snap
 
     def _poke(self) -> None:
@@ -147,6 +164,9 @@ class Engine:
 
         self._wake = threading.Event()
         self.input._wake = self._wake
+        self.hub = StreamHub(ARENA_SPECS, wake=self._wake.set, encoders=2)
+        self.topics = TopicBus()
+        self.arena = ArenaStreams(self.hub, self.topics)
         self._cmds: queue.SimpleQueue[tuple[Callable[[AppContext], Any], Future]] = queue.SimpleQueue()
         self._thread: threading.Thread | None = None
         self._ready = threading.Event()
@@ -184,6 +204,7 @@ class Engine:
         self._stop.set()
         self._wake.set()
         thread.join(timeout)
+        self.hub.close()
 
     def __enter__(self) -> Engine:
         return self.start()
@@ -325,6 +346,11 @@ class Engine:
                 app.orbit.pitch = max(0.15, min(1.48, app.orbit.pitch + snap.orbit_dpitch))
             if snap.zoom:
                 app.orbit.zoom(snap.zoom)
+            if snap.pan_dx or snap.pan_dy:
+                orb = app.orbit
+                pan_scale = orb.distance * 0.0014
+                orb.target[0] -= (snap.pan_dx * math.cos(orb.yaw) + snap.pan_dy * math.sin(orb.yaw)) * pan_scale
+                orb.target[2] -= (-snap.pan_dx * math.sin(orb.yaw) + snap.pan_dy * math.cos(orb.yaw)) * pan_scale
 
             animating = robot.auto_explore or snap.keys_held or self.replay_playing or robot.victim_signal.signaling
             if animating:
@@ -344,3 +370,9 @@ class Engine:
                 except Exception:
                     log.exception("sim tick failed")
                 self.tick_count += 1
+
+            # 3. render-on-demand streams + state topic (no-ops while nothing is subscribed)
+            try:
+                self.arena.tick(app)
+            except Exception:
+                log.exception("arena stream tick failed")
