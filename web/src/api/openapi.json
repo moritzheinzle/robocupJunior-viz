@@ -404,6 +404,256 @@
         "title": "ArenaVictims",
         "type": "object"
       },
+      "BenchmarkBuild": {
+        "description": "Answer of ``POST /api/evolve/benchmarks``: ``job`` is null when the benchmark was already cached (``cached``) or\nan identical build is already running (then ``job`` is that job).",
+        "properties": {
+          "benchmark_id": {
+            "title": "Benchmark Id",
+            "type": "string"
+          },
+          "cached": {
+            "title": "Cached",
+            "type": "boolean"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "benchmark_id",
+          "cached"
+        ],
+        "title": "BenchmarkBuild",
+        "type": "object"
+      },
+      "BenchmarkInfo": {
+        "properties": {
+          "bytes": {
+            "default": 0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "config": {
+            "$ref": "#/components/schemas/BenchmarkRequest"
+          },
+          "created": {
+            "default": 0.0,
+            "title": "Created",
+            "type": "number"
+          },
+          "height": {
+            "default": 0,
+            "title": "Height",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Labels",
+            "type": "object"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/BenchmarkMode"
+          },
+          "n_holdout": {
+            "default": 0,
+            "title": "N Holdout",
+            "type": "integer"
+          },
+          "n_positive": {
+            "default": 0,
+            "title": "N Positive",
+            "type": "integer"
+          },
+          "n_samples": {
+            "default": 0,
+            "title": "N Samples",
+            "type": "integer"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/BenchmarkSampleInfo"
+            },
+            "title": "Samples",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "building",
+              "ready"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "width": {
+            "default": 0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "mode",
+          "config"
+        ],
+        "title": "BenchmarkInfo",
+        "type": "object"
+      },
+      "BenchmarkList": {
+        "properties": {
+          "benchmarks": {
+            "items": {
+              "$ref": "#/components/schemas/BenchmarkInfo"
+            },
+            "title": "Benchmarks",
+            "type": "array"
+          },
+          "cache_bytes": {
+            "title": "Cache Bytes",
+            "type": "integer"
+          },
+          "cache_max_bytes": {
+            "title": "Cache Max Bytes",
+            "type": "integer"
+          },
+          "cache_max_entries": {
+            "title": "Cache Max Entries",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "benchmarks",
+          "cache_bytes",
+          "cache_max_bytes",
+          "cache_max_entries"
+        ],
+        "title": "BenchmarkList",
+        "type": "object"
+      },
+      "BenchmarkMode": {
+        "enum": [
+          "synthetic",
+          "pack3d",
+          "maze"
+        ],
+        "title": "BenchmarkMode",
+        "type": "string"
+      },
+      "BenchmarkRequest": {
+        "additionalProperties": false,
+        "description": "``POST /api/evolve/benchmarks``. ``maze_sim_s`` only applies to ``maze``. The 3D modes use the live maze,\nlighting and lens: those are part of the cache key.",
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          },
+          "holdout_frac": {
+            "default": 0.2,
+            "maximum": 0.5,
+            "minimum": 0.05,
+            "step": 0.05,
+            "title": "Holdout Frac",
+            "type": "number"
+          },
+          "maze_sim_s": {
+            "default": 25.0,
+            "maximum": 120.0,
+            "minimum": 5.0,
+            "step": 1.0,
+            "title": "Maze Sim S",
+            "type": "number",
+            "unit": "s"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/BenchmarkMode",
+            "default": "synthetic"
+          },
+          "num_samples": {
+            "default": 24,
+            "maximum": 400.0,
+            "minimum": 4.0,
+            "step": 1,
+            "title": "Num Samples",
+            "type": "integer"
+          },
+          "seed": {
+            "default": 42,
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          }
+        },
+        "title": "BenchmarkRequest",
+        "type": "object"
+      },
+      "BenchmarkSampleInfo": {
+        "properties": {
+          "bbox": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bbox"
+          },
+          "holdout": {
+            "default": false,
+            "title": "Holdout",
+            "type": "boolean"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "meta": {
+            "default": "",
+            "title": "Meta",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "label"
+        ],
+        "title": "BenchmarkSampleInfo",
+        "type": "object"
+      },
       "BlinkRequest": {
         "properties": {
           "label": {
@@ -414,6 +664,27 @@
           }
         },
         "title": "BlinkRequest",
+        "type": "object"
+      },
+      "BurstBody": {
+        "additionalProperties": false,
+        "properties": {
+          "generations": {
+            "default": 3,
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Generations",
+            "type": "integer"
+          },
+          "multiplier": {
+            "default": 2.5,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Multiplier",
+            "type": "number"
+          }
+        },
+        "title": "BurstBody",
         "type": "object"
       },
       "CalibBoard": {
@@ -442,6 +713,146 @@
           }
         },
         "title": "CalibBoard",
+        "type": "object"
+      },
+      "CandidateDto": {
+        "properties": {
+          "generation": {
+            "title": "Generation",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/CandidateMetrics"
+          },
+          "ops": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ops",
+            "type": "array"
+          },
+          "quality": {
+            "title": "Quality",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "generation",
+          "quality",
+          "ops",
+          "metrics"
+        ],
+        "title": "CandidateDto",
+        "type": "object"
+      },
+      "CandidateFull": {
+        "properties": {
+          "generation": {
+            "title": "Generation",
+            "type": "integer"
+          },
+          "graph": {
+            "additionalProperties": true,
+            "title": "Graph",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/CandidateMetrics"
+          },
+          "ops": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ops",
+            "type": "array"
+          },
+          "quality": {
+            "title": "Quality",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "generation",
+          "quality",
+          "ops",
+          "metrics",
+          "graph"
+        ],
+        "title": "CandidateFull",
+        "type": "object"
+      },
+      "CandidateMetrics": {
+        "properties": {
+          "active_nodes": {
+            "title": "Active Nodes",
+            "type": "integer"
+          },
+          "avg_fp_per_frame": {
+            "title": "Avg Fp Per Frame",
+            "type": "number"
+          },
+          "avg_ms": {
+            "title": "Avg Ms",
+            "type": "number"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "fitness": {
+            "title": "Fitness",
+            "type": "number"
+          },
+          "mean_iou": {
+            "title": "Mean Iou",
+            "type": "number"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "number"
+          },
+          "recall": {
+            "title": "Recall",
+            "type": "number"
+          },
+          "train_f1": {
+            "title": "Train F1",
+            "type": "number"
+          },
+          "val_f1": {
+            "title": "Val F1",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fitness",
+          "train_f1",
+          "val_f1",
+          "mean_iou",
+          "precision",
+          "recall",
+          "avg_fp_per_frame",
+          "avg_ms",
+          "active_nodes"
+        ],
+        "title": "CandidateMetrics",
         "type": "object"
       },
       "CaptureResponse": {
@@ -1018,6 +1429,482 @@
         "title": "EventMsg",
         "type": "object"
       },
+      "EvolveBackendInfo": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "display_name",
+          "description"
+        ],
+        "title": "EvolveBackendInfo",
+        "type": "object"
+      },
+      "EvolveBackendList": {
+        "properties": {
+          "backends": {
+            "items": {
+              "$ref": "#/components/schemas/EvolveBackendInfo"
+            },
+            "title": "Backends",
+            "type": "array"
+          },
+          "benchmark_modes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Benchmark Modes",
+            "type": "array"
+          },
+          "target_modes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Target Modes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "backends",
+          "target_modes",
+          "benchmark_modes"
+        ],
+        "title": "EvolveBackendList",
+        "type": "object"
+      },
+      "EvolveConfigDto": {
+        "additionalProperties": false,
+        "description": "Bounds mirror what the backends and the ImGui panel accept; ``workers`` stays small because candidate evaluation\nshares the GIL with the engine and the web server.",
+        "properties": {
+          "backend": {
+            "default": "cgp_nsga2",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Backend",
+            "type": "string"
+          },
+          "classifier_op": {
+            "default": "onnx_classifier",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Classifier Op",
+            "type": "string"
+          },
+          "complexity_weight": {
+            "default": 0.008,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "step": 0.001,
+            "title": "Complexity Weight",
+            "type": "number"
+          },
+          "crossover_rate": {
+            "default": 0.55,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Crossover Rate",
+            "type": "number"
+          },
+          "elite_count": {
+            "default": 3,
+            "maximum": 32.0,
+            "minimum": 1.0,
+            "step": 1,
+            "title": "Elite Count",
+            "type": "integer"
+          },
+          "fp_penalty_weight": {
+            "default": 0.08,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "step": 0.01,
+            "title": "Fp Penalty Weight",
+            "type": "number"
+          },
+          "iou_threshold": {
+            "default": 0.35,
+            "maximum": 0.95,
+            "minimum": 0.05,
+            "step": 0.01,
+            "title": "Iou Threshold",
+            "type": "number"
+          },
+          "latency_weight": {
+            "default": 0.015,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "step": 0.001,
+            "title": "Latency Weight",
+            "type": "number"
+          },
+          "max_generations": {
+            "default": 40,
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "step": 1,
+            "title": "Max Generations",
+            "type": "integer"
+          },
+          "mutation_rate": {
+            "default": 0.22,
+            "maximum": 1.0,
+            "minimum": 0.01,
+            "step": 0.01,
+            "title": "Mutation Rate",
+            "type": "number"
+          },
+          "num_nodes": {
+            "default": 12,
+            "maximum": 64.0,
+            "minimum": 4.0,
+            "step": 1,
+            "title": "Num Nodes",
+            "type": "integer"
+          },
+          "onnx_path": {
+            "default": "models/smiley_32x32.onnx",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Onnx Path",
+            "type": "string"
+          },
+          "population_size": {
+            "default": 20,
+            "maximum": 200.0,
+            "minimum": 4.0,
+            "step": 1,
+            "title": "Population Size",
+            "type": "integer"
+          },
+          "seed": {
+            "default": 42,
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "target_mode": {
+            "default": "roi_finder",
+            "enum": [
+              "roi_finder",
+              "end_to_end"
+            ],
+            "title": "Target Mode",
+            "type": "string"
+          },
+          "workers": {
+            "default": 2,
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "step": 1,
+            "title": "Workers",
+            "type": "integer"
+          }
+        },
+        "title": "EvolveConfigDto",
+        "type": "object"
+      },
+      "EvolveDetail": {
+        "description": "Live state of one evolution. ``pareto`` is the non-dominated front (quality, latency, nodes), ``population`` the\nlast evaluated generation (best 100 by fitness). After a cancel or stop mid-generation the already evaluated\ncandidates of that generation are merged into ``champion``/``pareto`` (``partial``).",
+        "properties": {
+          "backend": {
+            "title": "Backend",
+            "type": "string"
+          },
+          "benchmark_id": {
+            "title": "Benchmark Id",
+            "type": "string"
+          },
+          "champion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CandidateDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "elapsed_s": {
+            "default": 0.0,
+            "title": "Elapsed S",
+            "type": "number"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "evals_per_sec": {
+            "default": 0.0,
+            "title": "Evals Per Sec",
+            "type": "number"
+          },
+          "evals_total": {
+            "default": 0,
+            "title": "Evals Total",
+            "type": "integer"
+          },
+          "gen_done": {
+            "default": 0,
+            "title": "Gen Done",
+            "type": "integer"
+          },
+          "gen_size": {
+            "default": 0,
+            "title": "Gen Size",
+            "type": "integer"
+          },
+          "generation": {
+            "title": "Generation",
+            "type": "integer"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/GenerationDto"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "max_generations": {
+            "title": "Max Generations",
+            "type": "integer"
+          },
+          "n_samples": {
+            "title": "N Samples",
+            "type": "integer"
+          },
+          "pareto": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateDto"
+            },
+            "title": "Pareto",
+            "type": "array"
+          },
+          "partial": {
+            "default": false,
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "population": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateDto"
+            },
+            "title": "Population",
+            "type": "array"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "starting",
+              "running",
+              "paused",
+              "stopping",
+              "finished",
+              "stopped",
+              "cancelled",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "status_text": {
+            "default": "",
+            "title": "Status Text",
+            "type": "string"
+          },
+          "target_mode": {
+            "title": "Target Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "state",
+          "backend",
+          "target_mode",
+          "benchmark_id",
+          "n_samples",
+          "seed",
+          "generation",
+          "max_generations"
+        ],
+        "title": "EvolveDetail",
+        "type": "object"
+      },
+      "EvolveSessionList": {
+        "properties": {
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/EvolveSessionSummary"
+            },
+            "title": "Sessions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions"
+        ],
+        "title": "EvolveSessionList",
+        "type": "object"
+      },
+      "EvolveSessionSummary": {
+        "properties": {
+          "backend": {
+            "title": "Backend",
+            "type": "string"
+          },
+          "benchmark_id": {
+            "title": "Benchmark Id",
+            "type": "string"
+          },
+          "best_fitness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Fitness"
+          },
+          "generation": {
+            "title": "Generation",
+            "type": "integer"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "max_generations": {
+            "title": "Max Generations",
+            "type": "integer"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "state": {
+            "enum": [
+              "starting",
+              "running",
+              "paused",
+              "stopping",
+              "finished",
+              "stopped",
+              "cancelled",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "stream_preview": {
+            "title": "Stream Preview",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "state",
+          "backend",
+          "benchmark_id",
+          "generation",
+          "max_generations",
+          "stream_preview"
+        ],
+        "title": "EvolveSessionSummary",
+        "type": "object"
+      },
+      "EvolveStart": {
+        "additionalProperties": false,
+        "description": "``POST /api/evolve``. ``seed_tab`` seeds the backend with a copy of that tab's graph (read once, briefly).",
+        "properties": {
+          "benchmark_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Benchmark Id",
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/EvolveConfigDto"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "seed_tab": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed Tab"
+          }
+        },
+        "required": [
+          "benchmark_id"
+        ],
+        "title": "EvolveStart",
+        "type": "object"
+      },
       "FloorPreset": {
         "enum": [
           "matte_white",
@@ -1374,6 +2261,74 @@
           }
         },
         "title": "GenerateSettings",
+        "type": "object"
+      },
+      "GenerationDto": {
+        "properties": {
+          "best_f1": {
+            "title": "Best F1",
+            "type": "number"
+          },
+          "best_fitness": {
+            "title": "Best Fitness",
+            "type": "number"
+          },
+          "best_iou": {
+            "title": "Best Iou",
+            "type": "number"
+          },
+          "best_ms": {
+            "title": "Best Ms",
+            "type": "number"
+          },
+          "best_nodes": {
+            "title": "Best Nodes",
+            "type": "integer"
+          },
+          "best_val_f1": {
+            "title": "Best Val F1",
+            "type": "number"
+          },
+          "elapsed_s": {
+            "title": "Elapsed S",
+            "type": "number"
+          },
+          "generation": {
+            "title": "Generation",
+            "type": "integer"
+          },
+          "mean_f1": {
+            "title": "Mean F1",
+            "type": "number"
+          },
+          "mean_fitness": {
+            "title": "Mean Fitness",
+            "type": "number"
+          },
+          "mutation_rate": {
+            "title": "Mutation Rate",
+            "type": "number"
+          },
+          "pareto_size": {
+            "title": "Pareto Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "generation",
+          "best_fitness",
+          "mean_fitness",
+          "best_f1",
+          "mean_f1",
+          "best_val_f1",
+          "best_iou",
+          "best_ms",
+          "best_nodes",
+          "mutation_rate",
+          "pareto_size",
+          "elapsed_s"
+        ],
+        "title": "GenerationDto",
         "type": "object"
       },
       "GeneratorParams": {
@@ -4237,6 +5192,66 @@
         "title": "PresetSaved",
         "type": "object"
       },
+      "PreviewSelect": {
+        "additionalProperties": false,
+        "description": "Which candidate (``null`` = the current champion) is drawn on which benchmark sample.",
+        "properties": {
+          "cand": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cand"
+          },
+          "sample": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Sample",
+            "type": "integer"
+          }
+        },
+        "title": "PreviewSelect",
+        "type": "object"
+      },
+      "PreviewState": {
+        "properties": {
+          "cand": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cand"
+          },
+          "n_samples": {
+            "default": 0,
+            "title": "N Samples",
+            "type": "integer"
+          },
+          "sample": {
+            "default": 0,
+            "title": "Sample",
+            "type": "integer"
+          },
+          "stream": {
+            "title": "Stream",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stream"
+        ],
+        "title": "PreviewState",
+        "type": "object"
+      },
       "RampDoc": {
         "additionalProperties": false,
         "description": "Ramp tile geometry: the floor rises towards ``direction`` from ``elevation_mm`` to ``end_elevation_mm``.",
@@ -4832,6 +5847,28 @@
           "meta"
         ],
         "title": "SampleRow",
+        "type": "object"
+      },
+      "SaveCandidateBody": {
+        "additionalProperties": false,
+        "description": "Write the candidate graph to ``assets/vision_pipelines/<name>.json``; an existing file needs ``overwrite``.",
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "overwrite": {
+            "default": false,
+            "title": "Overwrite",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "SaveCandidateBody",
         "type": "object"
       },
       "SceneSettings": {
@@ -6054,6 +7091,60 @@
           "row"
         ],
         "title": "TileDoc",
+        "type": "object"
+      },
+      "ToVisionBody": {
+        "additionalProperties": false,
+        "description": "Champion/candidate -> Vision tab. The default creates a **new** tab. ``replace`` overwrites ``target_tab`` and\nneeds both ``target_tab`` and ``base_rev`` (the revision the client last saw; 409 when it moved on).",
+        "properties": {
+          "base_rev": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Rev"
+          },
+          "mode": {
+            "default": "new_tab",
+            "enum": [
+              "new_tab",
+              "replace"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "target_tab": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Tab"
+          }
+        },
+        "title": "ToVisionBody",
         "type": "object"
       },
       "TopicMsg": {
@@ -8613,6 +9704,734 @@
           }
         },
         "summary": "Eval Combos"
+      }
+    },
+    "/api/evolve": {
+      "get": {
+        "operationId": "list_sessions_api_evolve_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvolveSessionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Sessions"
+      },
+      "post": {
+        "description": "Start an evolution on a cached benchmark: a thread job that records an ``evolve`` run (per-generation\nmetrics, champion/Pareto artifacts) and streams its state as ``EvolveDetail`` on topic ``job:<id>``. Only one\nevolution runs at a time (409). The seed tab's graph is copied once; the tab is never locked while evolving.",
+        "operationId": "start_evolve_api_evolve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvolveStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Evolve"
+      }
+    },
+    "/api/evolve/backends": {
+      "get": {
+        "operationId": "backends_api_evolve_backends_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvolveBackendList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Backends"
+      }
+    },
+    "/api/evolve/benchmarks": {
+      "get": {
+        "description": "Cached benchmarks (most recently used last) and the cache bounds; sample lists are left out here.",
+        "operationId": "list_benchmarks_api_evolve_benchmarks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Benchmarks"
+      },
+      "post": {
+        "description": "Build (or reuse) a labelled benchmark. The id is a content key, known before the build finishes: poll\n``GET /api/evolve/benchmarks/{id}`` or watch the returned job. ``synthetic`` is a thread job, the 3D modes are\nGL-slice jobs on the engine (they hold the ``scene`` resource).",
+        "operationId": "build_benchmark_api_evolve_benchmarks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BenchmarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkBuild"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Build Benchmark"
+      }
+    },
+    "/api/evolve/benchmarks/{benchmark_id}": {
+      "delete": {
+        "operationId": "delete_benchmark_api_evolve_benchmarks__benchmark_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "benchmark_id",
+            "required": true,
+            "schema": {
+              "title": "Benchmark Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Benchmark"
+      },
+      "get": {
+        "operationId": "get_benchmark_api_evolve_benchmarks__benchmark_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "benchmark_id",
+            "required": true,
+            "schema": {
+              "title": "Benchmark Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Benchmark"
+      }
+    },
+    "/api/evolve/{job_id}": {
+      "get": {
+        "operationId": "get_evolve_api_evolve__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvolveDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Evolve"
+      }
+    },
+    "/api/evolve/{job_id}/burst": {
+      "post": {
+        "description": "Temporarily raise the mutation rate (backends without the hook ignore it).",
+        "operationId": "burst_api_evolve__job_id__burst_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/BurstBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvolveDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Burst"
+      }
+    },
+    "/api/evolve/{job_id}/candidates/{k}": {
+      "get": {
+        "description": "One candidate with its graph document (``k`` = id or ``champion``).",
+        "operationId": "get_candidate_api_evolve__job_id__candidates__k__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "k",
+            "required": true,
+            "schema": {
+              "title": "K",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateFull"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Candidate"
+      }
+    },
+    "/api/evolve/{job_id}/candidates/{k}/cpp": {
+      "post": {
+        "description": "The candidate as standalone C++20 (``export_graph_to_cpp``).",
+        "operationId": "candidate_cpp_api_evolve__job_id__candidates__k__cpp_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "k",
+            "required": true,
+            "schema": {
+              "title": "K",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Candidate Cpp"
+      }
+    },
+    "/api/evolve/{job_id}/candidates/{k}/save": {
+      "post": {
+        "description": "Write the graph to ``assets/vision_pipelines/<name>.json`` (the ImGui file format). 409 when the file\nexists and ``overwrite`` is false.",
+        "operationId": "save_candidate_api_evolve__job_id__candidates__k__save_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "k",
+            "required": true,
+            "schema": {
+              "title": "K",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCandidateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetSaved"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Candidate"
+      }
+    },
+    "/api/evolve/{job_id}/candidates/{k}/to-vision": {
+      "post": {
+        "description": "Candidate -> Vision tab. Default: a **new** tab (409 when ``MAX_TABS`` tabs are open). ``mode=replace``\noverwrites ``target_tab`` and requires ``target_tab`` and ``base_rev``; it goes through the validated graph PUT\npath, so a stale ``base_rev`` is a 409 and an invalid graph a 422 that leaves the tab untouched.",
+        "operationId": "to_vision_api_evolve__job_id__candidates__k__to_vision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "k",
+            "required": true,
+            "schema": {
+              "title": "K",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ToVisionBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TabDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "To Vision"
+      }
+    },
+    "/api/evolve/{job_id}/pause": {
+      "post": {
+        "description": "Hold before the next candidate (in-flight candidates finish).",
+        "operationId": "pause_api_evolve__job_id__pause_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvolveDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pause"
+      }
+    },
+    "/api/evolve/{job_id}/preview": {
+      "get": {
+        "operationId": "get_preview_api_evolve__job_id__preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Preview"
+      },
+      "put": {
+        "description": "Select the candidate (omit for the champion, which the preview then follows) and benchmark sample shown on\nthe ``evolve.preview:<job>`` stream.",
+        "operationId": "put_preview_api_evolve__job_id__preview_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewSelect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Preview"
+      }
+    },
+    "/api/evolve/{job_id}/resume": {
+      "post": {
+        "operationId": "resume_api_evolve__job_id__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvolveDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume"
+      }
+    },
+    "/api/evolve/{job_id}/stop": {
+      "post": {
+        "description": "Graceful early finish: stops before the next candidate, keeps the partial result and ends the job as\n``succeeded`` with state ``stopped``. (``POST /api/jobs/{id}/cancel`` ends it as ``cancelled``; the partial\nresult is kept as well.)",
+        "operationId": "stop_api_evolve__job_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvolveDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop"
       }
     },
     "/api/jobs": {
