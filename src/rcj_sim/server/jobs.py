@@ -45,12 +45,22 @@ DETAIL_MIN_INTERVAL_S = 0.25  # 4 Hz
 PROCESS_GRACE_S = 5.0
 
 
+class RunSpec(BaseModel):
+    """Ask the manager to record the job as a run (``runs.py``): created at start, finished with the job."""
+
+    kind: str  # dataset | train | eval | evolve | deploy ...
+    name: str = ""
+    config: dict[str, Any] = Field(default_factory=dict)
+    parents: list[str] = Field(default_factory=list)
+
+
 class JobSpec(BaseModel):
     kind: str  # e.g. "demo.gl", "train", "dataset.fast2d"
     title: str
     params: dict[str, Any] = Field(default_factory=dict)
     resources: set[str] = Field(default_factory=set)
     executor: Executor = "thread"
+    run: RunSpec | None = None
 
 
 class JobInfo(BaseModel):
@@ -65,7 +75,7 @@ class JobInfo(BaseModel):
     created_at: float
     started_at: float | None = None
     ended_at: float | None = None
-    run_id: str | None = None  # filled by the runs store (P0.4)
+    run_id: str | None = None  # set when the spec asked for a run
     error: str | None = None
 
 
@@ -81,8 +91,8 @@ class JobContext:
         self.job_id = job_id
         self.params = params
         self.cancelled = threading.Event()
-        # HOOK(P0.4): the runs store sets this to a RunHandle (artifacts dir, write_json, add_artifact) via
-        # ``JobManager.run_factory``; metric()/log() should then also append to the run's files.
+        # A ``runs.RunHandle`` when the spec has ``run`` set (created by ``JobManager.run_factory`` when the job
+        # starts); log()/metric() are mirrored into its events.log / metrics.jsonl.
         self.run: Any = None
         self.app: Any = None  # set for GL jobs only (engine-thread AppContext)
         self.log_lines: deque[dict[str, Any]] = deque(maxlen=LOG_RING)
@@ -98,13 +108,24 @@ class JobContext:
             self._log_seq += 1
             entry = {"seq": self._log_seq, "t": time.time(), "level": level, "line": str(line)}
             self.log_lines.append(entry)
+        self._mirror("log", line, level)
         self._mgr._log_added(self.job_id, entry)
 
     def metric(self, **kv: Any) -> None:
         entry = {"t": time.time(), **kv}
         with self._lock:
             self.metrics.append(entry)
+        self._mirror("metric", **kv)
         self._mgr._metric(self.job_id, entry)
+
+    def _mirror(self, what: str, *args: Any, **kv: Any) -> None:
+        run = self.run
+        if run is None:
+            return
+        try:
+            getattr(run, what)(*args, **kv)
+        except Exception:
+            log.exception("could not write %s to run %s", what, getattr(run, "id", "?"))
 
     def detail(self, payload: Any) -> None:
         """Latest live state (pydantic model or JSON-able); published at most 4 Hz."""
@@ -152,7 +173,8 @@ class JobManager:
         self._on_gl_call = on_gl_call or self._no_gl
         self._wake = wake or (lambda: None)
         self.process_grace_s = PROCESS_GRACE_S
-        self.run_factory: Callable[[JobSpec, JobInfo], Any] | None = None  # HOOK(P0.4)
+        # ``run_factory(spec, info) -> RunHandle | None``, called when a job with ``spec.run`` starts (see runs.py)
+        self.run_factory: Callable[[JobSpec, JobInfo], Any] | None = None
         self._lock = threading.RLock()
         self._cond = threading.Condition(self._lock)
         self._jobs: dict[str, _Job] = {}
@@ -273,14 +295,14 @@ class JobManager:
                 job.info.started_at = time.time()
                 starts.append(job)
         for job in starts:
-            self._publish_job(job)
-            if self.run_factory is not None:
+            if self.run_factory is not None and job.spec.run is not None:
                 try:
                     job.ctx.run = self.run_factory(job.spec, job.info)
                     if job.ctx.run is not None:
                         job.info.run_id = getattr(job.ctx.run, "id", None)
                 except Exception:
                     log.exception("run_factory failed")
+            self._publish_job(job)
             self._start(job)
 
     def _start(self, job: _Job) -> None:
@@ -313,12 +335,28 @@ class JobManager:
             for r in job.spec.resources:
                 if self._held.get(r) == job.info.id:
                     del self._held[r]
+        self._finish_run(job, state, error, result)
         self._publish_job(job)
         self._flush_extras(job, force=True)
         job.done.set()
         with self._cond:
             self._cond.notify_all()
         self._schedule()
+
+    @staticmethod
+    def _finish_run(job: _Job, state: JobState, error: str | None, result: Any) -> None:
+        run = job.ctx.run
+        if run is None:
+            return
+        summary: dict[str, Any] = {}
+        if isinstance(result, dict):
+            summary.update(result)
+        if error:
+            summary["error"] = error
+        try:
+            run.finish(state, summary)
+        except Exception:
+            log.exception("could not finish run %s", getattr(run, "id", "?"))
 
     # -- GL slice executor (engine thread) ---------------------------------------------------
 
@@ -425,10 +463,15 @@ class JobManager:
     def _run_process(self, job: _Job) -> None:
         ctx = job.ctx
         mpc = mp.get_context("spawn")
+        params = dict(job.spec.params)
+        if ctx.run is not None:
+            # Metrics/log emitted by the child are persisted by this pump thread (single writer, in order, via
+            # ctx.metric/ctx.log). The child gets the run directory to write artifacts into directly.
+            params["_run_dir"] = str(ctx.run.dir)
         q = mpc.Queue()
         cancel_evt = mpc.Event()
         proc = mpc.Process(
-            target=_process_entry, args=(job.fn, dict(job.spec.params), q, cancel_evt), daemon=True, name=job.info.id
+            target=_process_entry, args=(job.fn, params, q, cancel_evt), daemon=True, name=job.info.id
         )
         result: Any = None
         have_result = False
@@ -515,7 +558,6 @@ class JobManager:
                 job.pending_logs.append(entry)
 
     def _metric(self, job_id: str, entry: dict[str, Any]) -> None:
-        # HOOK(P0.4): also append to runs/<id>/metrics.jsonl and publish run.metrics:<id>.
         name = f"job.metric:{job_id}"
         if self.topics.has_subscribers(name):
             self.topics.publish(name, entry, retain=False, coalesce=False)

@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from .engine import Engine
+from .settings import SettingsError, SettingsStore
 
 log = logging.getLogger(__name__)
 
@@ -80,7 +81,7 @@ def _int(msg: dict[str, Any], key: str, default: int | None = None) -> int:
     return int(v)
 
 
-def register_ws(app: FastAPI, engine: Engine) -> None:
+def register_ws(app: FastAPI, engine: Engine, settings: SettingsStore | None = None) -> None:
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket) -> None:
         await ws.accept()
@@ -93,7 +94,7 @@ def register_ws(app: FastAPI, engine: Engine) -> None:
                     msg = json.loads(raw)
                     if not isinstance(msg, dict) or not isinstance(msg.get("t"), str):
                         raise ValueError("message must be an object with a string 't'")
-                    _handle(engine, client, msg)
+                    _handle(engine, client, msg, settings)
                 except (ValueError, KeyError, TypeError) as exc:
                     client.send_json({"t": "error", "code": "bad_message", "message": str(exc)})
         except WebSocketDisconnect:
@@ -124,7 +125,7 @@ async def _sender(ws: WebSocket, client: WsClient, engine: Engine) -> None:
         pass
 
 
-def _handle(engine: Engine, client: WsClient, msg: dict[str, Any]) -> None:
+def _handle(engine: Engine, client: WsClient, msg: dict[str, Any], settings: SettingsStore | None = None) -> None:
     t = msg["t"]
     hub = engine.hub
     if "seq" in msg and isinstance(msg["seq"], int):
@@ -191,6 +192,17 @@ def _handle(engine: Engine, client: WsClient, msg: dict[str, Any]) -> None:
     elif t == "input.zoom":
         # dy: wheel notches, positive = zoom in (GLFW scroll convention)
         engine.input.orbit(zoom=_num(msg, "dy"))
+    elif t == "patch":
+        # live slider drags: {t:"patch", path:"arena.sim_speed", value:3}; coalesced, same validation as REST
+        path = msg.get("path")
+        if not isinstance(path, str) or not path:
+            raise ValueError("'path' must be a non-empty string")
+        if settings is None:
+            raise ValueError("settings are not available")
+        try:
+            settings.queue_patch(path, msg.get("value"))
+        except SettingsError as exc:
+            raise ValueError(str(exc)) from None
     else:
         raise ValueError(f"unknown message type {t!r}")
 
