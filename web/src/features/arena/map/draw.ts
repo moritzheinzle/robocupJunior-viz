@@ -186,9 +186,9 @@ export function drawMap(
   }
 
   // walls (shared edges are drawn once by the tile that owns N/W, and by the neighbour-less E/S)
-  ctx.strokeStyle = lines.wall
+  // Tiles keep the rule colours in both themes, so walls are always dark with a light outline (visible on tiles and background).
   ctx.lineCap = 'round'
-  ctx.lineWidth = Math.max(1.5, s * 0.06)
+  const wallW = Math.max(1.5, s * 0.06)
   ctx.beginPath()
   const byPos = new Map<string, MapTile>()
   for (const t of level?.tiles ?? []) byPos.set(key(t.col, t.row, 0), t)
@@ -205,6 +205,11 @@ export function drawMap(
       ctx.lineTo(x1, y1)
     }
   }
+  ctx.strokeStyle = mazeLines.dark.wall
+  ctx.lineWidth = wallW + 2
+  ctx.stroke()
+  ctx.strokeStyle = mazeLines.light.wall
+  ctx.lineWidth = wallW
   ctx.stroke()
 
   // victims from the maze (small ticks on the wall)

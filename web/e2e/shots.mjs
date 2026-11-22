@@ -20,6 +20,8 @@ const out = opt('out', join(tmpdir(), 'rcj-shots'))
 const specs = opt('paths')?.split(',') ?? opt('section', '__ds').split(',').map((s) => (s.startsWith('/') ? s : `/${s}`))
 const split = args.includes('--split')
 const themes = opt('themes', 'light,dark').split(',')
+const [vw, vh] = opt('viewport', '1600x1000').split('x').map(Number)
+const suffix = opt('suffix', '')
 mkdirSync(out, { recursive: true })
 
 const freePort = () =>
@@ -58,12 +60,12 @@ if (!url) {
 const browser = await chromium.launch()
 try {
   for (const theme of themes) {
-    const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2, colorScheme: theme })
-    await ctx.addInitScript((t) => localStorage.setItem('rcj.theme', t), theme)
+    const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 2, colorScheme: theme })
+    await ctx.addInitScript((t) => { localStorage.setItem('rcj.theme', t); localStorage.removeItem('rcj.arena.ui') }, theme)
     const page = await ctx.newPage()
     for (const spec of specs) {
       const [p, action] = spec.split('+')
-      const name = (p.replace(/^\/+/, '').replace(/[^\w-]+/g, '_') || 'index') + (action ? `-${action}` : '')
+      const name = (p.replace(/^\/+/, '').replace(/[^\w-]+/g, '_') || 'index') + (action ? `-${action}` : '') + suffix
       await page.goto(new URL(p, url).toString(), { waitUntil: 'networkidle' })
       await page.evaluate(() => document.fonts.ready)
       if (!p.startsWith('/__ds')) {
@@ -73,20 +75,26 @@ try {
           .waitForFunction(() => [...document.querySelectorAll('[data-stream]')].every((e) => e.dataset.ready === '1'), undefined, { timeout: 30000 })
           .catch(() => console.warn(`warning: ${p} streams not ready`))
       }
-      if (action === 'tray') await page.click('[data-testid=jobs-trigger]')
-      else if (action === 'palette') await page.keyboard.press('Control+k')
-      else if (action === 'help') await page.keyboard.press('?')
-      else if (action === 'nocams') await page.click('[aria-label="Fisheye cameras"]')
-      else if (action === 'auto') {
-        await page.click('[data-testid=arena-reset]')
-        await page.click('[data-testid=arena-auto]')
-        await page.waitForTimeout(5000)
+      const acts = (action ?? '').split('_').filter(Boolean)
+      for (const a of acts) {
+        if (a === 'tray') await page.click('[data-testid=jobs-trigger]')
+        else if (a === 'palette') await page.keyboard.press('Control+k')
+        else if (a === 'help') await page.keyboard.press('?')
+        else if (a === 'nocams') await page.click('[aria-label="Fisheye cameras"]')
+        else if (a === '2d') await page.getByRole('radio', { name: '2D map' }).click()
+        else if (a === 'split') await page.getByRole('radio', { name: 'Split view' }).click()
+        else if (a === 'lights' || a === 'scene' || a === 'lens') await page.getByRole('tab', { name: a[0].toUpperCase() + a.slice(1) }).click()
+        else if (a === 'auto') {
+          await page.click('[data-testid=arena-reset]')
+          await page.click('[data-testid=arena-auto]')
+          await page.waitForTimeout(6000)
+        }
       }
-      await page.waitForTimeout(action ? 500 : 250)
+      await page.waitForTimeout(action ? 700 : 250)
       const file = join(out, `${name}-${theme}@2x.png`)
       await page.screenshot({ path: file, fullPage: true })
       console.log(file)
-      if (action === 'auto') await page.click('[data-testid=arena-auto]') // leave the server idle
+      if (acts.includes('auto')) await page.click('[data-testid=arena-auto]') // leave the server idle
       if (split) {
         for (const el of await page.locator('section[id]').all()) {
           const id = await el.getAttribute('id')
