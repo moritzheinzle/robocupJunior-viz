@@ -47,7 +47,7 @@ export function SettingField({ path, label, hint, unit, disabled }: SettingField
         aria-label={typeof label === 'string' ? label : path}
         value={String(value)}
         options={spec.options ?? []}
-        onChange={commit}
+        onChange={(v) => commit(spec.numeric ? Number(v) : v)}
         disabled={disabled}
       />
     )
