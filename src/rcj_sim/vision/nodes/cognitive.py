@@ -8,6 +8,7 @@ import math
 import cv2
 import numpy as np
 
+from ..registry import bool_param, enum_param, float_param, int_param, str_param
 from ..registry import CppEmitContext, EvalContext, VisionNode, ensure_bgr, register_node
 
 
@@ -151,6 +152,13 @@ def _cpp_cognitive_rings(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("Img", "image"), ("Contours", "contours"), ("CNN", "text")],
     outputs=[("Annotated", "image"), ("Result", "text")],
     default_params={"num_rays": 16, "sat_thresh": 55, "val_black": 65, "index": 0, "only_when_cognitive": True},
+    params_spec={
+        "num_rays": int_param(4, 48, 1),
+        "sat_thresh": int_param(15, 160, 1),
+        "val_black": int_param(15, 140, 1),
+        "index": int_param(0, 5, 1),
+        "only_when_cognitive": bool_param(),
+    },
     cpp_emit_fn=_cpp_cognitive_rings,
 )
 def eval_cognitive_rings(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:

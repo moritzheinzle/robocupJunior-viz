@@ -7,6 +7,7 @@ import math
 import cv2
 import numpy as np
 
+from ..registry import bool_param, enum_param, float_param, int_param, str_param
 from ..registry import CppEmitContext, EvalContext, VisionNode, register_node
 
 
@@ -67,6 +68,11 @@ def _cpp_undistort(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Out", "image")],
     default_params={"balance": 0.5, "fov_scale": 1.0, "model": 0},
+    params_spec={
+        "balance": float_param(0.0, 1.0, 0.01),
+        "fov_scale": float_param(0.3, 2.0, 0.01),
+        "model": enum_param(['Fisheye (KB)', 'Pinhole']),
+    },
     cpp_emit_fn=_cpp_undistort,
 )
 def eval_undistort(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:

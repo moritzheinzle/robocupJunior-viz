@@ -11,6 +11,7 @@ import time
 import cv2
 import numpy as np
 
+from ..registry import bool_param, enum_param, float_param, int_param, str_param
 from ..registry import CppEmitContext, EvalContext, VisionNode, register_node
 
 _STAT_CHECK_INTERVAL_S = 1.0
@@ -135,6 +136,13 @@ def _get_file_mtime(path: str) -> float:
         "max_rois": 4,
         "temporal_votes": 3,
         "preprocess": "auto",
+    },
+    params_spec={
+        "onnx_path": str_param(),
+        "conf_thresh": float_param(0.1, 0.99, 0.01),
+        "max_rois": int_param(1, 16, 1),
+        "temporal_votes": int_param(1, 15, 1),
+        "preprocess": enum_param(['Auto (model meta)', 'Gray', 'Otsu'], values=['auto', 'gray', 'otsu']),
     },
     cpp_emit_fn=_cpp_onnx_classifier,
 )

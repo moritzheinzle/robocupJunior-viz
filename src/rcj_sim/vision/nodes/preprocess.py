@@ -5,6 +5,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+from ..registry import bool_param, enum_param, float_param, int_param, str_param
 from ..registry import CppEmitContext, EvalContext, VisionNode, register_node
 
 
@@ -33,6 +34,10 @@ def _cpp_clahe(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Out", "image")],
     default_params={"clip_limit": 2.5, "tile_grid": 8},
+    params_spec={
+        "clip_limit": float_param(0.5, 12.0, 0.1),
+        "tile_grid": int_param(2, 24, 1),
+    },
     cpp_emit_fn=_cpp_clahe,
 )
 def eval_clahe(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -74,6 +79,11 @@ def _cpp_blur(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Out", "image")],
     default_params={"method": 0, "ksize": 5, "sigma": 1.2},  # 0=Gaussian, 1=Median, 2=Bilateral
+    params_spec={
+        "method": enum_param(['Gaussian', 'Median', 'Bilateral']),
+        "ksize": int_param(1, 21, 2, odd=True),
+        "sigma": float_param(0.1, 6.0, 0.1),
+    },
     cpp_emit_fn=_cpp_blur,
 )
 def eval_blur(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -111,6 +121,10 @@ def _cpp_sharpen(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Out", "image")],
     default_params={"amount": 1.2, "radius": 3},
+    params_spec={
+        "amount": float_param(0.1, 4.0, 0.01),
+        "radius": int_param(3, 15, 2, odd=True),
+    },
     cpp_emit_fn=_cpp_sharpen,
 )
 def eval_sharpen(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -143,6 +157,11 @@ def _cpp_normalize(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Out", "image")],
     default_params={"alpha": 1.2, "beta": 0.0, "minmax": True},
+    params_spec={
+        "minmax": bool_param(),
+        "alpha": float_param(0.2, 4.0, 0.01, visible_if={'param': 'minmax', 'in': [False]}),
+        "beta": float_param(-100.0, 100.0, 1.0, visible_if={'param': 'minmax', 'in': [False]}),
+    },
     cpp_emit_fn=_cpp_normalize,
 )
 def eval_normalize(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -182,6 +201,10 @@ def _cpp_gamma(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Out", "image")],
     default_params={"gamma": 1.0, "gain": 1.0},
+    params_spec={
+        "gamma": float_param(0.2, 3.0, 0.01),
+        "gain": float_param(0.3, 2.5, 0.01),
+    },
     cpp_emit_fn=_cpp_gamma,
 )
 def eval_gamma(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -221,6 +244,9 @@ def _cpp_hist_eq(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Out", "image")],
     default_params={"mode": 0},  # 0=LAB L, 1=Gray
+    params_spec={
+        "mode": enum_param(['LAB L', 'Gray']),
+    },
     cpp_emit_fn=_cpp_hist_eq,
 )
 def eval_hist_eq(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -252,6 +278,7 @@ def _cpp_invert(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Out", "image")],
     default_params={},
+    params_spec={},
     cpp_emit_fn=_cpp_invert,
 )
 def eval_invert(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:

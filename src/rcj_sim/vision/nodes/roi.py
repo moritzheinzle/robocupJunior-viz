@@ -5,6 +5,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+from ..registry import bool_param, enum_param, float_param, int_param, str_param
 from ..registry import CppEmitContext, EvalContext, VisionNode, ensure_bgr, ensure_gray, register_node
 
 
@@ -58,6 +59,13 @@ def _cpp_roi_crop(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("Contours", "contours"), ("Base", "image")],
     outputs=[("Crop", "image")],
     default_params={"index": 0, "pad": 0, "square_pad": False, "fit_view": False, "size": 0},
+    params_spec={
+        "index": int_param(0, 5, 1),
+        "pad": int_param(0, 60, 1),
+        "square_pad": bool_param(),
+        "fit_view": bool_param(),
+        "size": int_param(0, 512, 1),
+    },
     cpp_emit_fn=_cpp_roi_crop,
 )
 def eval_roi_crop(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -162,6 +170,9 @@ def _cpp_pad_square(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Out", "image")],
     default_params={"color": 0},  # 0=White (255), 1=Black (0), 2=Gray (128)
+    params_spec={
+        "color": enum_param(['White (255)', 'Black (0)', 'Gray (128)']),
+    },
     cpp_emit_fn=_cpp_pad_square,
 )
 def eval_pad_square(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -215,6 +226,12 @@ def _cpp_resize(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Out", "image")],
     default_params={"preset": 1, "width": 64, "height": 64, "interp": 0},
+    params_spec={
+        "preset": enum_param(['32x32', '64x64', '128x128', 'Custom']),
+        "width": int_param(8, 512, 1, visible_if={'param': 'preset', 'in': [3]}),
+        "height": int_param(8, 512, 1, visible_if={'param': 'preset', 'in': [3]}),
+        "interp": enum_param(['Auto', 'Nearest', 'Linear', 'Area', 'Cubic']),
+    },
     cpp_emit_fn=_cpp_resize,
 )
 def eval_resize(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -297,6 +314,14 @@ def _cpp_smiley_32x32(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("Contours", "contours"), ("Img/Mask", "image")],
     outputs=[("ROI", "image")],
     default_params={"mode": 2, "size": 0, "index": 0, "pad": 4, "square_pad": True, "invert": False},
+    params_spec={
+        "mode": enum_param(['Grayscale', 'Otsu Bin', 'Adaptive Bin', 'As-Is']),
+        "size": enum_param(['32x32', '64x64', '128x128']),
+        "index": int_param(0, 5, 1),
+        "pad": int_param(0, 24, 1),
+        "square_pad": bool_param(),
+        "invert": bool_param(),
+    },
     cpp_emit_fn=_cpp_smiley_32x32,
 )
 def eval_smiley_32x32(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -423,6 +448,10 @@ def _cpp_smiley_algo(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("32x32", "image")],
     outputs=[("Annotated", "image")],
     default_params={"curve_thresh": 1.4, "invert": True},
+    params_spec={
+        "curve_thresh": float_param(0.4, 4.0, 0.01),
+        "invert": bool_param(),
+    },
     cpp_emit_fn=_cpp_smiley_algo,
 )
 def eval_smiley_algo(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -498,6 +527,7 @@ def _cpp_victim_overlay(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("Img", "image"), ("Contours", "contours"), ("CNN", "text"), ("Cognitive", "text")],
     outputs=[("Annotated", "image")],
     default_params={},
+    params_spec={},
     cpp_emit_fn=_cpp_victim_overlay,
 )
 def eval_victim_overlay(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
