@@ -107,8 +107,14 @@ class EvolveService:
         ready.set()
         return info
 
+    def _pinned_bytes(self) -> int:
+        """Pixels kept alive only by sessions: packs the cache has already evicted."""
+        packs = {s.bench.id: s.bench for s in self._sessions.values() if self.cache.peek(s.bench.id) is not s.bench}
+        return sum(b.nbytes for b in packs.values())
+
     def _prune(self) -> None:
-        while len(self._sessions) > MAX_SESSIONS:
+        """Drop the oldest finished sessions past the session limit, or while they pin more than the cache's byte bound."""
+        while len(self._sessions) > MAX_SESSIONS or self._pinned_bytes() > self.cache.max_bytes:
             victim = next((k for k, s in self._sessions.items() if s.terminal()), None)
             if victim is None:
                 return
@@ -123,6 +129,7 @@ class EvolveService:
                 for key in [k for k, j in self.building.items() if j == info.id]:
                     del self.building[key]
                     self.building_req.pop(key, None)
+                self._prune()  # the new pack may have evicted one that only sessions still hold
             return
         if spec.kind != "evolve":
             return
@@ -130,6 +137,8 @@ class EvolveService:
         if sess is not None and not sess.terminal():
             state = "cancelled" if info.state == "cancelled" else "failed" if info.state == "failed" else "finished"
             sess.set_state(state, f"Job {info.state}", error=info.error)  # type: ignore[arg-type]
+        with self.lock:
+            self._prune()
 
     def _poke(self, sess: EvolveSession) -> None:
         if self.hub.has_subscribers(preview_key(sess.job_id)):
@@ -184,7 +193,8 @@ class EvolveService:
                 token: tuple) -> None:
         try:
             got = sess.graph_copy(cand_id)
-            if got is None:
+            if got is None:  # evicted from the candidate store: remember it, or every tick would retry and wake the engine
+                pv.sent = token
                 return
             cid, graph, ops = got
             s = sess.samples[sample]
