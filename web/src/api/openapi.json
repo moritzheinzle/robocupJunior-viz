@@ -1,0 +1,2255 @@
+{
+  "components": {
+    "schemas": {
+      "AppSettings": {
+        "properties": {
+          "arena": {
+            "$ref": "#/components/schemas/ArenaSettings"
+          },
+          "robot": {
+            "$ref": "#/components/schemas/RobotSettings"
+          },
+          "schema_version": {
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          }
+        },
+        "title": "AppSettings",
+        "type": "object"
+      },
+      "ArenaCoverage": {
+        "properties": {
+          "pct": {
+            "title": "Pct",
+            "type": "number"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "visited": {
+            "title": "Visited",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "visited",
+          "total",
+          "pct"
+        ],
+        "title": "ArenaCoverage",
+        "type": "object"
+      },
+      "ArenaNav": {
+        "properties": {
+          "auto": {
+            "title": "Auto",
+            "type": "boolean"
+          },
+          "finished": {
+            "title": "Finished",
+            "type": "boolean"
+          },
+          "returning": {
+            "title": "Returning",
+            "type": "boolean"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "auto",
+          "returning",
+          "finished"
+        ],
+        "title": "ArenaNav",
+        "type": "object"
+      },
+      "ArenaPose": {
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "yaw_deg": {
+            "title": "Yaw Deg",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "z",
+          "yaw_deg"
+        ],
+        "title": "ArenaPose",
+        "type": "object"
+      },
+      "ArenaSettings": {
+        "properties": {
+          "alu_preset_idx": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Alu Preset Idx",
+            "type": "integer"
+          },
+          "floor_preset_idx": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Floor Preset Idx",
+            "type": "integer"
+          },
+          "follow_robot": {
+            "default": false,
+            "title": "Follow Robot",
+            "type": "boolean"
+          },
+          "last_maze": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Maze"
+          },
+          "show_3d_map": {
+            "default": true,
+            "title": "Show 3D Map",
+            "type": "boolean"
+          },
+          "show_debug_rays": {
+            "default": true,
+            "title": "Show Debug Rays",
+            "type": "boolean"
+          },
+          "sim_speed": {
+            "default": 1.0,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Sim Speed",
+            "type": "number"
+          },
+          "wall_preset_idx": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Wall Preset Idx",
+            "type": "integer"
+          }
+        },
+        "title": "ArenaSettings",
+        "type": "object"
+      },
+      "ArenaState": {
+        "description": "Topic ``arena.state`` (<= 20 Hz, only on change).",
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ArenaCoverage"
+          },
+          "fps": {
+            "title": "Fps",
+            "type": "integer"
+          },
+          "nav": {
+            "$ref": "#/components/schemas/ArenaNav"
+          },
+          "pose": {
+            "$ref": "#/components/schemas/ArenaPose"
+          },
+          "tof": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Tof",
+            "type": "object"
+          },
+          "victims": {
+            "$ref": "#/components/schemas/ArenaVictims"
+          }
+        },
+        "required": [
+          "pose",
+          "nav",
+          "tof",
+          "coverage",
+          "victims",
+          "fps"
+        ],
+        "title": "ArenaState",
+        "type": "object"
+      },
+      "ArenaVictims": {
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "mapped": {
+            "title": "Mapped",
+            "type": "integer"
+          },
+          "reported": {
+            "title": "Reported",
+            "type": "integer"
+          },
+          "signaling": {
+            "title": "Signaling",
+            "type": "boolean"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mapped",
+          "total",
+          "signaling",
+          "reported"
+        ],
+        "title": "ArenaVictims",
+        "type": "object"
+      },
+      "CalibBoard": {
+        "description": "The single checkerboard shared by the Pi calibration capture and arena lens calibration.",
+        "properties": {
+          "cols": {
+            "default": 9,
+            "maximum": 64.0,
+            "minimum": 2.0,
+            "title": "Cols",
+            "type": "integer"
+          },
+          "rows": {
+            "default": 6,
+            "maximum": 64.0,
+            "minimum": 2.0,
+            "title": "Rows",
+            "type": "integer"
+          },
+          "square_mm": {
+            "default": 25.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000.0,
+            "title": "Square Mm",
+            "type": "number"
+          }
+        },
+        "title": "CalibBoard",
+        "type": "object"
+      },
+      "DeleteResult": {
+        "properties": {
+          "deleted": {
+            "default": true,
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "DeleteResult",
+        "type": "object"
+      },
+      "ErrorMsg": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "t": {
+            "const": "error",
+            "default": "error",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorMsg",
+        "type": "object"
+      },
+      "EventMsg": {
+        "additionalProperties": true,
+        "description": "Out-of-band event; extra fields depend on ``kind`` (see ``SettingsChanged`` / ``RunsChanged``).",
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "const": "event",
+            "default": "event",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "EventMsg",
+        "type": "object"
+      },
+      "FrameHeader": {
+        "description": "Layout of the 32-byte little-endian header of binary frame messages (``meta`` JSON and payload follow).",
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/HeaderField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "size": {
+            "default": 32,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "title": "FrameHeader",
+        "type": "object"
+      },
+      "GitInfo": {
+        "properties": {
+          "dirty": {
+            "default": false,
+            "title": "Dirty",
+            "type": "boolean"
+          },
+          "sha": {
+            "default": "unknown",
+            "title": "Sha",
+            "type": "string"
+          }
+        },
+        "title": "GitInfo",
+        "type": "object"
+      },
+      "GlInfo": {
+        "properties": {
+          "backend": {
+            "title": "Backend",
+            "type": "string"
+          },
+          "renderer": {
+            "title": "Renderer",
+            "type": "string"
+          },
+          "vendor": {
+            "title": "Vendor",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "backend",
+          "renderer",
+          "vendor",
+          "version"
+        ],
+        "title": "GlInfo",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HeaderField": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "u8",
+              "u16",
+              "u32",
+              "f64"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "offset",
+          "name",
+          "type",
+          "description"
+        ],
+        "title": "HeaderField",
+        "type": "object"
+      },
+      "HelloMsg": {
+        "properties": {
+          "caps": {
+            "additionalProperties": true,
+            "title": "Caps",
+            "type": "object"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "t": {
+            "const": "hello",
+            "default": "hello",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "title": "HelloMsg",
+        "type": "object"
+      },
+      "InputBlurMsg": {
+        "properties": {
+          "seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          },
+          "t": {
+            "const": "input.blur",
+            "default": "input.blur",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "title": "InputBlurMsg",
+        "type": "object"
+      },
+      "InputKeyMsg": {
+        "properties": {
+          "down": {
+            "default": false,
+            "title": "Down",
+            "type": "boolean"
+          },
+          "k": {
+            "minLength": 1,
+            "title": "K",
+            "type": "string"
+          },
+          "seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          },
+          "t": {
+            "const": "input.key",
+            "default": "input.key",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "required": [
+          "k"
+        ],
+        "title": "InputKeyMsg",
+        "type": "object"
+      },
+      "InputOrbitMsg": {
+        "properties": {
+          "dx": {
+            "default": 0.0,
+            "title": "Dx",
+            "type": "number"
+          },
+          "dy": {
+            "default": 0.0,
+            "title": "Dy",
+            "type": "number"
+          },
+          "seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          },
+          "t": {
+            "const": "input.orbit",
+            "default": "input.orbit",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "title": "InputOrbitMsg",
+        "type": "object"
+      },
+      "InputPanMsg": {
+        "properties": {
+          "dx": {
+            "default": 0.0,
+            "title": "Dx",
+            "type": "number"
+          },
+          "dy": {
+            "default": 0.0,
+            "title": "Dy",
+            "type": "number"
+          },
+          "seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          },
+          "t": {
+            "const": "input.pan",
+            "default": "input.pan",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "title": "InputPanMsg",
+        "type": "object"
+      },
+      "InputZoomMsg": {
+        "properties": {
+          "dx": {
+            "default": 0.0,
+            "title": "Dx",
+            "type": "number"
+          },
+          "dy": {
+            "default": 0.0,
+            "title": "Dy",
+            "type": "number"
+          },
+          "seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          },
+          "t": {
+            "const": "input.zoom",
+            "default": "input.zoom",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "title": "InputZoomMsg",
+        "type": "object"
+      },
+      "JobDetail": {
+        "additionalProperties": true,
+        "description": "Topic ``job:<id>``: free-form live state published by the job (<= 4 Hz).",
+        "properties": {},
+        "title": "JobDetail",
+        "type": "object"
+      },
+      "JobInfo": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "number"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "executor": {
+            "enum": [
+              "gl",
+              "thread",
+              "process"
+            ],
+            "title": "Executor",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "progress_text": {
+            "default": "",
+            "title": "Progress Text",
+            "type": "string"
+          },
+          "resources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Resources",
+            "type": "array"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "default": "queued",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "executor",
+          "created_at"
+        ],
+        "title": "JobInfo",
+        "type": "object"
+      },
+      "JobLog": {
+        "description": "Topic ``job.log:<id>``: ``reset`` is set on the initial backlog message.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/JobLogLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "reset": {
+            "default": false,
+            "title": "Reset",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "lines"
+        ],
+        "title": "JobLog",
+        "type": "object"
+      },
+      "JobLogLine": {
+        "properties": {
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "line": {
+            "title": "Line",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "seq",
+          "t",
+          "level",
+          "line"
+        ],
+        "title": "JobLogLine",
+        "type": "object"
+      },
+      "JobLogResponse": {
+        "description": "``GET /api/jobs/{id}/log``: lines after ``since``; pass ``last_seq`` back as ``since``.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seq": {
+            "title": "Last Seq",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "lines",
+          "last_seq"
+        ],
+        "title": "JobLogResponse",
+        "type": "object"
+      },
+      "JobUpdated": {
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/JobInfo"
+          },
+          "type": {
+            "const": "job.updated",
+            "default": "job.updated",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "title": "JobUpdated",
+        "type": "object"
+      },
+      "JobsSnapshot": {
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobInfo"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "type": {
+            "const": "snapshot",
+            "default": "snapshot",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobs"
+        ],
+        "title": "JobsSnapshot",
+        "type": "object"
+      },
+      "Meta": {
+        "properties": {
+          "git_sha": {
+            "title": "Git Sha",
+            "type": "string"
+          },
+          "gl": {
+            "$ref": "#/components/schemas/GlInfo"
+          },
+          "gl_backend": {
+            "title": "Gl Backend",
+            "type": "string"
+          },
+          "maze": {
+            "title": "Maze",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "git_sha",
+          "gl",
+          "gl_backend",
+          "maze"
+        ],
+        "title": "Meta",
+        "type": "object"
+      },
+      "MetricEntry": {
+        "additionalProperties": true,
+        "description": "Topics ``run.metrics:<run_id>`` / ``job.metric:<job_id>``: one metrics.jsonl line (``t`` = epoch s).",
+        "properties": {
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t"
+        ],
+        "title": "MetricEntry",
+        "type": "object"
+      },
+      "PatchMsg": {
+        "description": "Live slider drag; same validation as REST ``PATCH /api/settings`` (coalesced server side).",
+        "properties": {
+          "path": {
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "t": {
+            "const": "patch",
+            "default": "patch",
+            "title": "T",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "PatchMsg",
+        "type": "object"
+      },
+      "PingMsg": {
+        "properties": {
+          "id": {
+            "title": "Id"
+          },
+          "t": {
+            "const": "ping",
+            "default": "ping",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "title": "PingMsg",
+        "type": "object"
+      },
+      "PongMsg": {
+        "properties": {
+          "id": {
+            "title": "Id"
+          },
+          "server_time_ms": {
+            "title": "Server Time Ms",
+            "type": "number"
+          },
+          "t": {
+            "const": "pong",
+            "default": "pong",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "required": [
+          "server_time_ms"
+        ],
+        "title": "PongMsg",
+        "type": "object"
+      },
+      "RobotConnection": {
+        "properties": {
+          "calib_dir": {
+            "default": "~/rcj-calib",
+            "title": "Calib Dir",
+            "type": "string"
+          },
+          "calib_port": {
+            "default": 8766,
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Calib Port",
+            "type": "integer"
+          },
+          "host": {
+            "default": "robobert",
+            "title": "Host",
+            "type": "string"
+          },
+          "models_dir": {
+            "default": "~/rcj-calib/models",
+            "title": "Models Dir",
+            "type": "string"
+          },
+          "ssh_user": {
+            "default": "",
+            "title": "Ssh User",
+            "type": "string"
+          },
+          "vision_dir": {
+            "default": "~/rcj-vision",
+            "title": "Vision Dir",
+            "type": "string"
+          },
+          "vision_port": {
+            "default": 8090,
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Vision Port",
+            "type": "integer"
+          }
+        },
+        "title": "RobotConnection",
+        "type": "object"
+      },
+      "RobotSettings": {
+        "properties": {
+          "calib_board": {
+            "$ref": "#/components/schemas/CalibBoard"
+          },
+          "connection": {
+            "$ref": "#/components/schemas/RobotConnection"
+          }
+        },
+        "title": "RobotSettings",
+        "type": "object"
+      },
+      "RunMetricsResponse": {
+        "description": "``GET /api/runs/{id}/metrics``: pass ``next`` back as ``since`` to poll incrementally.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "metrics": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "next": {
+            "title": "Next",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "metrics",
+          "next"
+        ],
+        "title": "RunMetricsResponse",
+        "type": "object"
+      },
+      "RunPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          }
+        },
+        "title": "RunPatch",
+        "type": "object"
+      },
+      "RunRecord": {
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "title": "Config",
+            "type": "object"
+          },
+          "created": {
+            "title": "Created",
+            "type": "number"
+          },
+          "ended": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended"
+          },
+          "git": {
+            "$ref": "#/components/schemas/GitInfo"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "inputs": {
+            "additionalProperties": true,
+            "title": "Inputs",
+            "type": "object"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "default": "",
+            "title": "Notes",
+            "type": "string"
+          },
+          "parents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Parents",
+            "type": "array"
+          },
+          "status": {
+            "default": "running",
+            "enum": [
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "title": "Summary",
+            "type": "object"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "created"
+        ],
+        "title": "RunRecord",
+        "type": "object"
+      },
+      "RunsChanged": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "runs.changed",
+            "default": "runs.changed",
+            "title": "Kind",
+            "type": "string"
+          },
+          "op": {
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "op"
+        ],
+        "title": "RunsChanged",
+        "type": "object"
+      },
+      "ServerHelloMsg": {
+        "properties": {
+          "caps": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Caps",
+            "type": "object"
+          },
+          "server": {
+            "title": "Server",
+            "type": "string"
+          },
+          "streams": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Streams",
+            "type": "array"
+          },
+          "t": {
+            "const": "hello",
+            "default": "hello",
+            "title": "T",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "server",
+          "streams",
+          "caps"
+        ],
+        "title": "ServerHelloMsg",
+        "type": "object"
+      },
+      "SettingsChanged": {
+        "properties": {
+          "kind": {
+            "const": "settings.changed",
+            "default": "settings.changed",
+            "title": "Kind",
+            "type": "string"
+          },
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Paths",
+            "type": "array"
+          }
+        },
+        "required": [
+          "paths"
+        ],
+        "title": "SettingsChanged",
+        "type": "object"
+      },
+      "StreamAckMsg": {
+        "properties": {
+          "seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          },
+          "sid": {
+            "title": "Sid",
+            "type": "integer"
+          },
+          "t": {
+            "const": "stream.ack",
+            "default": "stream.ack",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sid"
+        ],
+        "title": "StreamAckMsg",
+        "type": "object"
+      },
+      "StreamKeyframeMsg": {
+        "properties": {
+          "sid": {
+            "title": "Sid",
+            "type": "integer"
+          },
+          "t": {
+            "const": "stream.keyframe",
+            "default": "stream.keyframe",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sid"
+        ],
+        "title": "StreamKeyframeMsg",
+        "type": "object"
+      },
+      "StreamOkMsg": {
+        "properties": {
+          "h": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "H"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "sid": {
+            "title": "Sid",
+            "type": "integer"
+          },
+          "t": {
+            "const": "stream.ok",
+            "default": "stream.ok",
+            "title": "T",
+            "type": "string"
+          },
+          "w": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "W"
+          }
+        },
+        "required": [
+          "key",
+          "sid"
+        ],
+        "title": "StreamOkMsg",
+        "type": "object"
+      },
+      "StreamResizeMsg": {
+        "properties": {
+          "dpr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dpr"
+          },
+          "h": {
+            "title": "H",
+            "type": "integer"
+          },
+          "sid": {
+            "title": "Sid",
+            "type": "integer"
+          },
+          "t": {
+            "const": "stream.resize",
+            "default": "stream.resize",
+            "title": "T",
+            "type": "string"
+          },
+          "w": {
+            "title": "W",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sid",
+          "w",
+          "h"
+        ],
+        "title": "StreamResizeMsg",
+        "type": "object"
+      },
+      "StreamSubMsg": {
+        "properties": {
+          "dpr": {
+            "default": 1.0,
+            "title": "Dpr",
+            "type": "number"
+          },
+          "h": {
+            "default": 480,
+            "title": "H",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "quality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality"
+          },
+          "t": {
+            "const": "stream.sub",
+            "default": "stream.sub",
+            "title": "T",
+            "type": "string"
+          },
+          "w": {
+            "default": 640,
+            "title": "W",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "StreamSubMsg",
+        "type": "object"
+      },
+      "StreamUnsubMsg": {
+        "properties": {
+          "sid": {
+            "title": "Sid",
+            "type": "integer"
+          },
+          "t": {
+            "const": "stream.unsub",
+            "default": "stream.unsub",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sid"
+        ],
+        "title": "StreamUnsubMsg",
+        "type": "object"
+      },
+      "SubMsg": {
+        "properties": {
+          "t": {
+            "const": "sub",
+            "default": "sub",
+            "title": "T",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic"
+        ],
+        "title": "SubMsg",
+        "type": "object"
+      },
+      "TopicMsg": {
+        "properties": {
+          "data": {
+            "title": "Data"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "t": {
+            "const": "topic",
+            "default": "topic",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "data"
+        ],
+        "title": "TopicMsg",
+        "type": "object"
+      },
+      "UnsubMsg": {
+        "properties": {
+          "t": {
+            "const": "unsub",
+            "default": "unsub",
+            "title": "T",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic"
+        ],
+        "title": "UnsubMsg",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "WsSchema": {
+        "description": "Pulls every WebSocket model into OpenAPI components (``GET /api/_schema/ws``).",
+        "properties": {
+          "arena_state": {
+            "$ref": "#/components/schemas/ArenaState"
+          },
+          "client": {
+            "discriminator": {
+              "mapping": {
+                "hello": "#/components/schemas/HelloMsg",
+                "input.blur": "#/components/schemas/InputBlurMsg",
+                "input.key": "#/components/schemas/InputKeyMsg",
+                "input.orbit": "#/components/schemas/InputOrbitMsg",
+                "input.pan": "#/components/schemas/InputPanMsg",
+                "input.zoom": "#/components/schemas/InputZoomMsg",
+                "patch": "#/components/schemas/PatchMsg",
+                "ping": "#/components/schemas/PingMsg",
+                "stream.ack": "#/components/schemas/StreamAckMsg",
+                "stream.keyframe": "#/components/schemas/StreamKeyframeMsg",
+                "stream.resize": "#/components/schemas/StreamResizeMsg",
+                "stream.sub": "#/components/schemas/StreamSubMsg",
+                "stream.unsub": "#/components/schemas/StreamUnsubMsg",
+                "sub": "#/components/schemas/SubMsg",
+                "unsub": "#/components/schemas/UnsubMsg"
+              },
+              "propertyName": "t"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HelloMsg"
+              },
+              {
+                "$ref": "#/components/schemas/PingMsg"
+              },
+              {
+                "$ref": "#/components/schemas/SubMsg"
+              },
+              {
+                "$ref": "#/components/schemas/UnsubMsg"
+              },
+              {
+                "$ref": "#/components/schemas/StreamSubMsg"
+              },
+              {
+                "$ref": "#/components/schemas/StreamUnsubMsg"
+              },
+              {
+                "$ref": "#/components/schemas/StreamAckMsg"
+              },
+              {
+                "$ref": "#/components/schemas/StreamResizeMsg"
+              },
+              {
+                "$ref": "#/components/schemas/StreamKeyframeMsg"
+              },
+              {
+                "$ref": "#/components/schemas/InputKeyMsg"
+              },
+              {
+                "$ref": "#/components/schemas/InputBlurMsg"
+              },
+              {
+                "$ref": "#/components/schemas/InputOrbitMsg"
+              },
+              {
+                "$ref": "#/components/schemas/InputPanMsg"
+              },
+              {
+                "$ref": "#/components/schemas/InputZoomMsg"
+              },
+              {
+                "$ref": "#/components/schemas/PatchMsg"
+              }
+            ],
+            "title": "Client"
+          },
+          "event": {
+            "discriminator": {
+              "mapping": {
+                "runs.changed": "#/components/schemas/RunsChanged",
+                "settings.changed": "#/components/schemas/SettingsChanged"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SettingsChanged"
+              },
+              {
+                "$ref": "#/components/schemas/RunsChanged"
+              }
+            ],
+            "title": "Event"
+          },
+          "frame_header": {
+            "$ref": "#/components/schemas/FrameHeader"
+          },
+          "job_detail": {
+            "$ref": "#/components/schemas/JobDetail"
+          },
+          "job_log": {
+            "$ref": "#/components/schemas/JobLog"
+          },
+          "jobs": {
+            "discriminator": {
+              "mapping": {
+                "job.updated": "#/components/schemas/JobUpdated",
+                "snapshot": "#/components/schemas/JobsSnapshot"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/JobsSnapshot"
+              },
+              {
+                "$ref": "#/components/schemas/JobUpdated"
+              }
+            ],
+            "title": "Jobs"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/MetricEntry"
+          },
+          "server": {
+            "discriminator": {
+              "mapping": {
+                "error": "#/components/schemas/ErrorMsg",
+                "event": "#/components/schemas/EventMsg",
+                "hello": "#/components/schemas/ServerHelloMsg",
+                "pong": "#/components/schemas/PongMsg",
+                "stream.ok": "#/components/schemas/StreamOkMsg",
+                "topic": "#/components/schemas/TopicMsg"
+              },
+              "propertyName": "t"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServerHelloMsg"
+              },
+              {
+                "$ref": "#/components/schemas/StreamOkMsg"
+              },
+              {
+                "$ref": "#/components/schemas/TopicMsg"
+              },
+              {
+                "$ref": "#/components/schemas/EventMsg"
+              },
+              {
+                "$ref": "#/components/schemas/PongMsg"
+              },
+              {
+                "$ref": "#/components/schemas/ErrorMsg"
+              }
+            ],
+            "title": "Server"
+          }
+        },
+        "required": [
+          "client",
+          "server",
+          "frame_header",
+          "arena_state",
+          "jobs",
+          "job_detail",
+          "job_log",
+          "metric",
+          "event"
+        ],
+        "title": "WsSchema",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "rcj-sim-web",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/_schema/ws": {
+      "get": {
+        "description": "Documentation endpoint: never called by the app, it only exists to put the WS models into OpenAPI.",
+        "operationId": "ws_schema_api__schema_ws_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WsSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ws Schema"
+      }
+    },
+    "/api/jobs": {
+      "get": {
+        "operationId": "list_jobs_api_jobs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/JobInfo"
+                  },
+                  "title": "Response List Jobs Api Jobs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Jobs"
+      }
+    },
+    "/api/jobs/{job_id}": {
+      "get": {
+        "operationId": "get_job_api_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Job"
+      }
+    },
+    "/api/jobs/{job_id}/cancel": {
+      "post": {
+        "operationId": "cancel_job_api_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Job"
+      }
+    },
+    "/api/jobs/{job_id}/log": {
+      "get": {
+        "operationId": "job_log_api_jobs__job_id__log_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Since",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobLogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Job Log"
+      }
+    },
+    "/api/meta": {
+      "get": {
+        "operationId": "meta_api_meta_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Meta"
+      }
+    },
+    "/api/runs": {
+      "get": {
+        "operationId": "list_runs_api_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunRecord"
+                  },
+                  "title": "Response List Runs Api Runs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Runs"
+      }
+    },
+    "/api/runs/{run_id}": {
+      "delete": {
+        "operationId": "delete_run_api_runs__run_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Run"
+      },
+      "get": {
+        "operationId": "get_run_api_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Run"
+      },
+      "patch": {
+        "operationId": "patch_run_api_runs__run_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Run"
+      }
+    },
+    "/api/runs/{run_id}/metrics": {
+      "get": {
+        "description": "Metric lines after line offset ``since``; pass ``next`` back as ``since`` to poll incrementally.",
+        "operationId": "run_metrics_api_runs__run_id__metrics_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Since",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunMetricsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Metrics"
+      }
+    },
+    "/api/settings": {
+      "get": {
+        "operationId": "get_settings_api_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Settings"
+      },
+      "patch": {
+        "description": "RFC 7396 JSON merge-patch; ``null`` resets a field to its default.",
+        "operationId": "patch_settings_api_settings_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Patch",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Settings"
+      }
+    }
+  }
+}

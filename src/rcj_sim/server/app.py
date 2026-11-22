@@ -18,6 +18,8 @@ from .jobs import JobInfo, JobSpec
 from .jobs_api import register_jobs
 from .runs import RunStore
 from .runs_api import register_runs
+from .schemas.meta import GlInfo, Meta
+from .schemas.ws import WsSchema, ws_schema_example
 from .settings import SettingsStore, apply_arena_settings
 from .settings_api import register_settings
 from .ws import register_ws
@@ -87,15 +89,20 @@ def create_app(
     app.state.live_api = live_api
     app.state.token = token
 
-    @app.get("/api/meta")
-    def meta() -> dict[str, Any]:
-        return {
-            "version": __version__,
-            "git_sha": git_sha(),
-            "gl": engine.gl_info.as_dict(),
-            "gl_backend": engine.gl_info.backend,
-            "maze": str(engine.maze_path),
-        }
+    @app.get("/api/meta", response_model=Meta)
+    def meta() -> Meta:
+        return Meta(
+            version=__version__,
+            git_sha=git_sha(),
+            gl=GlInfo(**engine.gl_info.as_dict()),
+            gl_backend=engine.gl_info.backend,
+            maze=str(engine.maze_path),
+        )
+
+    @app.get("/api/_schema/ws", response_model=WsSchema)
+    def ws_schema() -> WsSchema:
+        """Documentation endpoint: never called by the app, it only exists to put the WS models into OpenAPI."""
+        return WsSchema(frame_header=FRAME_HEADER, **_WS_SCHEMA_EXAMPLE)
 
     register_ws(app, engine, settings)
     register_jobs(app, engine, dev=dev)

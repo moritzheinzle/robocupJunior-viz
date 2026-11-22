@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict
 
 from .runs import RunRecord, RunStore
+from .schemas.common import DeleteResult, RunMetricsResponse
 
 
 class RunPatch(BaseModel):
@@ -38,18 +37,18 @@ def register_runs(app: FastAPI, store: RunStore) -> None:
         _get(run_id)
         return store.update(run_id, **patch.model_dump(exclude_none=True))
 
-    @app.delete("/api/runs/{run_id}")
-    def delete_run(run_id: str) -> dict[str, Any]:
+    @app.delete("/api/runs/{run_id}", response_model=DeleteResult)
+    def delete_run(run_id: str) -> DeleteResult:
         _get(run_id)
         try:
             store.delete(run_id)
         except RuntimeError as exc:
             raise HTTPException(409, str(exc)) from None
-        return {"id": run_id, "deleted": True}
+        return DeleteResult(id=run_id)
 
-    @app.get("/api/runs/{run_id}/metrics")
-    def run_metrics(run_id: str, since: int = 0) -> dict[str, Any]:
+    @app.get("/api/runs/{run_id}/metrics", response_model=RunMetricsResponse)
+    def run_metrics(run_id: str, since: int = 0) -> RunMetricsResponse:
         """Metric lines after line offset ``since``; pass ``next`` back as ``since`` to poll incrementally."""
         _get(run_id)
         rows, nxt = store.metrics(run_id, max(0, since))
-        return {"id": run_id, "metrics": rows, "next": nxt}
+        return RunMetricsResponse(id=run_id, metrics=rows, next=nxt)

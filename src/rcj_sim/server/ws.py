@@ -1,20 +1,44 @@
 """The multiplexed ``/ws`` endpoint: JSON control messages, topics and binary frame messages.
 
-P0.5 formalizes the message schemas; for now messages are plain dicts validated by hand.
+Incoming messages are parsed through ``schemas.ws.ClientMsg``; outgoing ones are built from its models.
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import threading
 from collections import deque
 from typing import Any
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, ValidationError
 
 from .engine import Engine
+from .schemas.ws import (
+    CLIENT_MSG,
+    ErrorMsg,
+    HelloMsg,
+    InputBase,
+    InputBlurMsg,
+    InputKeyMsg,
+    InputOrbitMsg,
+    InputPanMsg,
+    InputZoomMsg,
+    PatchMsg,
+    PingMsg,
+    PongMsg,
+    ServerHelloMsg,
+    StreamAckMsg,
+    StreamKeyframeMsg,
+    StreamOkMsg,
+    StreamResizeMsg,
+    StreamSubMsg,
+    StreamUnsubMsg,
+    SubMsg,
+    TopicMsg,
+    UnsubMsg,
+)
 from .settings import SettingsError, SettingsStore
 
 log = logging.getLogger(__name__)
@@ -44,13 +68,13 @@ class WsClient:
         except RuntimeError:  # loop closed
             self.closed = True
 
-    def send_json(self, obj: dict[str, Any]) -> None:
+    def send_json(self, msg: BaseModel) -> None:
         with self._lock:
-            self._control.append(json.dumps(obj, separators=(",", ":")))
+            self._control.append(msg.model_dump_json())
         self.notify()
 
     def push_topic(self, name: str, data: Any, coalesce: bool = True) -> None:
-        msg = json.dumps({"t": "topic", "name": name, "data": data}, separators=(",", ":"))
+        msg = TopicMsg(name=name, data=data).model_dump_json()
         with self._lock:
             if coalesce:
                 self._topics[name] = msg
@@ -67,20 +91,6 @@ class WsClient:
         return out
 
 
-def _num(msg: dict[str, Any], key: str, default: float = 0.0) -> float:
-    v = msg.get(key, default)
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
-        raise ValueError(f"'{key}' must be a number")
-    return float(v)
-
-
-def _int(msg: dict[str, Any], key: str, default: int | None = None) -> int:
-    v = msg.get(key, default)
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
-        raise ValueError(f"'{key}' must be an integer")
-    return int(v)
-
-
 def register_ws(app: FastAPI, engine: Engine, settings: SettingsStore | None = None) -> None:
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket) -> None:
@@ -91,12 +101,9 @@ def register_ws(app: FastAPI, engine: Engine, settings: SettingsStore | None = N
             while True:
                 raw = await ws.receive_text()
                 try:
-                    msg = json.loads(raw)
-                    if not isinstance(msg, dict) or not isinstance(msg.get("t"), str):
-                        raise ValueError("message must be an object with a string 't'")
-                    _handle(engine, client, msg, settings)
-                except (ValueError, KeyError, TypeError) as exc:
-                    client.send_json({"t": "error", "code": "bad_message", "message": str(exc)})
+                    _handle(engine, client, CLIENT_MSG.validate_json(raw), settings)
+                except (ValueError, KeyError, TypeError) as exc:  # ValidationError is a ValueError
+                    client.send_json(ErrorMsg(code="bad_message", message=_err_text(exc)))
         except WebSocketDisconnect:
             pass
         except RuntimeError:  # receive after close
@@ -125,86 +132,69 @@ async def _sender(ws: WebSocket, client: WsClient, engine: Engine) -> None:
         pass
 
 
-def _handle(engine: Engine, client: WsClient, msg: dict[str, Any], settings: SettingsStore | None = None) -> None:
-    t = msg["t"]
+def _handle(engine: Engine, client: WsClient, msg: Any, settings: SettingsStore | None = None) -> None:
     hub = engine.hub
-    if "seq" in msg and isinstance(msg["seq"], int):
-        client.input_seq = msg["seq"]
-    if t == "hello":
+    if isinstance(msg, InputBase) and msg.seq is not None:
+        client.input_seq = msg.seq
+    if isinstance(msg, HelloMsg):
         client.send_json(
-            {
-                "t": "hello",
-                "version": PROTOCOL_VERSION,
-                "server": "rcj-sim-web",
-                "streams": hub.keys,
-                "caps": {"jpeg": True, "h264": False},
-            }
+            ServerHelloMsg(
+                version=PROTOCOL_VERSION, server="rcj-sim-web", streams=hub.keys, caps={"jpeg": True, "h264": False}
+            )
         )
-    elif t == "ping":
-        client.send_json({"t": "pong", "id": msg.get("id"), "server_time_ms": _now_ms()})
-    elif t == "stream.sub":
-        key = msg.get("key")
-        if key not in hub.keys:
-            raise ValueError(f"unknown stream {key!r}")
-        sub = hub.subscribe(
-            client, key, _int(msg, "w", 640), _int(msg, "h", 480), _num(msg, "dpr", 1.0), msg.get("quality")
-        )
+    elif isinstance(msg, PingMsg):
+        client.send_json(PongMsg(id=msg.id, server_time_ms=_now_ms()))
+    elif isinstance(msg, StreamSubMsg):
+        if msg.key not in hub.keys:
+            raise ValueError(f"unknown stream {msg.key!r}")
+        sub = hub.subscribe(client, msg.key, msg.w, msg.h, msg.dpr, msg.quality)
         client.sids.add(sub.sid)
-        client.send_json({"t": "stream.ok", "key": key, "sid": sub.sid, "w": sub.w, "h": sub.h})
-    elif t == "stream.unsub":
-        sid = _int(msg, "sid")
-        if hub.unsubscribe(client, sid):
-            client.sids.discard(sid)
-    elif t == "stream.ack":
-        hub.ack(client, _int(msg, "sid"), msg.get("seq"))
-    elif t == "stream.resize":
-        hub.resize(client, _int(msg, "sid"), _int(msg, "w"), _int(msg, "h"), msg.get("dpr"))
-    elif t == "stream.keyframe":
-        hub.keyframe(client, _int(msg, "sid"))
-    elif t == "sub":
-        name = msg.get("topic")
-        if not isinstance(name, str):
-            raise ValueError("'topic' must be a string")
-        engine.topics.subscribe(client, name)
-        if name == "arena.state":
+        client.send_json(StreamOkMsg(key=msg.key, sid=sub.sid, w=sub.w, h=sub.h))
+    elif isinstance(msg, StreamUnsubMsg):
+        if hub.unsubscribe(client, msg.sid):
+            client.sids.discard(msg.sid)
+    elif isinstance(msg, StreamAckMsg):
+        hub.ack(client, msg.sid, msg.seq)
+    elif isinstance(msg, StreamResizeMsg):
+        hub.resize(client, msg.sid, msg.w, msg.h, msg.dpr)
+    elif isinstance(msg, StreamKeyframeMsg):
+        hub.keyframe(client, msg.sid)
+    elif isinstance(msg, SubMsg):
+        engine.topics.subscribe(client, msg.topic)
+        if msg.topic == "arena.state":
             engine.arena.reset_state_hash()
             engine.wake()
-    elif t == "unsub":
-        name = msg.get("topic")
-        if not isinstance(name, str):
-            raise ValueError("'topic' must be a string")
-        engine.topics.unsubscribe(client, name)
-    elif t == "input.key":
-        k = msg.get("k")
-        if not isinstance(k, str) or not k:
-            raise ValueError("'k' must be a non-empty string")
-        down = bool(msg.get("down"))
-        (client.keys.add if down else client.keys.discard)(k.lower())
-        engine.input.set_key(k, down)
-    elif t == "input.blur":
+    elif isinstance(msg, UnsubMsg):
+        engine.topics.unsubscribe(client, msg.topic)
+    elif isinstance(msg, InputKeyMsg):
+        (client.keys.add if msg.down else client.keys.discard)(msg.k.lower())
+        engine.input.set_key(msg.k, msg.down)
+    elif isinstance(msg, InputBlurMsg):
         for k in list(client.keys):
             engine.input.set_key(k, False)
         client.keys.clear()
-    elif t == "input.orbit":
-        engine.input.orbit(dyaw=_num(msg, "dx") * 0.006, dpitch=_num(msg, "dy") * 0.006)
-    elif t == "input.pan":
-        engine.input.pan(_num(msg, "dx"), _num(msg, "dy"))
-    elif t == "input.zoom":
-        # dy: wheel notches, positive = zoom in (GLFW scroll convention)
-        engine.input.orbit(zoom=_num(msg, "dy"))
-    elif t == "patch":
+    elif isinstance(msg, InputOrbitMsg):
+        engine.input.orbit(dyaw=msg.dx * 0.006, dpitch=msg.dy * 0.006)
+    elif isinstance(msg, InputPanMsg):
+        engine.input.pan(msg.dx, msg.dy)
+    elif isinstance(msg, InputZoomMsg):
+        engine.input.orbit(zoom=msg.dy)
+    elif isinstance(msg, PatchMsg):
         # live slider drags: {t:"patch", path:"arena.sim_speed", value:3}; coalesced, same validation as REST
-        path = msg.get("path")
-        if not isinstance(path, str) or not path:
-            raise ValueError("'path' must be a non-empty string")
         if settings is None:
             raise ValueError("settings are not available")
         try:
-            settings.queue_patch(path, msg.get("value"))
+            settings.queue_patch(msg.path, msg.value)
         except SettingsError as exc:
             raise ValueError(str(exc)) from None
-    else:
-        raise ValueError(f"unknown message type {t!r}")
+    else:  # unreachable: the union is exhaustive
+        raise ValueError(f"unhandled message {msg!r}")
+
+
+def _err_text(exc: Exception) -> str:
+    if isinstance(exc, ValidationError):
+        return "; ".join(f"{'.'.join(map(str, e['loc'])) or 'message'}: {e['msg']}" for e in exc.errors(include_url=False))
+    return str(exc)
 
 
 def _now_ms() -> float:
