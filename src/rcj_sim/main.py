@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-import random
 import time
 
 import cv2
@@ -27,22 +26,13 @@ from .core.sim_tick import (
     signal_step,
     step_sim,
 )
-from .core.victim_presets import load_last_victim_preset, save_last_victim_preset
+from .ui.victim_preset_adapter import load_last_victim_preset, save_last_victim_preset
 from .dataset.exporter_3d import iter_export_32x32_dataset
-from .dataset.pose_sampler import (
-    SYNTH_CLASS_PRESETS,
-    _build_synthetic_victim,
-    _is_segment_clear_of_walls,
-    randomize_victim_in_place,
-    refresh_victim_gpu_material,
-    sample_victim_render_pose,
-)
-from .dataset.studio_scene import STUDIO_CONFIGS, render_studio_victim_pose
+from .dataset.victim_studio import NoVictimsError, VictimStudioConfig, capture_victim_view
 from .dataset.synth_2d import iter_generate_fast_2d_dataset
 from .hardware.cm5_vision_hub import stop_cm5_vision_polling
 from .hardware.pi_calib_hub import stop_pi_stream_polling
 from .render.debug_overlay import render_debug_overlay
-from .render.fisheye_rig import project_victim_bbox_fisheye
 from .ui.overlay import apply_ui_theme, draw_hud, init_ui_fonts
 from .ui.panels.dataset_panel import load_dataset_async, sync_dataset_textures
 from .ui.state import UIState, filter_victims_by_category, resolve_dataset_roi_graph
@@ -776,80 +766,11 @@ def run_app(maze_path: Path, calib_path: Path | None = None) -> None:
 
             if actions.capture_victim_view:
                 save_last_victim_preset(root_dir, ui_state)
-                pool = filter_victims_by_category(app.maze.victims, ui_state.victim_category_idx)
-                if not ui_state.dataset_include_wall_fakes and ui_state.victim_category_idx == 0:
-                    pool = [pv for pv in pool if not pv.subtype.startswith("fake")]
-                if not pool and not (ui_state.dataset_studio_1wall and ui_state.dataset_synth_all):
-                    ui_state.victim_view_info = "No victims in selected category."
-                else:
-                    if ui_state.dataset_studio_1wall and ui_state.dataset_synth_all and ui_state.victim_view_idx == 0:
-                        c_pool = SYNTH_CLASS_PRESETS[ui_state.dataset_synth_preset_idx][1]
-                        if not ui_state.dataset_include_wall_fakes:
-                            c_pool = [s for s in c_pool if not s.startswith("fake") and s != "__random_unknown__"] or ["happy", "sad", "neutral"]
-                        v = _build_synthetic_victim(
-                            0, 0, 0, "north", random.choice(c_pool),
-                            app.maze.settings.tile_size_m, app.maze.settings.wall_height_m, random.Random(),
-                            smiley_var=ui_state.smiley_var,
-                        )
-                    else:
-                        v = (
-                            random.choice(pool)
-                            if ui_state.victim_view_idx == 0
-                            else pool[min(ui_state.victim_view_idx - 1, len(pool) - 1)]
-                        )
-
-                    if ui_state.dataset_studio_1wall:
-                        cfg_idx = random.randrange(len(STUDIO_CONFIGS))
-                        sp, _, cfg_name = render_studio_victim_pose(
-                            ctx, cfg_idx, v, app.maze.settings, app.rig, app.fisheye,
-                            robot_model, ui_state.pose_range, ui_state.light_var, ui_state.noise_var, app.lighting,
-                        )
-                        loc_str = f"Studio: {cfg_name}"
-                    else:
-                        sp = None
-                        tile = app.maze.tiles.get((v.col, v.row, v.elevation_level))
-                        base_y = tile.elevation_m if tile else 0.0
-                        for _ in range(12):
-                            cand_sp = sample_victim_render_pose(
-                                app.maze, v, app.robot.wall_aabbs, ui_state.pose_range,
-                                ui_state.light_var, ui_state.noise_var, app.lighting,
-                            )
-                            gt = project_victim_bbox_fisheye(
-                                cand_sp.v_pos, cand_sp.r_wall, max(0.015, v.diameter_m * 0.5),
-                                cand_sp.c_pos, cand_sp.c_rot, app.fisheye, app.rig.out_width, app.rig.out_height,
-                            )
-                            if gt is not None and (gt[2] - gt[0]) >= 10 and (gt[3] - gt[1]) >= 10:
-                                if _is_segment_clear_of_walls(cand_sp.c_pos, cand_sp.v_pos, app.robot.wall_aabbs, base_y, app.maze.settings.wall_height_m):
-                                    sp = cand_sp
-                                    break
-                        if sp is None:
-                            sp = sample_victim_render_pose(
-                                app.maze, v, app.robot.wall_aabbs, ui_state.pose_range,
-                                ui_state.light_var, ui_state.noise_var, app.lighting,
-                            )
-                        if ui_state.dataset_synth_all:
-                            randomize_victim_in_place(v, vary_subtype=(ui_state.victim_view_idx == 0), smiley_var=ui_state.smiley_var)
-                            if v.id in app.victim_items:
-                                refresh_victim_gpu_material(app.renderer, app.victim_items[v.id], v)
-                                res.last_sim_sig = None
-                        app.renderer.begin_frame(sp.lighting, led_pos=sp.led_pos, led_dir=sp.led_dir)
-                        app.renderer.render_shadow_map(robot_model, led_pos=sp.led_pos, led_dir=sp.led_dir, lighting=sp.lighting)
-                        app.rig.render_victim_pose(app.renderer, sp.c_pos, sp.c_rot, robot_model, sp.led_pos, sp.led_dir, sp.lighting, app.fisheye)
-                        loc_str = f"Floor {v.elevation_level} | Cell ({v.col},{v.row}) {v.wall_side}"
-
-                    res.last_victim_grain = sp.grain_sigma
-                    res.last_victim_jpeg = sp.jpeg_quality
-                    res.last_victim_mb = sp.motion_blur_k
-                    res.last_victim_vig = sp.vignette_strength
-                    res.last_victim_ca = sp.chromatic_shift_px
-                    res.victim_frame_gen += 1
-                    ui_state.victim_view_info = (
-                        f"Victim: {v.id} ({v.type}: {v.subtype})\n"
-                        f"{loc_str}\n"
-                        f"Dist: {sp.dist_m*100:.1f} cm | H: {sp.cam_height_m*100:.1f} cm | Yaw: {sp.yaw_deg:+.1f} deg\n"
-                        f"LED: {sp.lighting.led_left_brightness:.2f} | Exp: {sp.lighting.exposure:.2f} | "
-                        f"Temp: {sp.lighting.overhead_lights[0].kelvin:.0f}K | Noise: {sp.lighting.surface_noise:.2f}"
-                    )
+                try:
+                    cap = capture_victim_view(app, VictimStudioConfig.from_ui_state(ui_state), read_image=False)
+                    ui_state.victim_view_info = cap.info_text()
+                except NoVictimsError as exc:
+                    ui_state.victim_view_info = str(exc)
 
             if actions.generate_fast2d and not ui_state.dataset_exporting:
                 save_last_victim_preset(root_dir, ui_state)

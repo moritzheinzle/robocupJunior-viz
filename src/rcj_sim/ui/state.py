@@ -12,7 +12,15 @@ from ..live_api import LiveRunServer
 from ..maze_generator import GeneratorConfig
 from ..pi_calib_hub import PiCalibState
 from ..victim_presets import list_victim_presets
-from ..vision_pipeline import VISION_PRESETS, VisionGraph, build_preset_graph, load_vision_graph
+from ..vision_pipeline import VisionGraph
+from ..dataset.presets import get_dataset_roi_script_options, invalidate_roi_script_cache, resolve_roi_graph  # noqa: F401
+from ..dataset.variance import (  # noqa: F401  (re-exported: the configs moved to dataset/variance.py)
+    LightingVarianceConfig,
+    NoiseVarianceConfig,
+    RobotPoseRangeConfig,
+    SmileyVarianceConfig,
+    filter_victims_by_category,
+)
 from .panels.dataset_panel import DatasetExplorerState
 from .panels.evolve_panel import EvolveUIState
 from .panels.file_browser import FileBrowserState
@@ -34,15 +42,7 @@ _VICTIM_PRESETS = [
 ]
 
 _FS_CACHE_TTL_S = 2.0
-_ROI_SCRIPT_CACHE: dict[Path, tuple[float, list[tuple[str, str, int | Path | None]]]] = {}
 _VICTIM_PRESETS_CACHE: dict[Path, tuple[float, list[str]]] = {}
-
-
-def invalidate_roi_script_cache(root_dir: Path | None = None) -> None:
-    if root_dir is None:
-        _ROI_SCRIPT_CACHE.clear()
-    else:
-        _ROI_SCRIPT_CACHE.pop(root_dir, None)
 
 
 def invalidate_victim_presets_cache(root_dir: Path | None = None) -> None:
@@ -62,73 +62,6 @@ def get_cached_victim_presets(root_dir: Path, *, force_refresh: bool = False) ->
     names = list_victim_presets(root_dir)
     _VICTIM_PRESETS_CACHE[root_dir] = (now, names)
     return names
-
-
-def get_dataset_roi_script_options(
-    root_dir: Path,
-    *,
-    use_cache: bool = True,
-) -> list[tuple[str, str, int | Path | None]]:
-    """Return (label, kind, ref) tuples for selecting the ROI Vision script in dataset export."""
-    now = time.monotonic()
-    if use_cache:
-        cached = _ROI_SCRIPT_CACHE.get(root_dir)
-        if cached is not None and (now - cached[0]) < _FS_CACHE_TTL_S:
-            return cached[1]
-
-    opts: list[tuple[str, str, int | Path | None]] = [("Active Vision Tab", "active", None)]
-    for i, pname in enumerate(VISION_PRESETS):
-        opts.append((f"Preset: {pname}", "preset", i))
-    pdir = root_dir / "assets" / "vision_pipelines"
-    if pdir.exists():
-        for jp in sorted(pdir.glob("*.json")):
-            opts.append((f"File: {jp.name}", "file", jp))
-    _ROI_SCRIPT_CACHE[root_dir] = (now, opts)
-    return opts
-
-
-@dataclass
-class LightingVarianceConfig:
-    enabled: bool = True
-    overhead_scale_min: float = 0.65
-    overhead_scale_max: float = 1.95
-    led_min: float = 1.10
-    led_max: float = 3.40
-    kelvin_min: float = 3600.0
-    kelvin_max: float = 7000.0
-    exposure_min: float = 1.15
-    exposure_max: float = 1.85
-    diffuser_jitter: bool = True
-
-
-@dataclass
-class RobotPoseRangeConfig:
-    dist_min_cm: float = 2.0
-    dist_max_cm: float = 14.0
-    yaw_max_deg: float = 24.0
-
-
-@dataclass
-class NoiseVarianceConfig:
-    enabled: bool = True
-    surface_noise_min: float = 0.0
-    surface_noise_max: float = 0.45
-    cam_grain_min: float = 0.0
-    cam_grain_max: float = 8.0
-    jpeg_quality_min: int = 85
-    motion_blur_max: int = 3
-    vignette_max: float = 0.25
-    chromatic_max: float = 1.0
-
-
-@dataclass
-class SmileyVarianceConfig:
-    enabled: bool = True
-    stroke_min: float = 1.6
-    stroke_max: float = 7.2
-    color_mode: int = 0  # 0=High-Contrast All, 1=Dark/Black Only, 2=Vibrant Colors, 3=Low-Contrast/Pastel
-    rot_max_deg: float = 45.0
-    vary_eye_shape: bool = True
 
 
 @dataclass
@@ -249,24 +182,7 @@ class UIState:
 
 def resolve_dataset_roi_graph(ui_state: UIState, root_dir: Path) -> VisionGraph:
     """Build or return the VisionGraph selected in Batch Dataset Export."""
-    opts = get_dataset_roi_script_options(root_dir, use_cache=False)
-    idx = max(0, min(ui_state.dataset_roi_script_idx, len(opts) - 1))
-    _, kind, ref = opts[idx]
-    if kind == "preset" and isinstance(ref, int):
-        return build_preset_graph(ref)
-    if kind == "file" and isinstance(ref, Path):
-        return load_vision_graph(ref)
-    return ui_state.vision.graph
-
-
-def filter_victims_by_category(victims: list, category_idx: int) -> list:
-    if category_idx == 1:
-        return [v for v in victims if v.type == "smiley" and not v.subtype.startswith("fake")]
-    if category_idx == 2:
-        return [v for v in victims if v.type == "cognitive" and not v.subtype.startswith("fake")]
-    if category_idx == 3:
-        return [v for v in victims if v.subtype.startswith("fake")]
-    return list(victims)
+    return resolve_roi_graph(ui_state.dataset_roi_script_idx, ui_state.vision.graph, root_dir)
 
 
 @dataclass
