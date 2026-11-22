@@ -192,7 +192,17 @@ def _handle(engine: Engine, client: WsClient, msg: Any, settings: SettingsStore 
     elif isinstance(msg, InputResetMsg):
         engine.input.reset_robot()
     elif isinstance(msg, PatchMsg):
+        if msg.target == "vision.node":
+            if msg.tab is None or msg.node is None or msg.key is None:
+                raise ValueError("vision.node patch needs tab, node and key")
+            tabs = engine.vision.tabs
+            if tabs is None:
+                raise ValueError("vision tabs are not available")
+            tabs.queue_param(msg.tab, msg.node, msg.key, msg.value)  # validated now, applied on the vision worker
+            return
         # live slider drags: {t:"patch", path:"arena.sim_speed", value:3}; coalesced, same validation as REST
+        if msg.path is None:
+            raise ValueError("patch needs a path (or target 'vision.node')")
         if settings is None:
             raise ValueError("settings are not available")
         try:

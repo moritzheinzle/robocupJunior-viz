@@ -28,6 +28,7 @@ from .detection import DetectionService
 from .jobs import GL_BUDGET_IDLE_S, GL_BUDGET_INTERACTIVE_S, JobManager
 from .streams import StreamHub
 from .topics import TopicBus
+from .vision_streams import VisionStreams
 
 log = logging.getLogger(__name__)
 
@@ -192,6 +193,7 @@ class Engine:
         self.data = DataStreams(self.hub)
         self.detection = DetectionService()
         self.arena.detection = self.detection
+        self.vision = VisionStreams(self.hub, self.arena, self.data, self.detection, self._wake.set)
         # Latest ``(app, force) -> None`` that applies the arena settings (set by ``arena_apply.install_arena_settings``).
         self.arena_apply: Callable[..., None] | None = None
         self._arena_applied: tuple | None = None
@@ -236,6 +238,7 @@ class Engine:
         self.jobs.shutdown()
         self.hub.close()
         self.detection.close()
+        self.vision.close()
 
     def __enter__(self) -> Engine:
         return self.start()
@@ -461,3 +464,7 @@ class Engine:
                 self.data.tick()
             except Exception:
                 log.exception("data stream tick failed")
+            try:
+                self.vision.tick(app)
+            except Exception:
+                log.exception("vision stream tick failed")

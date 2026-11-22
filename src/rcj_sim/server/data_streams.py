@@ -73,6 +73,11 @@ class DataStreams:
         self.renders = 0
 
     @property
+    def latest_image(self) -> np.ndarray | None:
+        """The last capture's BGR frame (the Vision ``studio`` source); ``seq`` changes with every capture."""
+        return self._image
+
+    @property
     def last_meta(self) -> VictimFrameMeta | None:
         return self._meta
 
