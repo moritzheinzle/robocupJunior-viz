@@ -1348,7 +1348,7 @@ export interface paths {
          * Run Artifact
          * @description Serve one file of ``runs/<id>/artifacts/`` with Range support (streamed in chunks, never loaded whole).
          *
-         *     The path may not leave that directory (``..``, absolute, backslashes, symlink escapes -> 400/404). HTML, SVG,
+         *     The path may not leave that directory (``..``, absolute, backslashes, symlink escapes -> 404). HTML, SVG,
          *     JS and XML are sent as attachments; every response carries ``nosniff`` and a sandbox CSP.
          */
         get: operations["run_artifact_api_runs__run_id__artifacts__path__get"];

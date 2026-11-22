@@ -11850,7 +11850,7 @@
     },
     "/api/runs/{run_id}/artifacts/{path}": {
       "get": {
-        "description": "Serve one file of ``runs/<id>/artifacts/`` with Range support (streamed in chunks, never loaded whole).\n\nThe path may not leave that directory (``..``, absolute, backslashes, symlink escapes -> 400/404). HTML, SVG,\nJS and XML are sent as attachments; every response carries ``nosniff`` and a sandbox CSP.",
+        "description": "Serve one file of ``runs/<id>/artifacts/`` with Range support (streamed in chunks, never loaded whole).\n\nThe path may not leave that directory (``..``, absolute, backslashes, symlink escapes -> 404). HTML, SVG,\nJS and XML are sent as attachments; every response carries ``nosniff`` and a sandbox CSP.",
         "operationId": "run_artifact_api_runs__run_id__artifacts__path__get",
         "parameters": [
           {
