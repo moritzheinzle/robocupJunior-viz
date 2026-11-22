@@ -7,6 +7,7 @@ parallel over synthetic 2D, 3D PBR fisheye, or cached-maze benchmark packs.
 
 from __future__ import annotations
 
+from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 import copy
 from dataclasses import dataclass, field
@@ -911,14 +912,28 @@ def _draw_synthetic_decoy(canvas: np.ndarray, rng: random.Random) -> None:
         cv2.rectangle(canvas, (0, 0), (rng.randint(40, 100), rng.randint(40, 90)), col, -1)
 
 
-def build_synthetic_benchmark_pack(
+BenchmarkProgress = Generator[tuple[float, str], None, list[BenchmarkSample]]
+
+
+def drain_benchmark(gen: BenchmarkProgress) -> list[BenchmarkSample]:
+    """Run an ``iter_build_*`` generator to completion and return its samples (the blocking builders use this)."""
+    while True:
+        try:
+            next(gen)
+        except StopIteration as stop:
+            return stop.value
+
+
+def iter_build_synthetic_benchmark_pack(
     num_samples: int = 24,
     holdout_frac: float = 0.2,
     seed: int = 42,
     width: int = 320,
     height: int = 240,
-) -> list[BenchmarkSample]:
-    """Fast pure-CPU/OpenCV benchmark pack (320x240) with exact GT bboxes and labels."""
+) -> BenchmarkProgress:
+    """Fast pure-CPU/OpenCV benchmark pack (320x240) with exact GT bboxes and labels.
+
+    Generator: yields ``(fraction, text)`` after every sample so a job can poll cancellation; returns the samples."""
     n = max(4, int(num_samples))
     rng = random.Random(int(seed))
     np_rng = np.random.default_rng(int(seed))
@@ -955,6 +970,7 @@ def build_synthetic_benchmark_pack(
                 meta=f"synth_{i:03d}_{lbl}",
             )
         )
+        yield (i + 1) / n, f"synthetic sample {i + 1}/{n}"
 
     # Stratified holdout split
     n_holdout = max(1, int(round(n * max(0.05, min(0.5, float(holdout_frac))))))
@@ -963,6 +979,17 @@ def build_synthetic_benchmark_pack(
     for idx in indices[:n_holdout]:
         samples[idx].is_holdout = True
     return samples
+
+
+def build_synthetic_benchmark_pack(
+    num_samples: int = 24,
+    holdout_frac: float = 0.2,
+    seed: int = 42,
+    width: int = 320,
+    height: int = 240,
+) -> list[BenchmarkSample]:
+    """Blocking variant of :func:`iter_build_synthetic_benchmark_pack`."""
+    return drain_benchmark(iter_build_synthetic_benchmark_pack(num_samples, holdout_frac, seed, width, height))
 
 
 def _canonical_victim_label(v: Any) -> str:
@@ -977,7 +1004,7 @@ def _canonical_victim_label(v: Any) -> str:
     return "happy"
 
 
-def build_3d_benchmark_pack(
+def iter_build_3d_benchmark_pack(
     maze: Any,
     renderer: Any,
     rig: Any,
@@ -988,8 +1015,10 @@ def build_3d_benchmark_pack(
     num_samples: int = 24,
     holdout_frac: float = 0.2,
     seed: int = 42,
-) -> list[BenchmarkSample]:
-    """Render real 3D PBR fisheye victim + negative wall frames with exact projected GT bboxes."""
+) -> BenchmarkProgress:
+    """Render real 3D PBR fisheye victim + negative wall frames with exact projected GT bboxes.
+
+    Generator for a GL-slice job (one render per step): yields ``(fraction, text)``, returns the samples."""
     from ..dataset.pose_sampler import (
         _is_segment_clear_of_walls,
         collect_solid_walls,
@@ -1042,6 +1071,7 @@ def build_3d_benchmark_pack(
 
     # Positive victim renders
     for i in range(n_pos):
+        yield i / max(1, n), f"3D victim render {i + 1}/{n_pos}"
         if not victims:
             break
         v = victims[i % len(victims)]
@@ -1083,6 +1113,7 @@ def build_3d_benchmark_pack(
     s_m = maze.settings.tile_size_m
     half_t = maze.settings.wall_thickness_m * 0.5
     for i in range(n_neg):
+        yield (n_pos + i) / max(1, n), f"3D wall render {i + 1}/{n_neg}"
         if not empty_walls:
             break
         col, row, lvl, side = empty_walls[rng.randrange(len(empty_walls))]
@@ -1133,6 +1164,26 @@ def build_3d_benchmark_pack(
     return samples
 
 
+def build_3d_benchmark_pack(
+    maze: Any,
+    renderer: Any,
+    rig: Any,
+    fisheye: Any,
+    robot_model: np.ndarray,
+    wall_aabbs: list[Any],
+    lighting: Any,
+    num_samples: int = 24,
+    holdout_frac: float = 0.2,
+    seed: int = 42,
+) -> list[BenchmarkSample]:
+    """Blocking variant of :func:`iter_build_3d_benchmark_pack` (runs on the calling GL thread)."""
+    return drain_benchmark(
+        iter_build_3d_benchmark_pack(
+            maze, renderer, rig, fisheye, robot_model, wall_aabbs, lighting, num_samples, holdout_frac, seed
+        )
+    )
+
+
 def _victim_world_pos_and_basis(maze: Any, v: Any) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
     """Return (v_pos, r_wall, n_in, base_y) for a VictimSpec in maze world coordinates."""
     tile = maze.tiles.get((v.col, v.row, v.elevation_level))
@@ -1164,7 +1215,7 @@ def _victim_world_pos_and_basis(maze: Any, v: Any) -> tuple[np.ndarray, np.ndarr
     return v_pos, r_wall, n_in, base_y
 
 
-def build_cached_maze_benchmark(
+def iter_build_cached_maze_benchmark(
     maze: Any,
     renderer: Any,
     rig: Any,
@@ -1176,8 +1227,11 @@ def build_cached_maze_benchmark(
     holdout_frac: float = 0.2,
     dt: float = 0.025,
     max_negatives: int = 24,
-) -> list[BenchmarkSample]:
-    """Drive the robot through the maze ONCE, caching stereo frames + projected GT victim bboxes."""
+) -> BenchmarkProgress:
+    """Drive the robot through the maze ONCE, caching stereo frames + projected GT victim bboxes.
+
+    Generator for a GL-slice job: yields ``(fraction, text)`` after every camera render (and every 40 physics
+    steps in between), returns the samples."""
     from ..core.robot_controller import RobotController
     from ..dataset.pose_sampler import _is_segment_clear_of_walls
     from ..render.fisheye_rig import project_victim_bbox_fisheye
@@ -1196,8 +1250,10 @@ def build_cached_maze_benchmark(
     pos_samples: list[BenchmarkSample] = []
     neg_samples: list[BenchmarkSample] = []
 
-    for _ in range(n_steps):
+    for step_i in range(n_steps):
         robot.update(dt, 0.0, 0.0)
+        if step_i % 40 == 0:
+            yield step_i / n_steps, f"maze drive {robot._sim_time:.1f}/{max_sim_s:.0f} s"
         if robot._sim_time >= next_cam_t:
             next_cam_t += cam_interval
             robot_model = robot.model_matrix()
@@ -1220,6 +1276,7 @@ def build_cached_maze_benchmark(
                 ("right", r_pos, r_rot, read_gl_texture_bgr(rig.right.out_tex)),
             )
 
+            yield step_i / n_steps, f"maze camera frame at {robot._sim_time:.1f} s"
             for cam_name, c_pos, c_rot, bgr in cam_views:
                 best_v = None
                 best_gt = None
@@ -1286,6 +1343,27 @@ def build_cached_maze_benchmark(
         for idx in idxs[:n_holdout]:
             samples[idx].is_holdout = True
     return samples
+
+
+def build_cached_maze_benchmark(
+    maze: Any,
+    renderer: Any,
+    rig: Any,
+    wall_aabbs: list[Any],
+    lighting: Any,
+    fisheye: Any,
+    max_sim_s: float = 25.0,
+    cam_hz: float = 4.0,
+    holdout_frac: float = 0.2,
+    dt: float = 0.025,
+    max_negatives: int = 24,
+) -> list[BenchmarkSample]:
+    """Blocking variant of :func:`iter_build_cached_maze_benchmark` (runs on the calling GL thread)."""
+    return drain_benchmark(
+        iter_build_cached_maze_benchmark(
+            maze, renderer, rig, wall_aabbs, lighting, fisheye, max_sim_s, cam_hz, holdout_frac, dt, max_negatives
+        )
+    )
 
 
 # ---------------------------------------------------------------------------

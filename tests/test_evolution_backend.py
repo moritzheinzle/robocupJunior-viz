@@ -138,3 +138,25 @@ def test_custom_dropin_backend_registration() -> None:
         assert snap.champion is not None
     finally:
         runner.stop()
+
+
+def test_iter_synthetic_benchmark_matches_blocking_builder() -> None:
+    from rcj_sim.evolution import (
+        build_synthetic_benchmark_pack,
+        drain_benchmark,
+        iter_build_synthetic_benchmark_pack,
+    )
+
+    gen = iter_build_synthetic_benchmark_pack(num_samples=8, holdout_frac=0.25, seed=5)
+    steps = []
+    while True:
+        try:
+            steps.append(next(gen))
+        except StopIteration as stop:
+            samples = stop.value
+            break
+    assert [round(f, 3) for f, _ in steps][-1] == 1.0 and len(steps) == 8
+    ref = build_synthetic_benchmark_pack(num_samples=8, holdout_frac=0.25, seed=5)
+    assert [(s.meta, s.gt_bbox, s.is_holdout) for s in samples] == [(s.meta, s.gt_bbox, s.is_holdout) for s in ref]
+    assert all((a.bgr == b.bgr).all() for a, b in zip(samples, ref))
+    assert drain_benchmark(iter_build_synthetic_benchmark_pack(num_samples=8, holdout_frac=0.25, seed=6))[0].meta
