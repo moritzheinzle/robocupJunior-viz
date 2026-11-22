@@ -13,6 +13,7 @@ from fastapi import FastAPI
 
 from .. import __version__
 from .engine import ROOT_DIR, Engine
+from .jobs_api import register_jobs
 from .ws import register_ws
 
 
@@ -40,6 +41,7 @@ def create_app(
     runs_dir: Path | None = None,
     live_api: bool = False,
     token: str | None = None,
+    dev: bool = False,
 ) -> FastAPI:
     """Build the app around ``engine``. With ``manage_engine`` the app starts/stops it in its lifespan."""
 
@@ -72,4 +74,5 @@ def create_app(
         }
 
     register_ws(app, engine)
+    register_jobs(app, engine, dev=dev)
     return app

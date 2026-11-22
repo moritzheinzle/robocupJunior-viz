@@ -48,10 +48,13 @@ class WsClient:
             self._control.append(json.dumps(obj, separators=(",", ":")))
         self.notify()
 
-    def push_topic(self, name: str, data: Any) -> None:
+    def push_topic(self, name: str, data: Any, coalesce: bool = True) -> None:
         msg = json.dumps({"t": "topic", "name": name, "data": data}, separators=(",", ":"))
         with self._lock:
-            self._topics[name] = msg
+            if coalesce:
+                self._topics[name] = msg
+            else:  # event streams (job deltas, log lines): never drop
+                self._control.append(msg)
         self.notify()
 
     def drain_text(self) -> list[str]:

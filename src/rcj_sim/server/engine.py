@@ -22,7 +22,8 @@ import moderngl
 from ..core.app_context import AppContext
 from ..core.maze_schema import load_maze
 from ..core.sim_tick import step_sim
-from .arena_streams import ARENA_SPECS, ArenaStreams
+from .arena_streams import ARENA_SPECS, STREAM_MAIN, ArenaStreams
+from .jobs import GL_BUDGET_IDLE_S, GL_BUDGET_INTERACTIVE_S, JobManager
 from .streams import StreamHub
 from .topics import TopicBus
 
@@ -35,6 +36,7 @@ DEFAULT_MAZE = ROOT_DIR / "assets" / "sample_maze.json"
 
 ANIM_TIMEOUT_S = 1.0 / 60.0
 IDLE_TIMEOUT_S = 0.1
+GL_WORK_TIMEOUT_S = 0.001
 
 _FWD_KEYS = {"w": 1.0, "up": 1.0, "s": -1.0, "down": -1.0}
 _TURN_KEYS = {"a": 1.0, "left": 1.0, "d": -1.0, "right": -1.0}
@@ -167,6 +169,7 @@ class Engine:
         self.hub = StreamHub(ARENA_SPECS, wake=self._wake.set, encoders=2)
         self.topics = TopicBus()
         self.arena = ArenaStreams(self.hub, self.topics)
+        self.jobs = JobManager(self.topics, on_gl_call=self.call, wake=self._wake.set)
         self._cmds: queue.SimpleQueue[tuple[Callable[[AppContext], Any], Future]] = queue.SimpleQueue()
         self._thread: threading.Thread | None = None
         self._ready = threading.Event()
@@ -204,6 +207,7 @@ class Engine:
         self._stop.set()
         self._wake.set()
         thread.join(timeout)
+        self.jobs.shutdown()
         self.hub.close()
 
     def __enter__(self) -> Engine:
@@ -284,6 +288,7 @@ class Engine:
             self._loop(app)
         finally:
             self._stop.set()
+            self.jobs.close_gl()
             self._drain_cmds_with_error()
             if app is not None:
                 try:
@@ -316,7 +321,9 @@ class Engine:
         prev = time.perf_counter()
         animating = False
         while not self._stop.is_set():
-            self._wake.wait(ANIM_TIMEOUT_S if animating else IDLE_TIMEOUT_S)
+            # never sleep the idle 0.1 s while GL jobs are pending
+            idle = GL_WORK_TIMEOUT_S if self.jobs.gl_pending() else IDLE_TIMEOUT_S
+            self._wake.wait(ANIM_TIMEOUT_S if animating else idle)
             self._wake.clear()
             if self._stop.is_set():
                 break
@@ -370,6 +377,18 @@ class Engine:
                 except Exception:
                     log.exception("sim tick failed")
                 self.tick_count += 1
+
+            # 2b. GL-job slices inside the per-tick budget (before rendering so the view shows fresh state)
+            if self.jobs.gl_pending():
+                interactive = animating and self.hub.has_subscribers(STREAM_MAIN)
+                budget = GL_BUDGET_INTERACTIVE_S if interactive else GL_BUDGET_IDLE_S
+                try:
+                    ran = self.jobs.gl_tick(app, budget) > 0
+                except Exception:
+                    ran = False
+                    log.exception("GL job tick failed")
+                if ran and not animating:
+                    self.tick_count += 1
 
             # 3. render-on-demand streams + state topic (no-ops while nothing is subscribed)
             try:

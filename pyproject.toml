@@ -39,3 +39,4 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["slow: takes more than ~10 s"]

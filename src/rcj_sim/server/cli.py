@@ -20,6 +20,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--runs-dir", type=Path, default=ROOT_DIR / "runs", help="Experiment runs directory")
     p.add_argument("--live-api", action="store_true", help="(TODO, no-op) expose the legacy live HTTP API")
     p.add_argument("--token", default=None, help="(TODO, no-op) bearer token required for access")
+    p.add_argument("--dev", action="store_true", help="enable dev endpoints (demo jobs)")
     return p
 
 
@@ -38,6 +39,7 @@ def main(argv: list[str] | None = None) -> None:
         runs_dir=args.runs_dir,
         live_api=args.live_api,
         token=args.token,
+        dev=args.dev,
     )
     sock = socket.socket(socket.AF_INET6 if ":" in args.host else socket.AF_INET)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
