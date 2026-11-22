@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..registry import bool_param, enum_param, float_param, int_param, str_param
 from ..registry import CppEmitContext, EvalContext, VisionNode, ensure_bgr, register_node
 
 
@@ -19,6 +20,9 @@ def _cpp_source(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[],
     outputs=[("Image", "image")],
     default_params={"source_mode": 0},
+    params_spec={
+        "source_mode": enum_param(['Victim View (3D Capture)', 'Live Dual Cams (Left & Right)', 'Live Left Cam', 'Live Right Cam', 'CM5 Cam Left', 'External Live Right Cam (API)', 'External Dual Cams (API)']),
+    },
     cpp_emit_fn=_cpp_source,
 )
 def eval_source(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -39,6 +43,7 @@ def _cpp_output(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("Image", "image")],
     outputs=[],
     default_params={},
+    params_spec={},
     cpp_emit_fn=_cpp_output,
 )
 def eval_output(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:

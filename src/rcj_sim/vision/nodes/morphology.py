@@ -5,6 +5,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+from ..registry import bool_param, enum_param, float_param, int_param, str_param
 from ..registry import CppEmitContext, EvalContext, VisionNode, ensure_bgr, ensure_gray, register_node
 
 
@@ -38,6 +39,12 @@ def _cpp_morphology(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("Mask", "mask")],
     outputs=[("Mask", "mask")],
     default_params={"op": 1, "shape": 1, "ksize": 3, "iterations": 1},
+    params_spec={
+        "op": enum_param(['Open', 'Close', 'Erode', 'Dilate', 'Gradient', 'TopHat', 'BlackHat']),
+        "shape": enum_param(['Rect', 'Ellipse']),
+        "ksize": int_param(1, 19, 2, odd=True),
+        "iterations": int_param(1, 6, 1),
+    },
     cpp_emit_fn=_cpp_morphology,
 )
 def eval_morphology(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -82,6 +89,11 @@ def _cpp_canny(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Edges", "mask")],
     default_params={"t1": 50, "t2": 150, "aperture": 3},
+    params_spec={
+        "t1": int_param(0, 255, 1),
+        "t2": int_param(0, 255, 1),
+        "aperture": enum_param(['3', '5', '7'], values=[3, 5, 7]),
+    },
     cpp_emit_fn=_cpp_canny,
 )
 def eval_canny(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -120,6 +132,10 @@ def _cpp_sobel_laplacian(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Out", "image")],
     default_params={"method": 0, "ksize": 3},
+    params_spec={
+        "method": enum_param(['Sobel Mag', 'Laplacian']),
+        "ksize": int_param(1, 7, 2, odd=True),
+    },
     cpp_emit_fn=_cpp_sobel_laplacian,
 )
 def eval_sobel_laplacian(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -162,6 +178,9 @@ def _cpp_bitwise(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("A", "image"), ("B", "mask")],
     outputs=[("Out", "image")],
     default_params={"op": 0},  # 0=Mask Image, 1=AND, 2=OR, 3=XOR, 4=Subtract, 5=Mask (White BG)
+    params_spec={
+        "op": enum_param(['Mask Img', 'AND', 'OR', 'XOR', 'Subtract', 'Mask (White BG)']),
+    },
     cpp_emit_fn=_cpp_bitwise,
 )
 def eval_bitwise(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -219,6 +238,10 @@ def _cpp_overlay(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("Base", "image"), ("Mask", "mask")],
     outputs=[("Out", "image")],
     default_params={"alpha": 0.45, "color_idx": 0},
+    params_spec={
+        "alpha": float_param(0.05, 1.0, 0.01),
+        "color_idx": enum_param(['Green', 'Cyan', 'Yellow', 'Red']),
+    },
     cpp_emit_fn=_cpp_overlay,
 )
 def eval_overlay(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -250,6 +273,7 @@ def _cpp_and_gate(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("A", "mask"), ("B", "mask")],
     outputs=[("Out", "mask")],
     default_params={},
+    params_spec={},
     cpp_emit_fn=_cpp_and_gate,
 )
 def eval_and_gate(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -278,6 +302,7 @@ def _cpp_or_gate(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("A", "mask"), ("B", "mask")],
     outputs=[("Out", "mask")],
     default_params={},
+    params_spec={},
     cpp_emit_fn=_cpp_or_gate,
 )
 def eval_or_gate(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -306,6 +331,7 @@ def _cpp_not_gate(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "mask")],
     outputs=[("Out", "mask")],
     default_params={},
+    params_spec={},
     cpp_emit_fn=_cpp_not_gate,
 )
 def eval_not_gate(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -335,6 +361,7 @@ def _cpp_fill_holes(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("Mask", "mask")],
     outputs=[("Mask", "mask")],
     default_params={},
+    params_spec={},
     cpp_emit_fn=_cpp_fill_holes,
 )
 def eval_fill_holes(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -377,6 +404,10 @@ def _cpp_blob_filter(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("Mask", "mask")],
     outputs=[("Mask", "mask")],
     default_params={"min_area": 80, "max_area": 60000},
+    params_spec={
+        "min_area": int_param(5, 5000, 1),
+        "max_area": int_param(200, 150000, 1),
+    },
     cpp_emit_fn=_cpp_blob_filter,
 )
 def eval_blob_filter(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -415,6 +446,9 @@ def _cpp_distance_transform(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("Mask", "mask")],
     outputs=[("Out", "image")],
     default_params={"metric": 0},
+    params_spec={
+        "metric": enum_param(['L2', 'L1']),
+    },
     cpp_emit_fn=_cpp_distance_transform,
 )
 def eval_distance_transform(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:

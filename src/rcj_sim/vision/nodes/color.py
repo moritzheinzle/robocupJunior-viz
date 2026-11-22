@@ -5,6 +5,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+from ..registry import bool_param, enum_param, float_param, int_param, str_param
 from ..registry import CppEmitContext, EvalContext, VisionNode, ensure_bgr, register_node
 
 
@@ -34,6 +35,9 @@ def _cpp_grayscale(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Gray", "image")],
     default_params={"mode": 0},  # 0=BGR->Gray, 1=LAB L, 2=HSV V, 3=Sat, 4=Max-Min
+    params_spec={
+        "mode": enum_param(['BGR->Gray', 'LAB L', 'HSV V', 'HSV Sat', 'RGB Contrast']),
+    },
     cpp_emit_fn=_cpp_grayscale,
 )
 def eval_grayscale(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -73,6 +77,9 @@ def _cpp_color_convert(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Out", "image")],
     default_params={"space": 0},  # 0=HSV, 1=LAB, 2=YCrCb
+    params_spec={
+        "space": enum_param(['HSV', 'LAB', 'YCrCb']),
+    },
     cpp_emit_fn=_cpp_color_convert,
 )
 def eval_color_convert(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -103,6 +110,9 @@ def _cpp_channel_split(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Ch", "image")],
     default_params={"channel": 0},
+    params_spec={
+        "channel": enum_param(['0 (B / H / L / Y)', '1 (G / S / A / Cr)', '2 (R / V / B / Cb)']),
+    },
     cpp_emit_fn=_cpp_channel_split,
 )
 def eval_channel_split(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:

@@ -7,6 +7,7 @@ import math
 import cv2
 import numpy as np
 
+from ..registry import bool_param, enum_param, float_param, int_param, str_param
 from ..registry import CppEmitContext, EvalContext, VisionNode, ensure_bgr, ensure_gray, register_node
 
 
@@ -32,6 +33,11 @@ def _cpp_find_contours(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("Mask", "mask")],
     outputs=[("Contours", "contours")],
     default_params={"mode": 0, "min_area": 120, "max_area": 80000},
+    params_spec={
+        "mode": enum_param(['External', 'Tree', 'List']),
+        "min_area": int_param(10, 5000, 1),
+        "max_area": int_param(500, 200000, 1),
+    },
     cpp_emit_fn=_cpp_find_contours,
 )
 def eval_find_contours(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -111,6 +117,17 @@ def _cpp_ellipse_filter(node: VisionNode, ctx: CppEmitContext) -> None:
         "draw_ellipse": True,
         "draw_bbox": True,
         "draw_center": True,
+    },
+    params_spec={
+        "min_area": int_param(20, 8000, 1),
+        "max_area": int_param(500, 150000, 1),
+        "min_aspect": float_param(0.1, 1.0, 0.01),
+        "max_aspect": float_param(1.0, 3.0, 0.01),
+        "min_circularity": float_param(0.05, 1.0, 0.01),
+        "min_solidity": float_param(0.1, 1.0, 0.01),
+        "draw_ellipse": bool_param(),
+        "draw_bbox": bool_param(),
+        "draw_center": bool_param(),
     },
     cpp_emit_fn=_cpp_ellipse_filter,
 )
@@ -226,6 +243,14 @@ def _cpp_hough_circles(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("In", "image")],
     outputs=[("Overlay", "image")],
     default_params={"dp": 1.2, "min_dist": 28, "param1": 100, "param2": 32, "min_radius": 8, "max_radius": 110},
+    params_spec={
+        "dp": float_param(1.0, 2.5, 0.1),
+        "min_dist": int_param(5, 120, 1),
+        "param1": int_param(20, 250, 1),
+        "param2": int_param(10, 120, 1),
+        "min_radius": int_param(2, 100, 1),
+        "max_radius": int_param(10, 250, 1),
+    },
     cpp_emit_fn=_cpp_hough_circles,
 )
 def eval_hough_circles(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -277,6 +302,7 @@ def _cpp_convex_hull(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("Contours", "contours")],
     outputs=[("Contours", "contours"), ("Mask", "mask")],
     default_params={},
+    params_spec={},
     cpp_emit_fn=_cpp_convex_hull,
 )
 def eval_convex_hull(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
@@ -331,6 +357,13 @@ def _cpp_symmetry_score(node: VisionNode, ctx: CppEmitContext) -> None:
     inputs=[("Contours", "contours"), ("Base", "image")],
     outputs=[("Overlay", "image"), ("Contours", "contours")],
     default_params={"min_area": 180, "max_area": 45000, "min_aspect": 0.55, "min_inner_contrast": 14.0, "min_circ": 0.45},
+    params_spec={
+        "min_area": int_param(20, 8000, 1),
+        "max_area": int_param(500, 150000, 1),
+        "min_aspect": float_param(0.1, 1.0, 0.01),
+        "min_inner_contrast": float_param(2.0, 60.0, 0.1),
+        "min_circ": float_param(0.05, 1.0, 0.01),
+    },
     cpp_emit_fn=_cpp_symmetry_score,
 )
 def eval_symmetry_score(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
