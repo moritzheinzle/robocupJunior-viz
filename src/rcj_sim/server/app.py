@@ -142,7 +142,7 @@ def create_app(
     @app.get("/api/_schema/ws", response_model=WsSchema)
     def ws_schema() -> WsSchema:
         """Documentation endpoint: never called by the app, it only exists to put the WS models into OpenAPI."""
-        return WsSchema(frame_header=FRAME_HEADER, **_WS_SCHEMA_EXAMPLE)
+        raise NotImplementedError("Documentation-only schema route")
 
     register_ws(app, engine, settings)
     register_jobs(app, engine, dev=dev)

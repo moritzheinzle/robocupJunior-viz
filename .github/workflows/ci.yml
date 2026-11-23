@@ -13,9 +13,8 @@ concurrency:
 permissions:
   contents: read
 
-# One fast job on purpose (about a minute): types, lint and unit tests of the web app.
-# The Python tests, browser tests and performance benchmarks need a GPU or minutes of
-# software rendering, so they run locally before merging (see CLAUDE.md).
+# Fast checks (< 2 min): web types/lint/unit tests + Python fatal lint and non-GL unit tests.
+# Full GL/GPU pytest, Playwright e2e and perf benchmarks run locally before merging (see CLAUDE.md).
 jobs:
   web:
     name: Web check
@@ -42,3 +41,34 @@ jobs:
           fail=0
           for p in $p1 $p2 $p3; do wait "$p" || fail=1; done
           exit $fail
+
+  python:
+    name: Python check (non-GL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - name: Fatal lint (ruff)
+        run: uvx ruff check --select E9,F63,F7,F82 src/ tests/
+      - name: Non-GL unit tests
+        run: |
+          uv run --no-project --python 3.13 \
+            --with pytest --with numpy --with pillow --with fastapi \
+            --with httpx --with pydantic --with opencv-python-headless \
+            pytest -q \
+              tests/test_overlay_geometry.py \
+              tests/test_maze_and_robot.py \
+              tests/test_maze_rules.py \
+              tests/test_shipped_mazes.py \
+              tests/test_node_param_specs.py \
+              tests/test_robot_config.py \
+              tests/test_robot_link.py \
+              tests/test_live_api.py \
+              tests/test_stream_encode.py \
+              tests/test_frame_fixture.py \
+              tests/test_openapi_drift.py
