@@ -531,3 +531,21 @@ def test_run_streaming_cancel_terminates_promptly() -> None:
 def test_run_streaming_timeout() -> None:
     with pytest.raises(subprocess.TimeoutExpired):
         run_streaming([sys.executable, "-c", "import time; time.sleep(30)"], timeout=0.4)
+
+
+def test_calib_server_start_uses_robot_calib_settings(env: TestClient) -> None:
+    patch = {"robot": {"calib": {"camera": 1, "resolution": "1296x972", "fps": 30, "format": "mjpeg", "model": "pinhole"}}}
+    assert env.patch("/api/settings", json=patch).status_code == 200
+    job = wait_job(env, deploy(env, targets=["calib_server"]).json()["id"])
+    assert job["state"] == "succeeded", job
+    start = env.robot.seq()[-1][1]
+    assert "--camera 1 --width 1296 --height 972 --fps 30 --format mjpeg " in start
+    assert "--model pinhole " in start
+    # invalid values never reach the command line
+    for bad in ({"resolution": "800x600"}, {"format": "raw; rm -rf /"}, {"fps": 0}, {"camera": 9}, {"model": "x"}):
+        assert env.patch("/api/settings", json={"robot": {"calib": bad}}).status_code == 422
+
+
+def test_robot_calib_defaults_equal_the_old_constants(env: TestClient) -> None:
+    c = env.get("/api/settings").json()["robot"]["calib"]
+    assert c == {"camera": 0, "resolution": "640x480", "fps": 15, "format": "yuv420", "model": "fisheye", "detect_overlay": True}

@@ -124,10 +124,26 @@ class CalibBoard(_Section):
     square_mm: float = Field(25.0, gt=0, le=1000)
 
 
+class RobotCalib(_Section):
+    """Camera/stream options of the Pi calibration server and the model a calibration run fits.
+
+    Defaults are what ``deploy_and_start_on_pi`` always started the server with. They are used when the calibration
+    server is (re)started by the deploy job and pushed to a running one (``POST /config``) while the calib link is up.
+    """
+
+    camera: int = Field(0, ge=0, le=3)
+    resolution: Literal["640x480", "1296x972", "2592x1944"] = "640x480"
+    fps: int = Field(15, ge=1, le=60, json_schema_extra={"unit": "fps"})
+    format: Literal["yuv420", "mjpeg"] = "yuv420"
+    model: Literal["fisheye", "pinhole"] = "fisheye"
+    detect_overlay: bool = True
+
+
 class RobotSettings(_Section):
     connection: RobotConnection = Field(default_factory=RobotConnection)
     streamer: RobotStreamer = Field(default_factory=RobotStreamer)
     calib_board: CalibBoard = Field(default_factory=CalibBoard)
+    calib: RobotCalib = Field(default_factory=RobotCalib)
 
 
 class ArenaSettings(_Section):

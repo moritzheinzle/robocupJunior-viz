@@ -5993,6 +5993,61 @@
         "title": "ReplayStatus",
         "type": "object"
       },
+      "RobotCalib": {
+        "description": "Camera/stream options of the Pi calibration server and the model a calibration run fits.\n\nDefaults are what ``deploy_and_start_on_pi`` always started the server with. They are used when the calibration\nserver is (re)started by the deploy job and pushed to a running one (``POST /config``) while the calib link is up.",
+        "properties": {
+          "camera": {
+            "default": 0,
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Camera",
+            "type": "integer"
+          },
+          "detect_overlay": {
+            "default": true,
+            "title": "Detect Overlay",
+            "type": "boolean"
+          },
+          "format": {
+            "default": "yuv420",
+            "enum": [
+              "yuv420",
+              "mjpeg"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "fps": {
+            "default": 15,
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Fps",
+            "type": "integer",
+            "unit": "fps"
+          },
+          "model": {
+            "default": "fisheye",
+            "enum": [
+              "fisheye",
+              "pinhole"
+            ],
+            "title": "Model",
+            "type": "string"
+          },
+          "resolution": {
+            "default": "640x480",
+            "enum": [
+              "640x480",
+              "1296x972",
+              "2592x1944"
+            ],
+            "title": "Resolution",
+            "type": "string"
+          }
+        },
+        "title": "RobotCalib",
+        "type": "object"
+      },
       "RobotConnection": {
         "description": "The single CM5 host for the whole Robot section. Empty ``host`` = not configured: nothing connects.\n\nValidated: a hostname, SSH alias or IPv4 address (never a leading ``-``, whitespace or shell metacharacters),\na plain user name and plain remote directories (see ``hardware/robot_config.py``).",
         "properties": {
@@ -6151,6 +6206,9 @@
       },
       "RobotSettings": {
         "properties": {
+          "calib": {
+            "$ref": "#/components/schemas/RobotCalib"
+          },
           "calib_board": {
             "$ref": "#/components/schemas/CalibBoard"
           },
