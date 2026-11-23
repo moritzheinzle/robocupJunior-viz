@@ -84,7 +84,7 @@ Line numbers: ImGui `path:line` are relative to `src/rcj_sim/ui/`; web `path:lin
 | View mode 3D / 2D / Split | overlay.py:110-122 | header Segmented `Arena.tsx:50`, `V`, `Alt+1..3` | done | read |
 | Cams toggle | overlay.py:125 | header IconButton + `C` | done | read |
 | Eval drawer toggle | overlay.py:129 | header IconButton + `E` | done | read |
-| Drive: telemetry text (pose, ToF) | sim_panel.py:181-190 | ToF meters `DriveTab.tsx:12`; pose is not shown | gap (G9, trivial) | read |
+| Drive: telemetry text (pose, ToF) | sim_panel.py:181-190 | ToF meters `DriveTab.tsx:12`; pose line `DriveTab.tsx` (`pose-line`) | done (G9) | read |
 | Drive: stat row State / Coverage / Victims | sim_panel.py:200-210 | Status section `DriveTab.tsx:30` | done | read |
 | Drive: ToF & nav rays | sim_panel.py:193 | `arena.show_debug_rays` `DriveTab.tsx:73` | done | read, schema, `server/arena_apply.py:26` |
 | Drive: 3D SLAM map + Clear Map | sim_panel.py:195-198 | `arena.show_3d_map`, "Clear map" -> `/api/arena/robot/clear-map` | done | read |
@@ -271,7 +271,7 @@ Most important first. Size: S < 60 lines, M < 250, L more.
 | G6 | ~~Eval: add a pipeline file or the active Vision tab as a combo (#36, also its "active vision graph" combo item).~~ **Done (#83).** | done | none |
 | G7 | Maze editor: grid resize and editable stairs (#36). | L | Own issue |
 | G8 | Maze: checkpoint is only the silver surface, no separate marker (#36). | M | Revisit with the rules; asset format change |
-| G9 | Arena Drive tab does not show the numeric pose / yaw line. | S | Add one mono line from `arena.state.pose` |
-| G10 | Shipped assets `sample_maze.json` and `practice-2027.rcjmaze.json` fail validation (#36). | S | Left unchanged on purpose; needs an owner decision on the right fix |
-| G11 | Web bundle is 1.39 MB (#36): `openapi.json` imported whole, no code splitting. | M | `React.lazy` per section and a trimmed schema import |
+| G9 | ~~Arena Drive tab does not show the numeric pose / yaw line.~~ **Done (#86).** | done | none |
+| G10 | ~~Shipped assets `sample_maze.json` and `practice-2027.rcjmaze.json` fail validation (#36).~~ **Done (#86).** Minimal edits, `tests/test_shipped_mazes.py` keeps both valid. | done | none |
+| G11 | ~~Web bundle is 1.39 MB (#36): `openapi.json` imported whole, no code splitting.~~ **Done (#86).** Screens are lazy chunks, `settingsSchema.json` replaces the whole spec (initial JS 1414 kB to 449 kB). | done | none |
 | G12 | ~~Eval form values live in localStorage, not a settings section (#36).~~ **Done (#83).** | done | none |
