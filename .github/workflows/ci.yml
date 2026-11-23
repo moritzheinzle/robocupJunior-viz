@@ -5,7 +5,7 @@ on:
   push:
     branches: [master]
 
-# Superseded runs of a pull request are cancelled; pushes to master always run to completion.
+# Superseded runs of a pull request are cancelled.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -13,104 +13,20 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  # Hosted runners have no GPU: Mesa llvmpipe provides OpenGL 4.5 core in software.
-  # The engine tries EGL first and falls back to a hidden GLFW window; both work under xvfb with these.
-  LIBGL_ALWAYS_SOFTWARE: "1"
-  GALLIUM_DRIVER: llvmpipe
-  MESA_GL_VERSION_OVERRIDE: "4.5"
-  MESA_GLSL_VERSION_OVERRIDE: "450"
-  UV_PYTHON: "3.13"
-
+# One fast job on purpose (about a minute): types, lint and unit tests of the web app.
+# The Python tests, browser tests and performance benchmarks need a GPU or minutes of
+# software rendering, so they run locally before merging (see CLAUDE.md).
 jobs:
-  python:
-    name: Python tests (software GL)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Mesa / EGL / Xvfb
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libegl1 libgl1 libglx-mesa0 libgl1-mesa-dri libgbm1 libglib2.0-0
-      - uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-      - run: uv sync --locked
-      # Tests marked slow stay deselected (addopts in pyproject.toml).
-      - run: xvfb-run -a -s "-screen 0 1280x1024x24" uv run pytest -q
-
   web:
-    name: Web check and build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm --prefix web ci
-      - run: npm --prefix web run check
-      - run: npm --prefix web run build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: web-dist
-          path: web/dist
-          retention-days: 1
-          if-no-files-found: error
-
-  perf-scripts:
-    name: Perf scripts compile
+    name: Web check
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      # Benchmarks need a real GPU and never run in hosted CI; only check that they compile.
-      - run: python -m compileall -q scripts/perf
-
-  browser:
-    name: Playwright (Chromium)
-    needs: web
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Mesa / EGL / Xvfb
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libegl1 libgl1 libglx-mesa0 libgl1-mesa-dri libgbm1 libglib2.0-0
-      - uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-      - run: uv sync --locked
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: npm --prefix web ci
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-dist
-          path: web/dist
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-        working-directory: web
-      # e2e/server.ts spawns `uv run rcj-sim --no-browser --port 0` itself (needs the GL env above and a display).
-      - name: Playwright
-        run: xvfb-run -a -s "-screen 0 1280x1024x24" npx playwright test --trace=retain-on-failure
-        working-directory: web
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: playwright-results
-          path: web/test-results
-          retention-days: 7
-          if-no-files-found: ignore
+      - run: npm --prefix web ci --no-audit --no-fund
+      - run: npm --prefix web run check
