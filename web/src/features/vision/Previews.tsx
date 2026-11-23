@@ -94,7 +94,7 @@ export function Previews() {
             { value: 'both', label: 'Both' },
           ]}
         />
-        <Stats />
+        {state === 'live' ? <Stats /> : <div className={s.stats} />}
       </div>
       <div className={which === 'both' ? s.previewBoth : s.previewOne}>
         {out}
