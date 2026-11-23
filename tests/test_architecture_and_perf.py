@@ -15,7 +15,6 @@ from rcj_sim.core.maze_schema import load_maze
 from rcj_sim.core.robot_controller import RobotController
 from rcj_sim.dataset.synth_2d import iter_generate_fast_2d_dataset
 from rcj_sim.render.mesh_builder import build_walls_mesh
-from rcj_sim.ui.tasks import BackgroundTaskManager
 from rcj_sim.vision.cpp_export import export_graph_to_cpp
 from rcj_sim.vision.graph import VisionGraph
 from rcj_sim.vision.presets import build_default_smiley_graph
@@ -24,13 +23,15 @@ from rcj_sim.vision.worker import VisionWorker
 
 
 def test_lazy_torch_and_headless_core_imports() -> None:
-    """Importing main, core, vision, and ui must not eagerly import torch; core must not import imgui."""
+    """Importing main, core, vision and the server must not eagerly import torch/onnx; core/server import no UI toolkit."""
     code = (
         "import sys; "
         "import rcj_sim.core.maze_schema, rcj_sim.core.robot_controller, rcj_sim.core.live_api; "
-        "assert 'imgui_bundle' not in sys.modules, 'core imported imgui_bundle'; "
-        "import rcj_sim.main, rcj_sim.cnn_trainer, rcj_sim.ui_overlay; "
-        "assert 'torch' not in sys.modules, 'torch was eagerly imported'"
+        "import rcj_sim.main, rcj_sim.dataset.cnn_trainer, rcj_sim.server.app, rcj_sim.vision.graph; "
+        "assert 'torch' not in sys.modules, 'torch was eagerly imported'; "
+        "assert 'onnx' not in sys.modules, 'onnx was eagerly imported'; "
+        "banned = ('tkinter', 'PyQt5', 'PyQt6', 'PySide2', 'PySide6', 'dearpygui', 'pygame'); "
+        "assert not [m for m in sys.modules if m.split('.')[0] in banned], 'a UI toolkit was imported'"
     )
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr or proc.stdout
@@ -135,17 +136,8 @@ def test_app_context_instanced_posts_lazy_pbr_and_async_pbo() -> None:
         ctx.release()
 
 
-def test_background_task_manager_and_append_npz_sync(tmp_path: Path) -> None:
-    """BackgroundTaskManager delivers results on poll; fast-2D append keeps dataset.npz in sync."""
-    mgr = BackgroundTaskManager()
-    done_vals: list[int] = []
-    mgr.submit("add", lambda: 40 + 2, on_done=lambda v: done_vals.append(v))
-    deadline = time.perf_counter() + 2.0
-    while time.perf_counter() < deadline and not done_vals:
-        mgr.poll_completed()
-        time.sleep(0.01)
-    assert done_vals == [42]
-
+def test_fast2d_append_keeps_npz_in_sync(tmp_path: Path) -> None:
+    """Fast-2D append keeps dataset.npz in sync with metadata.jsonl."""
     out_dir = tmp_path / "ds_append"
     for append_flag in (False, True):
         gen = iter_generate_fast_2d_dataset(
@@ -159,41 +151,19 @@ def test_background_task_manager_and_append_npz_sync(tmp_path: Path) -> None:
     assert len(npz["images"]) == 12
 
 
-def test_hardware_has_no_imgui_import() -> None:
-    """``hardware/`` is UI-free (the web server imports it); ImGui panels live in ``ui/panels/robot_imgui.py``."""
+def test_no_ui_toolkit_modules_and_hardware_is_ui_free() -> None:
+    """The desktop UI package is gone; ``hardware/`` and the server import no UI toolkit."""
     import ast
+    import importlib.util
 
-    root = Path(__file__).resolve().parents[1] / "src" / "rcj_sim" / "hardware"
-    files = sorted(root.glob("*.py"))
+    assert importlib.util.find_spec("rcj_sim.ui") is None
+    banned = {"tkinter", "PyQt5", "PyQt6", "PySide2", "PySide6", "dearpygui", "pygame"}
+    root = Path(__file__).resolve().parents[1] / "src" / "rcj_sim"
+    files = sorted((root / "hardware").glob("*.py")) + sorted((root / "server").rglob("*.py"))
     assert files
     for f in files:
         for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else []
             if isinstance(node, ast.ImportFrom):
                 names = [node.module or ""]
-            assert not any("imgui" in n for n in names), f"{f.name} imports imgui"
-
-    code = (
-        "import sys; import rcj_sim.hardware, rcj_sim.server.app; "
-        "assert 'imgui_bundle' not in sys.modules, 'hardware/server imported imgui_bundle'"
-    )
-    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
-    assert proc.returncode == 0, proc.stderr or proc.stdout
-
-
-def test_imgui_app_modules_import_after_robot_panel_move() -> None:
-    import importlib
-    import pkgutil
-
-    import rcj_sim.main  # noqa: F401
-    import rcj_sim.ui
-
-    for m in pkgutil.walk_packages(rcj_sim.ui.__path__, "rcj_sim.ui."):
-        importlib.import_module(m.name)
-    import rcj_sim.cm5_vision_hub as shim_cv
-    import rcj_sim.pi_calib_hub as shim_pc
-    from rcj_sim.ui.panels import robot_imgui
-
-    assert shim_cv.draw_cm5_vision_panel is robot_imgui.draw_cm5_vision_panel
-    assert shim_pc.draw_cm5_tab is robot_imgui.draw_cm5_tab
-    assert shim_pc.draw_cm5_lens_calib_controls is robot_imgui.draw_cm5_lens_calib_controls
+            assert not any(n.split(".")[0] in banned for n in names), f"{f.name} imports a UI toolkit"

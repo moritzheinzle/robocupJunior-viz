@@ -4,14 +4,11 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from rcj_sim.vision_cpp_export import export_graph_to_cpp
-from rcj_sim.vision_pipeline import (
-    VISION_PRESETS,
-    VisionGraph,
-    apply_sensor_noise,
-    build_default_smiley_graph,
-    build_preset_graph,
-)
+from rcj_sim.vision.cpp_export import export_graph_to_cpp
+from rcj_sim.vision.presets import VISION_PRESETS
+from rcj_sim.vision.graph import VisionGraph
+from rcj_sim.vision.gl_interop import apply_sensor_noise
+from rcj_sim.vision.presets import build_default_smiley_graph, build_preset_graph
 
 
 def _synthetic_smiley() -> np.ndarray:
@@ -186,7 +183,7 @@ def test_modular_64x64_roi_and_separate_basic_nodes() -> None:
 
 
 def test_undistort_calib_node() -> None:
-    from rcj_sim.fisheye_rig import FisheyeParams
+    from rcj_sim.render.fisheye_rig import FisheyeParams
 
     g = VisionGraph()
     g.active_calib = FisheyeParams(fov_deg=160.0, k1=-0.08, k2=0.02)
@@ -205,27 +202,9 @@ def test_undistort_calib_node() -> None:
     assert "FOV=160" in ud.last_info
 
 
-def test_vision_state_multitab_prototyping() -> None:
-    from rcj_sim.vision_ui import VisionState
-
-    vs = VisionState()
-    assert len(vs.tabs) == 1
-    vs.source_mode = 4
-    t2 = vs.add_tab(clone_current=True)
-    assert len(vs.tabs) == 2
-    assert vs.active_tab_idx == 1
-    assert t2.source_mode == 4
-    assert t2.graph is not vs.tabs[0].graph
-    vs.source_mode = 0
-    assert vs.tabs[0].source_mode == 4
-    vs.close_tab(1)
-    assert len(vs.tabs) == 1
-    assert vs.source_mode == 4
-
-
 def test_cognitive_rings_ray_sampler_node() -> None:
-    from rcj_sim.maze_schema import VictimSpec
-    from rcj_sim.textures import generate_victim_pbr
+    from rcj_sim.core.maze_schema import VictimSpec
+    from rcj_sim.render.textures import generate_victim_pbr
 
     cases = [
         (["#388e3c", "#212121", "#d32f2f", "#1976d2", "#fbc02d"], "UNHARMED (0)"),  # +1 -2 -1 +2 +0 = 0
@@ -257,11 +236,7 @@ def test_cognitive_rings_ray_sampler_node() -> None:
 
 def test_tiny_cnn_train_onnx_export_benchmark_and_vision_node(tmp_path) -> None:
     import torch
-    from rcj_sim.cnn_trainer import (
-        TinySmileyCNN,
-        benchmark_onnx_on_arrays,
-        export_tiny_cnn_onnx,
-    )
+    from rcj_sim.dataset.cnn_trainer import TinySmileyCNN, benchmark_onnx_on_arrays, export_tiny_cnn_onnx
 
     torch.manual_seed(0)
     rng = np.random.default_rng(0)
@@ -320,10 +295,10 @@ def test_tiny_cnn_train_onnx_export_benchmark_and_vision_node(tmp_path) -> None:
 
 def test_preset8_topo_order_runs_onnx_before_cognitive_rings(tmp_path) -> None:
     import torch
-    from rcj_sim.cnn_trainer import TinySmileyCNN, export_tiny_cnn_onnx
-    from rcj_sim.maze_schema import VictimSpec
-    from rcj_sim.textures import generate_victim_pbr
-    from rcj_sim.vision_pipeline import build_preset_graph
+    from rcj_sim.dataset.cnn_trainer import TinySmileyCNN, export_tiny_cnn_onnx
+    from rcj_sim.core.maze_schema import VictimSpec
+    from rcj_sim.render.textures import generate_victim_pbr
+    from rcj_sim.vision.presets import build_preset_graph
 
     model = TinySmileyCNN(num_classes=2, input_size=32)
     with torch.no_grad():
@@ -355,7 +330,7 @@ def test_preset8_topo_order_runs_onnx_before_cognitive_rings(tmp_path) -> None:
 
 def test_cpp_export_full_cognitive_and_cm5_streamer_present():
     from pathlib import Path
-    from rcj_sim.vision_cpp_export import export_graph_to_cpp
+    from rcj_sim.vision.cpp_export import export_graph_to_cpp
 
     g = build_preset_graph(8)
     cpp = export_graph_to_cpp(g)
@@ -372,7 +347,7 @@ def test_cpp_export_full_cognitive_and_cm5_streamer_present():
 
 
 def test_resnet_tiny_cnn_64x64_otsu_export_and_batch_infer(tmp_path):
-    from rcj_sim.cnn_trainer import ResNetTinyCNN, export_tiny_cnn_onnx
+    from rcj_sim.dataset.cnn_trainer import ResNetTinyCNN, export_tiny_cnn_onnx
 
     model = ResNetTinyCNN(num_classes=5, input_size=64)
     out_onnx = tmp_path / "resnet64_otsu.onnx"
@@ -395,14 +370,14 @@ def test_audit_regressions_cognitive_64x64_cpp_and_live_api(tmp_path):
     import json as _json
     import urllib.request
     import urllib.error
-    from rcj_sim.dataset_exporter import generate_fast_2d_dataset
-    from rcj_sim.dataset_explorer import DatasetExplorerState, load_dataset
-    from rcj_sim.live_api import LiveRunServer
+    from rcj_sim.dataset.synth_2d import generate_fast_2d_dataset
+    from rcj_sim.core.live_api import LiveRunServer
     from pathlib import Path
-    from rcj_sim.maze_generator import maze_data_to_rcjmaze_2027
-    from rcj_sim.maze_schema import load_maze
-    from rcj_sim.vision_cpp_export import export_graph_to_cpp
-    from rcj_sim.vision_pipeline import VisionGraph, build_preset_graph
+    from rcj_sim.core.maze_generator import maze_data_to_rcjmaze_2027
+    from rcj_sim.core.maze_schema import load_maze
+    from rcj_sim.vision.cpp_export import export_graph_to_cpp
+    from rcj_sim.vision.graph import VisionGraph
+    from rcj_sim.vision.presets import build_preset_graph
 
     # 1. 5-class Fast 2D cognitive targets generate all 1..5 ring counts & 64x64 is preserved on load
     ds_dir = tmp_path / "ds64"
@@ -415,10 +390,9 @@ def test_audit_regressions_cognitive_64x64_cpp_and_live_api(tmp_path):
     }
     assert all(f"cognitive_{k}rings" in kinds for k in range(1, 6)), f"Missing ring counts: {kinds}"
 
-    st = DatasetExplorerState(dataset_dir=str(ds_dir))
-    load_dataset(st, tmp_path)
-    assert len(st.samples) == 25
-    assert st.samples[0].image_u8.shape == (64, 64)
+    first = _json.loads((ds_dir / "metadata.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    img0 = cv2.imread(str(ds_dir / first["file"]), cv2.IMREAD_GRAYSCALE)
+    assert img0 is not None and img0.shape == (64, 64)
 
     # 2. C++ export safety & parity checks
     cpp = export_graph_to_cpp(build_preset_graph(8))
@@ -451,8 +425,8 @@ def test_audit_regressions_cognitive_64x64_cpp_and_live_api(tmp_path):
         srv.stop()
 
     # 6. Cognitive ray-sampler preserves 5 distinct rings (KRYBG) without duplicating R
-    from rcj_sim.maze_schema import VictimSpec
-    from rcj_sim.textures import generate_victim_pbr
+    from rcj_sim.core.maze_schema import VictimSpec
+    from rcj_sim.render.textures import generate_victim_pbr
     v5 = VictimSpec(
         id="krybg", col=0, row=0, wall_side="north",
         type="cognitive", subtype="stable",

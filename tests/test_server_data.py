@@ -29,34 +29,13 @@ def client(engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 # -- imports / architecture ------------------------------------------------------------------------------------
 
 
-def test_imgui_modules_still_import_and_reexport() -> None:
-    import rcj_sim.main  # noqa: F401
-    import rcj_sim.ui.panels.victim_panel  # noqa: F401
-    from rcj_sim.dataset import presets, variance
-    from rcj_sim.ui.panels.dataset_gen_ui import DATASET_GEN_PRESETS
-    from rcj_sim.ui.state import (
-        LightingVarianceConfig,
-        NoiseVarianceConfig,
-        RobotPoseRangeConfig,
-        SmileyVarianceConfig,
-        filter_victims_by_category,
-    )
-
-    assert DATASET_GEN_PRESETS is presets.DATASET_GEN_PRESETS
-    assert LightingVarianceConfig is variance.LightingVarianceConfig
-    assert NoiseVarianceConfig is variance.NoiseVarianceConfig
-    assert RobotPoseRangeConfig is variance.RobotPoseRangeConfig
-    assert SmileyVarianceConfig is variance.SmileyVarianceConfig
-    assert filter_victims_by_category is variance.filter_victims_by_category
-
-
-def test_variance_and_presets_have_no_ui_imports() -> None:
+def test_variance_and_presets_have_no_ui_toolkit_imports() -> None:
     import subprocess
     import sys
 
     code = (
         "import sys; import rcj_sim.dataset.variance, rcj_sim.dataset.presets, rcj_sim.dataset.victim_studio, "
-        "rcj_sim.server.data_api; assert not any(m.startswith('imgui_bundle') or m.startswith('rcj_sim.ui') for m in sys.modules)"
+        "rcj_sim.server.data_api; assert 'rcj_sim.ui' not in sys.modules and 'tkinter' not in sys.modules"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
 
@@ -186,11 +165,8 @@ def test_presets_crud_roundtrip_never_writes_last(client: TestClient) -> None:
     assert not (root / "configs" / "victim_presets" / "_last.json").exists()
 
 
-def test_preset_file_is_imgui_compatible(tmp_path: Path) -> None:
-    """The same core functions serve a plain config object and the ImGui adapter (shared file format)."""
-    from rcj_sim.ui.state import UIState
-    from rcj_sim.ui.victim_preset_adapter import load_victim_preset as ui_load
-
+def test_preset_file_roundtrip(tmp_path: Path) -> None:
+    """The core functions serve a plain config object (shared file format)."""
     cfg = VictimViewConfig()
     cfg.pose_range.dist_min_cm = 3.3
     cfg.dataset["dataset_samples"] = 321
@@ -199,16 +175,13 @@ def test_preset_file_is_imgui_compatible(tmp_path: Path) -> None:
     back = VictimViewConfig()
     assert load_victim_preset(tmp_path, "plain", back) and back.pose_range.dist_min_cm == 3.3
     assert back.dataset["dataset_samples"] == 321
-    st = UIState()
-    assert ui_load(tmp_path, "plain", st, also_last=False)
-    assert st.pose_range.dist_min_cm == 3.3 and st.dataset_samples == 321
 
 
-def test_capture_victim_view_imgui_path(engine: Engine) -> None:
-    """The ImGui call shape: UIState adapter, global RNG, no readback."""
+def test_capture_victim_view_no_readback(engine: Engine) -> None:
+    """Default config, global RNG, no readback."""
     from rcj_sim.dataset.victim_studio import VictimStudioConfig, capture_victim_view
     from rcj_sim.ui.state import UIState
 
-    cfg = VictimStudioConfig.from_ui_state(UIState())
+    cfg = VictimStudioConfig()
     cap = engine.call(lambda a: capture_victim_view(a, cfg, read_image=False)).result(30)
     assert cap.image is None and cap.pose.dist_m > 0 and "Victim:" in cap.info_text()

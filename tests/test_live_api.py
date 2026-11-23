@@ -6,7 +6,7 @@ import urllib.request
 import cv2
 import numpy as np
 
-from rcj_sim.live_api import LiveRunServer
+from rcj_sim.core.live_api import LiveRunServer
 
 
 def _post_json(url: str, payload: dict) -> dict:

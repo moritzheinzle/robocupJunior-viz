@@ -185,7 +185,7 @@ def test_calib_set_add_clear_and_mismatch(tmp_path: Path) -> None:
 
 
 def test_legacy_fisheye_function_matches_new_calibrate(fisheye_set) -> None:
-    from rcj_sim.fisheye_rig import FisheyeParams, calibrate_fisheye_from_checkerboards
+    from rcj_sim.render.fisheye_rig import FisheyeParams, calibrate_fisheye_from_checkerboards
 
     p = FisheyeParams()
     res = calibrate_fisheye_from_checkerboards(fisheye_set[0], 9, 6, 0.025, p)
@@ -199,7 +199,7 @@ def test_legacy_hub_pinhole_path(pinhole_set, tmp_path: Path) -> None:
     import json
     import time
 
-    from rcj_sim.fisheye_rig import FisheyeParams
+    from rcj_sim.render.fisheye_rig import FisheyeParams
     from rcj_sim.hardware.pi_calib_hub import PiCalibState, calibrate_and_apply_pi
 
     root = tmp_path / "root"
