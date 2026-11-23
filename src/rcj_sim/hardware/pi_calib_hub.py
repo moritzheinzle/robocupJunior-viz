@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import json
-import math
 from pathlib import Path
 import shlex
 import subprocess
@@ -18,6 +17,7 @@ import cv2
 import numpy as np
 
 from ..fisheye_rig import FisheyeParams, calibrate_fisheye_from_checkerboards
+from .calibration import Board, calibrate
 from .cm5_transport import (
     AsyncHostResolver,
     PersistentHttpClient,
@@ -213,43 +213,26 @@ def calibrate_and_apply_pi(
                     float(state.square_mm) * 0.001,
                     fisheye,
                 )
-                w, h = state.resolution
+                # the file is written for the size the images really have (the old code used the configured stream size)
+                w, h = int(res.get("width", 0)) or state.resolution[0], int(res.get("height", 0)) or state.resolution[1]
                 fisheye.save_calibration_json(save_json_path, w, h)
                 state.last_rms = float(res["rms"])
                 state.last_fov = float(fisheye.fov_deg)
             else:
-                exts = {".png", ".jpg", ".jpeg", ".bmp"}
-                paths = sorted(p for p in bdir.iterdir() if p.is_file() and p.suffix.lower() in exts)
-                objp = np.zeros((state.cols * state.rows, 3), np.float32)
-                objp[:, :2] = np.mgrid[0 : state.cols, 0 : state.rows].T.reshape(-1, 2) * (state.square_mm * 0.001)
-                obj_pts, img_pts, img_size = [], [], None
-                crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.001)
-                for p in paths:
-                    img = cv2.imread(str(p))
-                    if img is None:
-                        continue
-                    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-                    img_size = (gray.shape[1], gray.shape[0])
-                    ok, corners = cv2.findChessboardCorners(gray, (state.cols, state.rows))
-                    if ok and corners is not None:
-                        obj_pts.append(objp)
-                        img_pts.append(cv2.cornerSubPix(gray, corners, (11, 11), (-1, -1), crit))
-                if len(obj_pts) < 3 or img_size is None:
-                    raise RuntimeError(f"Need at least 3 valid views, found {len(obj_pts)}.")
-                rms, k_mat, dist, _, _ = cv2.calibrateCamera(obj_pts, img_pts, img_size, None, None)
-                d_flat = dist.reshape(-1)
-                fov_deg = float(math.degrees(2.0 * math.atan((img_size[1] * 0.5) / max(float(k_mat[1, 1]), 1.0))))
+                cal = calibrate(
+                    bdir, Board(int(state.cols), int(state.rows), float(state.square_mm)), "pinhole", max_rms_px=None, sanity=False
+                )
                 payload = {
-                    "fov_deg": round(fov_deg, 3),
-                    "image_size": [int(img_size[0]), int(img_size[1])],
-                    "K": k_mat.tolist(),
-                    "D": [float(d_flat[i]) if i < len(d_flat) else 0.0 for i in range(4)],
-                    "rms_px": round(float(rms), 4),
+                    "fov_deg": round(cal.fov_deg, 3),
+                    "image_size": [int(cal.image_size[0]), int(cal.image_size[1])],
+                    "K": cal.K,
+                    "D": cal.D,
+                    "rms_px": round(cal.rms_px, 4),
                 }
                 save_json_path.parent.mkdir(parents=True, exist_ok=True)
                 save_json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
                 fisheye.load_calibration_json(save_json_path)
-                state.last_rms = float(rms)
+                state.last_rms = float(cal.rms_px)
                 state.last_fov = float(fisheye.fov_deg)
             state.status_msg = (
                 f"Applied! RMS={state.last_rms:.3f} px, FOV={state.last_fov:.1f} deg -> {save_json_path}"
