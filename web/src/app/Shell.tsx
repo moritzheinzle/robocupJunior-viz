@@ -4,6 +4,7 @@ import { Arena } from '../features/arena/Arena'
 import { Data, DataCommands } from '../features/data/Data'
 import { Maze } from '../features/maze/Maze'
 import { PipelineCommands } from '../features/pipeline/PipelineCommands'
+import { RobotCommands, RobotScreen } from '../features/robot/Robot'
 import { Runs, RunsCommands } from '../features/runs/Runs'
 import { TrainCommands, TrainScreen } from '../features/train/TrainScreen'
 import { Vision, VisionCommands } from '../features/vision/Vision'
@@ -34,7 +35,7 @@ export function Shell() {
           <Switch>
             {SECTIONS.map((sec) => (
               <Route key={sec.id} path={`/${sec.id}/*?`}>
-                {sec.id === 'arena' ? <Arena /> : sec.id === 'maze' ? <Maze /> : sec.id === 'data' ? <Data /> : sec.id === 'train' ? <TrainScreen /> : sec.id === 'vision' ? <Vision /> : sec.id === 'runs' ? <Runs /> : <SectionPlaceholder section={sec} />}
+                {sec.id === 'arena' ? <Arena /> : sec.id === 'maze' ? <Maze /> : sec.id === 'data' ? <Data /> : sec.id === 'train' ? <TrainScreen /> : sec.id === 'vision' ? <Vision /> : sec.id === 'runs' ? <Runs /> : sec.id === 'robot' ? <RobotScreen /> : <SectionPlaceholder section={sec} />}
               </Route>
             ))}
             <Route>
@@ -48,6 +49,7 @@ export function Shell() {
       <TrainCommands />
       <VisionCommands />
       <RunsCommands />
+      <RobotCommands />
       <PipelineCommands />
       <Palette />
       <HelpDialog />
