@@ -36,7 +36,9 @@ test('chips show the seeded state, navigate, and deploy is honestly empty', asyn
   await expect(page).toHaveURL(/\/data/)
   await chip(page, 'deploy').click()
   await expect(page).toHaveURL(/\/robot/)
+  await page.getByRole('tab', { name: 'Deploy' }).click()
   await expect(page.getByTestId('deploy-status')).toContainText('no deploy runs yet')
+  await expect(page.getByTestId('deploy-status')).not.toContainText('arrives')
 })
 
 test('a new dataset updates the chips live: train turns stale and the next-step link appears', async ({ page }) => {
