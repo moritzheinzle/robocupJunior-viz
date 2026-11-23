@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 
 from ..render.fisheye_rig import DualFisheyeRig, FisheyeParams
+from .victim_mapper import victim_along_world
 from .maze_schema import MazeData, VictimSpec
 from ..render.mesh_builder import WallAABB, build_alu_posts_mesh, build_floor_meshes, build_victim_mesh, build_walls_mesh
 from ..render.pbr_renderer import LightingSettings, PBRRenderer
@@ -191,6 +192,8 @@ def build_combo_graph(combo: EvalCombo) -> VisionGraph:
     return g
 
 
+ALONG_MATCH_M = 0.12  # a measured record matches a target within this distance along its wall
+
 _RING_SCORES = {
     "#1e1e1e": -2,  # RCJMaze 2027.1 loader maps "black" to this
     "#212121": -2,
@@ -227,105 +230,126 @@ def _extract_cog_sub_label(graph: VisionGraph) -> str:
     return ""
 
 
+def is_decoy_victim(v: VictimSpec) -> bool:
+    """A decoy is no victim (RCJMAZE_2027_SPEC.md: a cognitive target with ring sum not in {0, 1, 2} is "fake"; the
+    generator also marks smiley decoys ``fake_*``): reporting it is a false positive, ignoring it counts as nothing."""
+    sub = str(v.subtype)
+    if sub.startswith("fake"):
+        return True
+    if v.type == "cognitive":
+        return sum(_ring_score(c) for c in (v.rings or [])) not in (0, 1, 2)
+    return v.type == "smiley" and sub not in ("happy", "sad", "neutral")
+
+
+def expected_victims(gt_victims: list[VictimSpec]) -> list[VictimSpec]:
+    """The targets the robot should report (decoys excluded); the single helper eval, benchmark and diagnosis share."""
+    return [v for v in gt_victims if not is_decoy_victim(v)]
+
+
 def _score_victims(
     gt_victims: list[VictimSpec],
     mapped_victims: list[dict[str, Any]],
     maze: MazeData | None = None,
 ) -> tuple[int, int, int, int, int, list[dict[str, Any]]]:
-    """Match mapped victim detections against ground-truth VictimSpec list."""
+    """Match mapped victim detections against the ground truth. Decoys are not expected: a record that lands on one
+    is a false positive (status ``FALSE_POS`` in the decoy's slot), an unreported decoy is ``IGNORED`` and counts as
+    nothing. ``matches`` has one entry per ``gt_victims`` item in order, then one per unmatched record."""
+    # Greedy global assignment, best pair first. Records with a measured position (``along``) must sit on the victim's
+    # tile and wall and are compared along the wall; legacy records (no ROI) keep the tile+-1 rule.
+    pairs: list[tuple[float, int, int]] = []
+    for gi, gt in enumerate(gt_victims):
+        g_along = victim_along_world(maze, gt) if maze is not None else None
+        for di, det in enumerate(mapped_victims):
+            d_tile = abs(int(det["col"]) - gt.col) + abs(int(det["row"]) - gt.row)
+            along = det.get("along")
+            if along is not None and g_along is not None:
+                if d_tile != 0 or det["wall_side"] != gt.wall_side:
+                    continue
+                score = abs(float(along) - g_along)
+                if score > ALONG_MATCH_M:
+                    continue
+            else:
+                if d_tile > 1:
+                    continue
+                score = d_tile + (0.0 if det["wall_side"] == gt.wall_side else 0.4)
+            pairs.append((score, gi, di))
+    pairs.sort()
+    gt_to_det: dict[int, int] = {}
     used_det: set[int] = set()
+    for _score, gi, di in pairs:
+        if gi in gt_to_det or di in used_det:
+            continue
+        gt_to_det[gi] = di
+        used_det.add(di)
+
+    def _row(gt: VictimSpec, gt_txt: str, det: dict[str, Any] | None, status: str, sub_hit: bool | None, missing: str) -> dict[str, Any]:
+        return {
+            "gt_type": gt.type,
+            "sub_ok": sub_hit,
+            "gt": gt_txt,
+            "detected": (
+                f"({det['col']},{det['row']}) {det['wall_side']} {str(det.get('label', '')).lower()} {det.get('sub_label', '')}".strip()
+                if det else missing
+            ),
+            "status": status,
+            "conf": det.get("conf", 0.0) if det else 0.0,
+            "pose": det.get("pose") if det else None,
+            "sim_time_s": det.get("sim_time_s", 0.0) if det else 0.0,
+            "snapshot_bgr": det.get("snapshot_bgr") if det else None,
+            "ann_bgr": det.get("ann_bgr") if det else None,
+        }
+
     matches: list[dict[str, Any]] = []
     tp = 0
     sub_ok = 0
     sub_tot = 0
-
-    for gt in gt_victims:
-        best_idx = -1
-        best_dist = 999.0
-        for di, det in enumerate(mapped_victims):
-            if di in used_det:
-                continue
-            d_tile = abs(int(det["col"]) - gt.col) + abs(int(det["row"]) - gt.row)
-            if d_tile > 1:
-                continue
-            # Match either same tile+wall or adjacent tile facing same victim
-            score = d_tile + (0.0 if det["wall_side"] == gt.wall_side else 0.4)
-            if score < best_dist:
-                best_dist = score
-                best_idx = di
-
+    n_expected = 0
+    for gi, gt in enumerate(gt_victims):
         exp_sub = _expected_sub_label(gt)
-        if best_idx >= 0:
-            used_det.add(best_idx)
-            det = mapped_victims[best_idx]
-            det_lbl = str(det.get("label", "")).lower()
-            det_sub = str(det.get("sub_label", ""))
-            # CNN outputs "happy"/"sad"/"neutral" directly while GT has type="smiley", subtype="happy"/"sad"/"neutral"
-            if gt.type == "smiley":
-                lbl_match = det_lbl in (gt.subtype.lower(), "smiley")
-            elif gt.type == "cognitive":
-                lbl_match = (det_lbl == "cognitive") or ("(" in det_sub or "SUM=" in det_sub)
-            else:
-                lbl_match = det_lbl == gt.type.lower()
-            if lbl_match:
-                tp += 1
-            sub_hit: bool | None = None
-            if gt.type == "cognitive":
-                sub_tot += 1
-                sub_hit = exp_sub in det_sub
-                if sub_hit:
-                    sub_ok += 1
-            matches.append({
-                "gt_type": gt.type,
-                "sub_ok": sub_hit,
-                "gt": f"({gt.col},{gt.row}) {gt.wall_side} {gt.type} {exp_sub}",
-                "detected": f"({det['col']},{det['row']}) {det['wall_side']} {det_lbl} {det_sub}".strip(),
-                "status": "MATCH" if lbl_match else "WRONG_TYPE",
-                "conf": det.get("conf", 0.0),
-                "pose": det.get("pose"),
-                "sim_time_s": det.get("sim_time_s", 0.0),
-                "snapshot_bgr": det.get("snapshot_bgr"),
-                "ann_bgr": det.get("ann_bgr"),
-            })
-        else:
-            if gt.type == "cognitive":
-                sub_tot += 1
-            gt_pose = None
+        det = mapped_victims[gt_to_det[gi]] if gi in gt_to_det else None
+        if is_decoy_victim(gt):
+            matches.append(_row(gt, f"({gt.col},{gt.row}) {gt.wall_side} decoy {exp_sub}", det,
+                                "FALSE_POS" if det else "IGNORED", None, "(ignored)"))
+            continue
+        n_expected += 1
+        gt_txt = f"({gt.col},{gt.row}) {gt.wall_side} {gt.type} {exp_sub}"
+        if gt.type == "cognitive":
+            sub_tot += 1
+        if det is None:
+            row = _row(gt, gt_txt, None, "MISSED", None, "(missed)")
             if maze is not None:
                 gx, gz = maze.tile_center_xz(gt.col, gt.row)
                 gy = maze.elevation_at(gx, gz)
                 # Right camera faces -left_vec; orient yaw so right cam looks at gt.wall_side
                 yaw_map = {"north": math.pi * 0.5, "east": 0.0, "south": -math.pi * 0.5, "west": math.pi}
-                gt_pose = (gx, gy, gz, yaw_map.get(gt.wall_side, 0.0))
-            matches.append({
-                "gt_type": gt.type,
-                "sub_ok": None,
-                "gt": f"({gt.col},{gt.row}) {gt.wall_side} {gt.type} {exp_sub}",
-                "detected": "(missed)",
-                "status": "MISSED",
-                "conf": 0.0,
-                "pose": gt_pose,
-                "sim_time_s": 0.0,
-                "snapshot_bgr": None,
-                "ann_bgr": None,
-            })
+                row["pose"] = (gx, gy, gz, yaw_map.get(gt.wall_side, 0.0))
+            matches.append(row)
+            continue
+        det_lbl = str(det.get("label", "")).lower()
+        det_sub = str(det.get("sub_label", ""))
+        # CNN outputs "happy"/"sad"/"neutral" directly while GT has type="smiley", subtype="happy"/"sad"/"neutral"
+        if gt.type == "smiley":
+            lbl_match = det_lbl in (gt.subtype.lower(), "smiley")
+        elif gt.type == "cognitive":
+            lbl_match = (det_lbl == "cognitive") or ("(" in det_sub or "SUM=" in det_sub)
+        else:
+            lbl_match = det_lbl == gt.type.lower()
+        if lbl_match:
+            tp += 1
+        sub_hit: bool | None = None
+        if gt.type == "cognitive":
+            sub_hit = exp_sub in det_sub
+            if sub_hit:
+                sub_ok += 1
+        matches.append(_row(gt, gt_txt, det, "MATCH" if lbl_match else "WRONG_TYPE", sub_hit, ""))
 
-    fp = max(0, len(mapped_victims) - len(used_det))
-    fn = max(0, len(gt_victims) - tp)
+    fp = len(mapped_victims) - sum(1 for gi in gt_to_det if not is_decoy_victim(gt_victims[gi]))
+    fn = max(0, n_expected - tp)
     for di, det in enumerate(mapped_victims):
         if di not in used_det:
-            matches.append({
-                "gt_type": "",
-                "sub_ok": None,
-                "gt": "(none)",
-                "detected": f"({det['col']},{det['row']}) {det['wall_side']} {det.get('label', '')} {det.get('sub_label', '')}".strip(),
-                "status": "FALSE_POS",
-                "conf": det.get("conf", 0.0),
-                "pose": det.get("pose"),
-                "sim_time_s": det.get("sim_time_s", 0.0),
-                "snapshot_bgr": det.get("snapshot_bgr"),
-                "ann_bgr": det.get("ann_bgr"),
-            })
+            matches.append({**_row(gt_victims[0], "(none)", det, "FALSE_POS", None, ""), "gt_type": ""} if gt_victims else {
+                "gt_type": "", "sub_ok": None, "gt": "(none)", "status": "FALSE_POS", "detected": f"({det['col']},{det['row']}) {det['wall_side']} {det.get('label', '')}", "conf": det.get("conf", 0.0),
+                "pose": det.get("pose"), "sim_time_s": det.get("sim_time_s", 0.0), "snapshot_bgr": None, "ann_bgr": None})
     return tp, fp, fn, sub_ok, sub_tot, matches
 
 
@@ -392,13 +416,14 @@ def _evaluate_camera_pair(
     left_bgr: np.ndarray,
     right_bgr: np.ndarray,
     vis_ms_samples: list[float],
-) -> tuple[tuple[str, float] | None, str, str, np.ndarray | None, np.ndarray | None]:
+) -> tuple[tuple[str, float] | None, str, str, np.ndarray | None, np.ndarray | None, tuple[float, float, float, float] | None]:
     """Run vision graph on left & right BGR images and pick the highest-confidence detection."""
     best_det: tuple[str, float] | None = None
     best_cam = "right"
     best_sub = ""
     best_src_bgr: np.ndarray | None = None
     best_ann_bgr: np.ndarray | None = None
+    best_roi: tuple[float, float, float, float] | None = None
 
     for cam_name, src_bgr in (("left", left_bgr), ("right", right_bgr)):
         t0_v = time.perf_counter()
@@ -411,8 +436,11 @@ def _evaluate_camera_pair(
             best_sub = sub
             best_src_bgr = src_bgr
             best_ann_bgr = out_bgr
+            rois = list(graph.last_rois)  # the classifier labels the largest ROI, listed first (see _cam_detection)
+            rb = rois[0].get("src_bbox", rois[0].get("bbox")) if rois else None
+            best_roi = tuple(float(v) for v in rb) if rb is not None else None  # type: ignore[assignment]
 
-    return best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr
+    return best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr, best_roi
 
 
 def _log_debug_frame(
@@ -453,6 +481,8 @@ def _record_vision_step(
     best_sub: str,
     best_src_bgr: np.ndarray | None,
     best_ann_bgr: np.ndarray | None,
+    best_roi: tuple[float, float, float, float] | None = None,
+    fisheye: FisheyeParams | None = None,
 ) -> None:
     """Record detected victim snapshot onto the robot map and update the victim signal state."""
     wall_ok = has_left_wall if best_cam == "left" else has_right_wall
@@ -466,6 +496,9 @@ def _record_vision_step(
             conf=best_det[1],
             snapshot_bgr=snap_s,
             ann_bgr=ann_s,
+            roi_bbox=best_roi,
+            frame_wh=(best_src_bgr.shape[1], best_src_bgr.shape[0]) if best_src_bgr is not None else None,
+            fisheye=fisheye,
         )
     robot.victim_signal.update(cam_interval, tile, best_det, wall_ok=wall_ok)
 
@@ -510,7 +543,8 @@ def _build_eval_result(
     """Compute final EvalResult metrics from a completed robot run."""
     stats = robot.map_stats()
     tp, fp, fn, sub_ok, sub_tot, matches = _score_victims(maze.victims, robot.mapped_victims, maze=maze)
-    prec = tp / max(1, tp + fp) if (tp + fp) > 0 else (1.0 if not maze.victims else 0.0)
+    n_exp = len(expected_victims(maze.victims))
+    prec = tp / max(1, tp + fp) if (tp + fp) > 0 else (1.0 if not n_exp else 0.0)
     rec = tp / max(1, tp + fn) if (tp + fn) > 0 else 1.0
     f1 = (2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
 
@@ -523,7 +557,7 @@ def _build_eval_result(
         total_tiles=int(stats["total_tiles"]),
         coverage_pct=round(float(stats["coverage_pct"]), 1),
         wall_accuracy_pct=round(float(stats["wall_accuracy_pct"]), 1),
-        victims_expected=len(maze.victims),
+        victims_expected=n_exp,
         tp=tp,
         fp=fp,
         fn=fn,
@@ -647,7 +681,7 @@ def run_single_combo_eval(
     if cached_traj is not None:
         for frame in cached_traj.frames:
             _apply_cached_frame_to_robot(robot, frame)
-            best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr = _evaluate_camera_pair(
+            best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr, best_roi = _evaluate_camera_pair(
                 graph, frame.left_bgr, frame.right_bgr, vis_ms_samples
             )
             _record_vision_step(
@@ -661,6 +695,8 @@ def run_single_combo_eval(
                 best_sub,
                 best_src_bgr,
                 best_ann_bgr,
+                best_roi,
+                lens,
             )
         _copy_cached_map_to_robot(robot, cached_traj)
     else:
@@ -692,11 +728,12 @@ def run_single_combo_eval(
                             right_bgr=right_bgr,
                         )
                     )
-                best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr = _evaluate_camera_pair(
+                best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr, best_roi = _evaluate_camera_pair(
                     graph, left_bgr, right_bgr, vis_ms_samples
                 )
                 _record_vision_step(
-                    robot, cam_interval, tile, has_l, has_r, best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr
+                    robot, cam_interval, tile, has_l, has_r, best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr,
+                    best_roi, lens,
                 )
 
             if robot.run_finished:
@@ -889,7 +926,7 @@ def step_eval_session(sess: MazeEvalSession, budget_ms: float = 14.0) -> bool:
                 frame = frames[sess._replay_idx]
                 sess._replay_idx += 1
                 _apply_cached_frame_to_robot(robot, frame)
-                best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr = _evaluate_camera_pair(
+                best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr, best_roi = _evaluate_camera_pair(
                     graph, frame.left_bgr, frame.right_bgr, sess.vis_ms_samples
                 )
                 _log_debug_frame(sess, robot, frame.tile, frame.has_left_wall, frame.has_right_wall, best_det, best_cam)
@@ -904,6 +941,8 @@ def step_eval_session(sess: MazeEvalSession, budget_ms: float = 14.0) -> bool:
                     best_sub,
                     best_src_bgr,
                     best_ann_bgr,
+                    best_roi,
+                    sess.fisheye,
                 )
                 sess.active_step = int(round((sess._replay_idx / max(1, len(frames))) * sess.total_steps))
             combo_finished = sess._replay_idx >= len(frames)
@@ -933,12 +972,13 @@ def step_eval_session(sess: MazeEvalSession, budget_ms: float = 14.0) -> bool:
                             right_bgr=right_bgr,
                         )
                     )
-                best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr = _evaluate_camera_pair(
+                best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr, best_roi = _evaluate_camera_pair(
                     graph, left_bgr, right_bgr, sess.vis_ms_samples
                 )
                 _log_debug_frame(sess, robot, tile, has_l, has_r, best_det, best_cam)
                 _record_vision_step(
-                    robot, cam_interval, tile, has_l, has_r, best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr
+                    robot, cam_interval, tile, has_l, has_r, best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr,
+                    best_roi, sess.fisheye,
                 )
 
             combo_finished = sess.active_step >= sess.total_steps or robot.run_finished

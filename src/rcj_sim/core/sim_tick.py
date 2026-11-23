@@ -174,6 +174,9 @@ class DetectionResult:
     best_cam: str
     cog_sub: str
     ms: float = 0.0
+    frame_wh: tuple[int, int] = (0, 0)  # raw camera frame size (width, height) the ROI boxes refer to
+    calib: Any = None  # the FisheyeParams the frames were taken with
+    cam_poses: dict[str, tuple[np.ndarray, np.ndarray]] | None = None  # camera (pos, rot) of the evaluated frames
 
 
 def graph_has_detector(graph: Any) -> bool:
@@ -224,7 +227,10 @@ def evaluate_detection(
         if vn.op == "cognitive_rings" and vn.last_info and vn.last_info != "gated":
             cog_sub = str(vn.last_info)
             break
-    return DetectionResult(left, right, best_det, best_cam, cog_sub, (time.perf_counter() - t0) * 1000.0)
+    return DetectionResult(
+        left, right, best_det, best_cam, cog_sub, (time.perf_counter() - t0) * 1000.0,
+        frame_wh=(int(l_bgr.shape[1]), int(l_bgr.shape[0])), calib=calib,
+    )
 
 
 def detection_wall_ok(robot: Any, cam: str) -> bool:
@@ -252,8 +258,18 @@ def signal_step(app: AppContext, result: DetectionResult | None, sim_dt: float, 
     )
     wall_ok = detection_wall_ok(robot, best_cam)
     if best_det is not None and wall_ok:
+        roi = None
+        if result is not None:
+            cd = result.left if best_cam == "left" else result.right
+            if cd.src_boxes:  # the classifier labels the largest ROI, listed first
+                b0 = cd.src_boxes[0]
+                roi = (float(b0["x0"]), float(b0["y0"]), float(b0["x1"]), float(b0["y1"]))
         robot.record_mapped_victim(
-            best_cam, best_det[0], sub_label=result.cog_sub if result is not None else "", conf=best_det[1]
+            best_cam, best_det[0], sub_label=result.cog_sub if result is not None else "", conf=best_det[1],
+            roi_bbox=roi,
+            frame_wh=result.frame_wh if result is not None else None,
+            fisheye=result.calib if result is not None else None,
+            cam_pose=result.cam_poses.get(best_cam) if result is not None and result.cam_poses else None,
         )
     vs.update(sim_dt, cur_tile, best_det, wall_ok=wall_ok)
     return best_cam

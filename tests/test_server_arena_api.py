@@ -468,7 +468,7 @@ class _Robot:
     def has_right_wall(self) -> bool:
         return self.right
 
-    def record_mapped_victim(self, cam, label, sub_label="", conf=1.0):
+    def record_mapped_victim(self, cam, label, sub_label="", conf=1.0, **_geometry):
         self.recorded.append((cam, label, conf))
 
 

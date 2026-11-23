@@ -948,19 +948,41 @@ class RobotController:
         conf: float = 1.0,
         snapshot_bgr: object = None,
         ann_bgr: object = None,
+        roi_bbox: tuple[float, float, float, float] | None = None,
+        frame_wh: tuple[int, int] | None = None,
+        fisheye: object = None,
+        cam_pose: tuple[np.ndarray, np.ndarray] | None = None,
     ) -> None:
-        tile = self.current_tile()
-        nearest_card = round(self.yaw_rad / (math.pi * 0.5)) * (math.pi * 0.5)
-        ang_off = math.pi * 0.5 if cam == "left" else -math.pi * 0.5
-        ang = nearest_card + ang_off
-        wall_side = self._vec_to_cardinal(math.sin(ang), math.cos(ang))
-        # Deduplicate by (tile, wall_side): update if higher conf or sub_label arrives
+        """Map a detection. With an ROI (``roi_bbox`` in raw-frame pixels, ``frame_wh``, ``fisheye``) the victim goes on
+        the wall the ROI looks at (tile, wall side, position along the wall); without one on the robot's tile and the
+        camera-side wall (legacy)."""
+        from .victim_mapper import ALONG_TOL_M, locate_on_wall
+
+        hit = None
+        if roi_bbox is not None and frame_wh is not None and fisheye is not None:
+            hit = locate_on_wall(self, cam, roi_bbox, frame_wh, fisheye, cam_pose)  # type: ignore[arg-type]
+        if hit is not None:
+            col, row, floor, wall_side, along = hit
+            tile = (col, row, floor)
+        else:
+            along = None
+            tile = self.current_tile()
+            nearest_card = round(self.yaw_rad / (math.pi * 0.5)) * (math.pi * 0.5)
+            ang_off = math.pi * 0.5 if cam == "left" else -math.pi * 0.5
+            ang = nearest_card + ang_off
+            wall_side = self._vec_to_cardinal(math.sin(ang), math.cos(ang))
+        # Deduplicate by (tile, wall_side, position along the wall): update if higher conf or sub_label arrives
         for rec in self.mapped_victims:
             if rec["col"] == tile[0] and rec["row"] == tile[1] and rec["wall_side"] == wall_side:
+                ra = rec.get("along")
+                if (ra is None) != (along is None) or (along is not None and abs(float(ra) - along) > ALONG_TOL_M):
+                    continue
                 if conf >= rec["conf"]:
                     rec["label"] = label
                     rec["conf"] = conf
                     rec["pose"] = (self.x, self.y, self.z, self.yaw_rad)
+                    if along is not None:
+                        rec["along"] = along
                     if snapshot_bgr is not None:
                         rec["snapshot_bgr"] = snapshot_bgr
                     if ann_bgr is not None:
@@ -973,6 +995,7 @@ class RobotController:
             "row": tile[1],
             "floor": tile[2],
             "wall_side": wall_side,
+            "along": along,
             "label": label,
             "sub_label": sub_label,
             "conf": round(float(conf), 3),
