@@ -215,7 +215,8 @@ def eval_onnx_classifier(node: VisionNode, ctx: EvalContext) -> np.ndarray | Non
 
     patches: list[np.ndarray] = []
     if has_cnts:
-        src_gray = cv2.cvtColor(src_bgr, cv2.COLOR_BGR2GRAY) if src_bgr.ndim == 3 else src_bgr
+        patch_src = img if has_img else src_bgr
+        src_gray = cv2.cvtColor(patch_src, cv2.COLOR_BGR2GRAY) if patch_src.ndim == 3 else patch_src
         for c_r in sorted(contours_in, key=cv2.contourArea, reverse=True)[:max_rois]:
             rx, ry, rbw, rbh = cv2.boundingRect(c_r)
             side = max(rbw, rbh) + 8

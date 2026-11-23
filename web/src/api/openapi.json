@@ -3396,6 +3396,14 @@
             "title": "Include Wall Fakes",
             "type": "boolean"
           },
+          "iou_min": {
+            "default": 0.3,
+            "maximum": 0.75,
+            "minimum": 0.05,
+            "step": 0.05,
+            "title": "Iou Min",
+            "type": "number"
+          },
           "jpeg_min": {
             "default": 60,
             "maximum": 100.0,
@@ -3472,6 +3480,15 @@
               "vision": "Vision ROI (no IoU)",
               "vision_iou": "Vision ROI + IoU check"
             }
+          },
+          "roi_pad_px": {
+            "default": 0,
+            "maximum": 32.0,
+            "minimum": 0.0,
+            "step": 1,
+            "title": "Roi Pad Px",
+            "type": "integer",
+            "unit": "px"
           },
           "roi_script": {
             "default": "active",
