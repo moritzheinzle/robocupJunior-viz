@@ -1,4 +1,4 @@
-import { Brain, Dices, FlaskConical, Play, Square } from 'lucide-react'
+import { Brain, Dices, FlaskConical, Play, Sparkles, Square } from 'lucide-react'
 import { useEffect } from 'react'
 import { navigate } from 'wouter/use-browser-location'
 import { registerCommand, registerCommands } from '../../lib/commands'
@@ -12,6 +12,7 @@ import { useTester } from './testerStore'
 export const TRAIN_TABS = [
   { value: 'train', label: 'Train' },
   { value: 'tester', label: 'Tester' },
+  { value: 'wizard', label: 'Wizard' },
 ] as const
 export type Tab = (typeof TRAIN_TABS)[number]['value']
 export const isTab = (t: string | undefined): t is Tab => TRAIN_TABS.some((x) => x.value === t)
@@ -35,6 +36,7 @@ export function TrainCommands(): null {
         },
       },
       { id: 'train.go.train', title: 'Go to Train', group: 'Train', icon: <Brain />, run: () => navigate('/train/train') },
+      { id: 'train.go.wizard', title: 'Go to Train wizard', group: 'Train', icon: <Sparkles />, run: () => navigate('/train/wizard') },
       { id: 'train.go.tester', title: 'Go to ONNX Tester', group: 'Train', icon: <FlaskConical />, run: () => navigate('/train/tester') },
       { id: 'tester.random', title: 'Tester: random sample', group: 'Train', icon: <Dices />, hotkey: 'R', ...section, when: onTab('tester'), run: () => void pickRandom() },
       { id: 'tester.evaluate', title: 'Tester: evaluate model on dataset', group: 'Train', icon: <Play />, run: () => { navigate('/train/tester'); void runEvaluate() } },

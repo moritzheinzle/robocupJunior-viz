@@ -35,6 +35,7 @@ from .eval_debug_api import register_eval_debug
 from .evolve_api import register_evolve
 from .tester_api import register_tester
 from .train_api import register_train
+from .train_wizard import register_train_wizard
 from .maze_api import register_maze
 from .arena_apply import install_arena_settings
 from .settings import SettingsStore
@@ -164,7 +165,8 @@ def create_app(
     register_data_generate(app, engine, settings, tabs)
     dataset_store = register_datasets(app, engine)
     register_train(app, engine, settings, runs)
-    register_tester(app, engine, runs, dataset_store)
+    tester_svc = register_tester(app, engine, runs, dataset_store)
+    register_train_wizard(app, engine, settings, runs, dataset_store, tester_svc)
     register_vision(app, engine, tabs, allowed_roots, dataset_store)
     register_evolve(app, engine, tabs, allowed_roots)
     register_maze(app, engine, settings, state_dir, allowed_roots)
