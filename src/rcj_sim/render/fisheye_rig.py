@@ -577,6 +577,8 @@ def project_world_point_fisheye(
     params: FisheyeParams,
     width: int,
     height: int,
+    *,
+    clamp_fov: bool = False,
 ) -> tuple[float, float] | None:
     """Project a 3D world point into (x, y) top-down pixel coordinates via Kannala-Brandt."""
     d = world_pt - cam_pos
@@ -587,7 +589,9 @@ def project_world_point_fisheye(
     theta = math.acos(max(-1.0, min(1.0, float(local[2]) / norm)))
     theta_max = math.radians(max(60.0, min(210.0, params.fov_deg)) * 0.5)
     if theta > theta_max:
-        return None
+        if not clamp_fov or local[2] <= 0.0:
+            return None
+        theta = theta_max
     theta_d_max = max(_eval_kb(theta_max, params), 0.001)
     r = _eval_kb(theta, params) / theta_d_max
     r_xy = math.hypot(float(local[0]), float(local[1]))
@@ -619,7 +623,7 @@ def project_victim_bbox_fisheye(
     for i in range(8):
         ang = i * (math.pi * 0.25)
         wpt = v_pos + r_wall * (math.cos(ang) * radius_m) + up_w * (math.sin(ang) * radius_m)
-        uv = project_world_point_fisheye(wpt, cam_pos, cam_rot_world, params, width, height)
+        uv = project_world_point_fisheye(wpt, cam_pos, cam_rot_world, params, width, height, clamp_fov=True)
         if uv is not None:
             pts.append(uv)
     if len(pts) < 3:
