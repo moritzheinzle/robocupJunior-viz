@@ -360,7 +360,9 @@
         "sat_thresh": 45,
         "val_black": 65,
         "index": 0,
-        "only_when_cognitive": true
+        "only_when_cognitive": true,
+        "ring_model": 1,
+        "ring_count": 5
       },
       "bypass": false,
       "inputs": [
