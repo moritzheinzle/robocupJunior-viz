@@ -328,6 +328,13 @@ def register_arena(
 
     # -- vision events & hard-example mining ---------------------------------------------------
 
+    @app.post("/api/arena/cam-pipeline", response_model=CommandResult)
+    def set_cam_pipeline(body: OnOff) -> CommandResult:
+        engine.arena.view.cam_pipeline = bool(body.on)
+        engine.arena.invalidate_cams()
+        engine.wake()
+        return CommandResult(ok=True, detail="pipeline" if body.on else "raw")
+
     @app.get("/api/arena/vision-events", response_model=VisionEventsResponse)
     def list_arena_vision_events() -> VisionEventsResponse:
         rec = engine.detection.events
