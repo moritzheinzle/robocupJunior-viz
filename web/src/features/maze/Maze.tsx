@@ -2,8 +2,9 @@ import { Minus, Plus } from 'lucide-react'
 import { useEffect } from 'react'
 import { HeaderActions, StatusSlot } from '../../app/slots'
 import { useUi } from '../../app/uiStore'
-import { EmptyState, IconButton, Segmented } from '../../ds'
+import { EmptyState, IconButton, Segmented, Switch } from '../../ds'
 import { bindMazeEvents, syncFromServer } from './actions'
+import { bindAutoApply } from './gridActions'
 import { registerMazeCommands } from './commands'
 import { levelList } from './edit'
 import { groupIssues } from './focus'
@@ -70,6 +71,8 @@ function Status() {
   const issues = useMaze((m) => m.issues)
   const dirty = useMaze(selectDirty)
   const unsaved = useMaze(selectUnsaved)
+  const auto = useMaze((m) => m.autoApply)
+  const setAuto = useMaze((m) => m.setAutoApply)
   const g = groupIssues(issues)
   return (
     <>
@@ -81,6 +84,9 @@ function Status() {
         {g.errors.length} errors · {g.warnings.length} warnings
       </span>
       <span data-testid="maze-status-dirty">{dirty ? 'Not applied to 3D' : unsaved ? 'Unsaved' : 'In sync'}</span>
+      <span data-testid="maze-auto-apply" data-on={auto ? '1' : '0'}>
+        <Switch aria-label="Auto-apply to 3D" label="Auto-apply to 3D" checked={auto} onChange={setAuto} />
+      </span>
     </>
   )
 }
@@ -94,7 +100,9 @@ export function Maze() {
     void syncFromServer()
     const offEvents = bindMazeEvents()
     const offCommands = registerMazeCommands()
+    const offAuto = bindAutoApply()
     return () => {
+      offAuto()
       offEvents()
       offCommands()
     }
