@@ -437,8 +437,10 @@ def test_detection_rate_limited_to_65ms(client: TestClient, engine: Engine) -> N
         time.sleep(2.0)
         runs, dt = det.runs - r0, time.time() - t0
         client.post("/api/arena/robot/auto", json={"on": False})
+        from rcj_sim.core.sim_tick import DETECTION_PERIOD_S
+
         assert runs >= 1
-        assert runs <= dt / 0.065 + 2, f"{runs} detections in {dt:.2f}s"
+        assert runs <= dt / DETECTION_PERIOD_S + 2, f"{runs} detections in {dt:.2f}s"
 
 
 def test_no_detection_when_idle_and_unobserved(client: TestClient, engine: Engine) -> None:
