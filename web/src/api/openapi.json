@@ -10774,6 +10774,44 @@
         "summary": "Ws Schema"
       }
     },
+    "/api/arena/cam-pipeline": {
+      "post": {
+        "operationId": "set_cam_pipeline_api_arena_cam_pipeline_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnOff"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Cam Pipeline"
+      }
+    },
     "/api/arena/camera/center": {
       "post": {
         "operationId": "camera_center_api_arena_camera_center_post",

@@ -58,6 +58,7 @@ class ArenaView:
     wall_preset_idx: int = 0
     alu_preset_idx: int = 0
     floor_preset_idx: int = 0
+    cam_pipeline: bool = False
 
 
 def _read_bgr(tex: Any) -> np.ndarray:
@@ -157,7 +158,13 @@ class ArenaStreams:
             t0 = time.perf_counter()
             self.ensure_rig(app, scene_sig)
             t1 = time.perf_counter()
-            bgr = _read_bgr((app.rig.left if key == STREAM_CAM_L else app.rig.right).out_tex)
+            bgr = None
+            if v.cam_pipeline and self.detection is not None and self.detection.result is not None:
+                det = self.detection.result.left if key == STREAM_CAM_L else self.detection.result.right
+                if getattr(det, "out_bgr", None) is not None:
+                    bgr = det.out_bgr
+            if bgr is None:
+                bgr = _read_bgr((app.rig.left if key == STREAM_CAM_L else app.rig.right).out_tex)
             self._cam_t[key] = time.monotonic()
             self._finish(key, req, scene_sig, bgr, t0, t1, meta=self._cam_meta(key))
 

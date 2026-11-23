@@ -1,7 +1,9 @@
-import { ScanSearch } from 'lucide-react'
+import { Layers, ScanSearch } from 'lucide-react'
+import { useState } from 'react'
+import { api } from '../../api/client'
 import { IconButton, useTheme, victimTypes } from '../../ds'
 import { StreamCanvas } from '../stream/StreamCanvas'
-import { asDetection, overlayBoxes } from './detection'
+import { asDetection, overlayBoxes, type DetectionMeta } from './detection'
 import { useArena } from './arenaStore'
 import s from './Arena.module.css'
 
@@ -56,39 +58,76 @@ function DetectionOverlay({ meta, size }: { meta: unknown; size: { w: number; h:
   )
 }
 
-/** The two fisheye cameras at 4:3, each with an optional detection overlay (boxes, label, confidence). */
+/** The two fisheye cameras at 4:3, with pipeline output toggle, final result pill, and optional ROI overlay. */
 export function CamStrip() {
   const overlay = useArena((a) => a.detections)
   const toggle = useArena((a) => a.toggleDetections)
+  const [pipelineView, setPipelineView] = useState(false)
+  const [results, setResults] = useState<Record<string, DetectionMeta | null>>({})
+
+  const togglePipeline = async () => {
+    const next = !pipelineView
+    setPipelineView(next)
+    await api.POST('/api/arena/cam-pipeline', { body: { on: next } })
+  }
+
   const cams = [
     { key: 'arena.cam.left', label: 'Left' },
     { key: 'arena.cam.right', label: 'Right' },
   ]
   return (
     <div className={s.strip} data-testid="cam-strip">
-      {cams.map((c) => (
-        <StreamCanvas
-          key={c.key}
-          streamKey={c.key}
-          fit="contain"
-          className={s.cam}
-          overlay={overlay ? (meta, size) => <DetectionOverlay meta={meta} size={size} /> : undefined}
-        >
-          <span className={s.camLabel}>{c.label}</span>
-          {c.key.endsWith('right') && (
-            <IconButton
-            className={s.detToggle}
-            size="sm"
-            variant="default"
-            label={overlay ? 'Hide detections' : 'Show detections'}
-            icon={<ScanSearch />}
-            active={overlay}
-            onClick={toggle}
-            data-testid="det-toggle"
-          />
-          )}
-        </StreamCanvas>
-      ))}
+      {cams.map((c) => {
+        const det = results[c.key]
+        const summary = det?.label
+          ? `${det.label} ${Math.round(det.conf * 100)}% · ${det.ms} ms`
+          : det
+            ? `idle · ${det.ms} ms`
+            : null
+        return (
+          <StreamCanvas
+            key={c.key}
+            streamKey={c.key}
+            fit="contain"
+            className={s.cam}
+            onFrame={(f) => {
+              const d = asDetection(f.meta)
+              if (d) setResults((p) => (p[c.key]?.seq === d.seq ? p : { ...p, [c.key]: d }))
+            }}
+            overlay={overlay && !pipelineView ? (meta, size) => <DetectionOverlay meta={meta} size={size} /> : undefined}
+          >
+            <span className={s.camLabel}>
+              {c.label}
+              {pipelineView ? ' (Pipeline)' : ''}
+            </span>
+            {summary && <span className={s.camResult}>{summary}</span>}
+            {c.key.endsWith('right') && (
+              <>
+                <IconButton
+                  className={s.pipeToggle}
+                  size="sm"
+                  variant="default"
+                  label={pipelineView ? 'Show raw fisheye' : 'Show pipeline result'}
+                  icon={<Layers />}
+                  active={pipelineView}
+                  onClick={() => void togglePipeline()}
+                  data-testid="cam-pipeline-toggle"
+                />
+                <IconButton
+                  className={s.detToggle}
+                  size="sm"
+                  variant="default"
+                  label={overlay ? 'Hide detections' : 'Show detections'}
+                  icon={<ScanSearch />}
+                  active={overlay}
+                  onClick={toggle}
+                  data-testid="det-toggle"
+                />
+              </>
+            )}
+          </StreamCanvas>
+        )
+      })}
     </div>
   )
 }
