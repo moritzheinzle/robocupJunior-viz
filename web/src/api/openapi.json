@@ -880,6 +880,26 @@
         "title": "CalibClearResult",
         "type": "object"
       },
+      "CalibFolder": {
+        "properties": {
+          "count": {
+            "description": "Images in the folder.",
+            "title": "Count",
+            "type": "integer"
+          },
+          "path": {
+            "description": "Folder to pass as `CalibRunRequest.folder` (relative to the repo root when inside it).",
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "count"
+        ],
+        "title": "CalibFolder",
+        "type": "object"
+      },
       "CalibLink": {
         "properties": {
           "age_s": {
@@ -1006,6 +1026,80 @@
           "ok"
         ],
         "title": "CalibPushResult",
+        "type": "object"
+      },
+      "CalibRunRequest": {
+        "description": "Offline calibration from an image folder. Without a body the captured set is calibrated (the live flow).",
+        "properties": {
+          "cols": {
+            "anyOf": [
+              {
+                "maximum": 40.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Board inner corners; default `robot.calib_board`.",
+            "title": "Cols"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An allowed image folder (see `GET /api/robot/calib/folders`). Unset = the captured set.",
+            "title": "Folder"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fisheye",
+                  "pinhole"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "maximum": 40.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows"
+          },
+          "square_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Square Mm"
+          }
+        },
+        "title": "CalibRunRequest",
         "type": "object"
       },
       "CalibSetStatus": {
@@ -12949,6 +13043,29 @@
         "summary": "Calib Clear"
       }
     },
+    "/api/robot/calib/folders": {
+      "get": {
+        "description": "Image folders selectable for an offline calibration run (`assets/checkerboards/*` and the calibration state directory).",
+        "operationId": "calib_folders_api_robot_calib_folders_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CalibFolder"
+                  },
+                  "title": "Response Calib Folders Api Robot Calib Folders Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Calib Folders"
+      }
+    },
     "/api/robot/calib/push": {
       "post": {
         "description": "Send `robot.calib` and the board to the running calibration server (`POST /config`). Also automatic on a settings change while the calib link is connected.",
@@ -12970,8 +13087,25 @@
     },
     "/api/robot/calib/run": {
       "post": {
-        "description": "Calibrate the captured set with `robot.calib.model` and `robot.calib_board` as ONE job (kind `calib`, poll `/api/jobs/{id}`)\nand record a `calib` run with the `calibration.json` artifact. 409: fewer than 3 images, set/board mismatch, a run is already active.",
+        "description": "Calibrate the captured set with `robot.calib.model` and `robot.calib_board` as ONE job (kind `calib`, poll `/api/jobs/{id}`)\nand record a `calib` run with the `calibration.json` artifact. 409: fewer than 3 images, set/board mismatch, a run is already active.\nWith `folder` (offline, needs no robot): calibrate the images of an allowed folder instead; 422 for a folder outside the allowed\ndirectories. Never applies the result.",
         "operationId": "calib_run_api_robot_calib_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CalibRunRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -12982,6 +13116,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Calib Run"

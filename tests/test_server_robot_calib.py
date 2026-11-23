@@ -394,3 +394,44 @@ def test_explicit_push_reports_unreachable_honestly(client: TestClient, cm5: Fak
     client.patch("/api/settings", json={"robot": {"connection": {"calib_port": closed_port()}}})
     r = client.post("/api/robot/calib/push").json()
     assert r["ok"] is False and "Config sync failed" in r["message"]
+
+
+# -- offline folder calibration (#84) ------------------------------------------------------------------------------
+
+
+def test_folder_calibration_of_the_real_photos_needs_no_robot_and_never_applies(client: TestClient) -> None:
+    folders = client.get("/api/robot/calib/folders").json()
+    assert {"path": "assets/checkerboards/cam0", "count": 72} in folders
+    lens_before = client.get("/api/settings").json()["arena"]["lens"]
+    body = {"folder": "assets/checkerboards/cam0", "cols": 9, "rows": 6, "square_mm": 25, "model": "fisheye"}
+    r = client.post("/api/robot/calib/run", json=body)
+    assert r.status_code == 200, r.text
+    job = wait_job(client, r.json()["id"], timeout=300)
+    assert job["state"] == "succeeded", job
+    run = client.runs.get(job["run_id"])
+    inputs = run.inputs
+    assert inputs["source"] == "folder" and inputs["folder"] == "assets/checkerboards/cam0" and inputs["model"] == "fisheye"
+    assert inputs["board"] == {"cols": 9, "rows": 6, "square_mm": 25.0} and len(inputs["images"]) == 72
+    assert all(len(i["sha256"]) == 64 for i in inputs["images"])
+    assert client.get("/api/settings").json()["arena"]["lens"] == lens_before  # never auto-applied
+    assert "applied_at" not in (run.summary or {})
+    assert client.cm5.counts == {}  # no host configured, the robot was never contacted
+
+
+def test_folder_calibration_rejects_traversal_and_foreign_folders(client: TestClient) -> None:
+    for folder in ["../../..", "/etc", "assets/checkerboards/../..", "src"]:
+        r = client.post("/api/robot/calib/run", json={"folder": folder})
+        assert r.status_code == 422, (folder, r.text)
+    assert client.post("/api/robot/calib/run", json={"folder": "assets/checkerboards/nope"}).status_code == 404
+
+
+def test_folder_calibration_rejects_symlink_escape(client: TestClient) -> None:
+    outside = client.tmp / "outside"  # type: ignore[attr-defined]
+    outside.mkdir()
+    for i in range(3):
+        cv2.imwrite(str(outside / f"x{i}.png"), np.zeros((20, 20, 3), np.uint8))
+    root = client.tmp / "state" / "calib_boards"  # type: ignore[attr-defined]
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "evil").symlink_to(outside, target_is_directory=True)
+    assert client.post("/api/robot/calib/run", json={"folder": str(root / "evil")}).status_code == 422
+    assert all("evil" not in f["path"] for f in client.get("/api/robot/calib/folders").json())

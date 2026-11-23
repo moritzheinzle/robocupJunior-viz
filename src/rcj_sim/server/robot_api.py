@@ -24,7 +24,9 @@ from .schemas.robot import (
     CalibCaptureRequest,
     CalibCaptureResult,
     CalibClearResult,
+    CalibFolder,
     CalibPushResult,
+    CalibRunRequest,
     CalibSetStatus,
     DeployRequest,
     LinkRequest,
@@ -135,10 +137,19 @@ def register_robot(app: FastAPI, robot: RobotService, engine: Engine, runs: RunS
         return _calib(calib.push)
 
     @app.post("/api/robot/calib/run", response_model=JobInfo)
-    def calib_run() -> JobInfo:
+    def calib_run(body: CalibRunRequest | None = None) -> JobInfo:
         """Calibrate the captured set with `robot.calib.model` and `robot.calib_board` as ONE job (kind `calib`, poll `/api/jobs/{id}`)
-        and record a `calib` run with the `calibration.json` artifact. 409: fewer than 3 images, set/board mismatch, a run is already active."""
+        and record a `calib` run with the `calibration.json` artifact. 409: fewer than 3 images, set/board mismatch, a run is already active.
+        With `folder` (offline, needs no robot): calibrate the images of an allowed folder instead; 422 for a folder outside the allowed
+        directories. Never applies the result."""
+        if body is not None and body.folder is not None:
+            return _calib(lambda: calib.start_folder_run(body))
         return _calib(calib.start_run)
+
+    @app.get("/api/robot/calib/folders", response_model=list[CalibFolder])
+    def calib_folders() -> list[CalibFolder]:
+        """Image folders selectable for an offline calibration run (`assets/checkerboards/*` and the calibration state directory)."""
+        return calib.folders()
 
     @app.post("/api/robot/calib/apply", response_model=CalibApplyResult)
     def calib_apply(body: CalibApplyRequest) -> CalibApplyResult:
