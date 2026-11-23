@@ -45,6 +45,11 @@ class EvalCombo:
     only_when_cognitive: bool | None = None
     file_path: str = ""
     custom_graph: VisionGraph | None = None
+    # True for user-supplied graphs (tab snapshot, added file): evaluate the graph exactly as saved, without the
+    # ``num_rays``/``sat_thresh``/``val_black``/``onnx_path`` overrides that the built-in presets get.
+    keep_params: bool = False
+    # Where the combo came from (kind, path, hash, tab id ...), recorded in the run config; not used by the session.
+    source: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -144,14 +149,16 @@ def discover_pipeline_combos(root_dir: Path) -> list[EvalCombo]:
 
 def build_combo_graph(combo: EvalCombo) -> VisionGraph:
     """Instantiate a VisionGraph for the given EvalCombo and apply parameter overrides."""
-    if combo.file_path:
-        g = load_vision_graph(Path(combo.file_path))
-    elif combo.preset_idx == 0 and combo.custom_graph is not None:
+    if combo.preset_idx == 0 and combo.custom_graph is not None:
         g = VisionGraph.from_dict(combo.custom_graph.to_dict())
+    elif combo.file_path:
+        g = load_vision_graph(Path(combo.file_path))
     else:
         idx = max(1, min(len(VISION_PRESETS), int(combo.preset_idx)))
         g = build_preset_graph(idx)
 
+    if combo.keep_params:
+        return g
     for node in g.nodes.values():
         if node.op == "cognitive_rings":
             node.params["num_rays"] = int(combo.num_rays)

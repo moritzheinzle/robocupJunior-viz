@@ -755,6 +755,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/eval/combos/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Combo
+         * @description Validate a `file:<path>` (allowed roots only) or `tab:<id>` reference before it is added to the list.
+         */
+        post: operations["check_combo_api_eval_combos_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Eval Live
+         * @description The running evaluation's live SLAM map (refreshed about 2x/s), or null when none runs.
+         */
+        get: operations["eval_live_api_eval_live_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/evolve": {
         parameters: {
             query?: never;
@@ -2091,6 +2131,7 @@ export interface components {
         AppSettings: {
             arena?: components["schemas"]["ArenaSettings"];
             data?: components["schemas"]["DataSettings"];
+            eval?: components["schemas"]["EvalSettings"];
             robot?: components["schemas"]["RobotSettings"];
             /**
              * Schema Version
@@ -2769,6 +2810,14 @@ export interface components {
             /** Prob */
             prob: number;
         };
+        /** ComboCheck */
+        ComboCheck: {
+            /**
+             * Ref
+             * @description `file:<path>` or `tab:<id>`
+             */
+            ref: string;
+        };
         /** CommandResult */
         CommandResult: {
             /**
@@ -3070,18 +3119,139 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "file" | "preset";
+            kind: "file" | "preset" | "tab";
             /** Name */
             name: string;
             /** Num Rays */
             num_rays: number;
             /** Preset Idx */
             preset_idx: number;
+            /**
+             * Removable
+             * @description added by the user (file or tab), can be removed from the list
+             * @default false
+             */
+            removable: boolean;
         };
         /** EvalCombosResponse */
         EvalCombosResponse: {
             /** Combos */
             combos: components["schemas"]["EvalComboInfo"][];
+        };
+        /**
+         * EvalMap
+         * @description SLAM map of one eval combo, live (from `GET /api/eval/live`) or final (artifact `combos/<slug>/map.json`).
+         *
+         *     Wall keys are `"col,row,floor"`, values the sides `north|south|east|west`. `gt_walls` are the maze's real walls,
+         *     `tof_walls` the walls the robot's ToF sensors discovered.
+         */
+        EvalMap: {
+            /** Cols */
+            cols: number;
+            /**
+             * Combo
+             * @default
+             */
+            combo: string;
+            /**
+             * Coverage Pct
+             * @default 0
+             */
+            coverage_pct: number;
+            /**
+             * Final
+             * @default false
+             */
+            final: boolean;
+            /**
+             * Floors
+             * @default 1
+             */
+            floors: number;
+            /** Gt Walls */
+            gt_walls?: {
+                [key: string]: string[];
+            };
+            /**
+             * Job Id
+             * @default
+             */
+            job_id: string;
+            /**
+             * Path
+             * @description robot path [x_m, z_m, floor], thinned
+             */
+            path?: number[][];
+            robot?: components["schemas"]["EvalMapRobot"] | null;
+            /** Rows */
+            rows: number;
+            /**
+             * Run Id
+             * @default
+             */
+            run_id: string;
+            /**
+             * Sim Time S
+             * @default 0
+             */
+            sim_time_s: number;
+            /**
+             * Slug
+             * @default
+             */
+            slug: string;
+            /** Tile Size M */
+            tile_size_m: number;
+            /** Tof Walls */
+            tof_walls?: {
+                [key: string]: string[];
+            };
+            /** Victims Gt */
+            victims_gt?: components["schemas"]["EvalMapVictim"][];
+            /** Victims Mapped */
+            victims_mapped?: components["schemas"]["EvalMapVictim"][];
+            /**
+             * Visited
+             * @description [col,row,floor] of mapped tiles
+             */
+            visited?: number[][];
+        };
+        /** EvalMapRobot */
+        EvalMapRobot: {
+            /**
+             * Floor
+             * @default 0
+             */
+            floor: number;
+            /**
+             * X
+             * @description world metres
+             */
+            x: number;
+            /**
+             * Yaw Rad
+             * @default 0
+             */
+            yaw_rad: number;
+            /** Z */
+            z: number;
+        };
+        /** EvalMapVictim */
+        EvalMapVictim: {
+            /** Col */
+            col: number;
+            /**
+             * Floor
+             * @default 0
+             */
+            floor: number;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /** Row */
+            row: number;
         };
         /** EvalRequest */
         EvalRequest: {
@@ -3093,7 +3263,7 @@ export interface components {
             cam_hz: number;
             /**
              * Combos
-             * @description combo ids from GET /api/eval/combos
+             * @description combo ids from GET /api/eval/combos; also `file:<path>` (allowed roots) and `tab:<id>` (snapshot at submit)
              */
             combos: string[];
             /**
@@ -3105,6 +3275,32 @@ export interface components {
             /**
              * Speed
              * @description robot target speed, m/s
+             * @default 0.28
+             */
+            speed: number;
+        };
+        /**
+         * EvalSettings
+         * @description ``eval``: the Arena evaluation form. ``selected`` null means the server defaults; ``extra_combos`` are the
+         *     user-added `file:` / `tab:` refs shown beside the discovered combos.
+         */
+        EvalSettings: {
+            /**
+             * Cam Hz
+             * @default 12
+             */
+            cam_hz: number;
+            /** Extra Combos */
+            extra_combos?: string[];
+            /**
+             * Max Sim S
+             * @default 120
+             */
+            max_sim_s: number;
+            /** Selected */
+            selected?: string[] | null;
+            /**
+             * Speed
              * @default 0.28
              */
             speed: number;
@@ -8020,6 +8216,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalCombosResponse"];
+                };
+            };
+        };
+    };
+    check_combo_api_eval_combos_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComboCheck"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalComboInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    eval_live_api_eval_live_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalMap"] | null;
                 };
             };
         };
