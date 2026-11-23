@@ -1,19 +1,17 @@
 import { cx } from '../../ds'
-import { frameImageUrl, type Cam, type FrameDetail } from './debugModel'
+import { frameImageUrl, type FrameDetail } from './debugModel'
 import s from './EvalDebug.module.css'
 
 interface Props {
   runId: string
   combo: string
-  frame: number
-  cam: Cam
   detail: FrameDetail | undefined
   node: number | null
   onNode: (id: number | null) => void
 }
 
 /** Every graph node of the selected frame (id, op, info, ms); selecting one shows its preview below. */
-export function DebugNodes({ runId, combo, frame, cam, detail, node, onNode }: Props) {
+export function DebugNodes({ runId, combo, detail, node, onNode }: Props) {
   const nodes = detail?.nodes ?? []
   const sel = nodes.find((n) => n.id === node)
   return (
@@ -37,9 +35,9 @@ export function DebugNodes({ runId, combo, frame, cam, detail, node, onNode }: P
           ))}
         </ul>
       )}
-      {sel && detail && detail.frame === frame && detail.cam === cam && (
+      {sel && detail && (
         <figure className={s.preview} data-testid="debug-node-preview">
-          <img src={frameImageUrl(runId, combo, frame, cam, sel.id)} alt={`${sel.title} preview`} />
+          <img src={frameImageUrl(runId, combo, detail.frame, detail.cam, sel.id)} alt={`${sel.title} preview`} />
           <figcaption>{sel.title} · {sel.op} · {sel.info}</figcaption>
         </figure>
       )}

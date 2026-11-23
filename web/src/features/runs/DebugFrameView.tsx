@@ -22,13 +22,14 @@ interface Props {
 /** The re-rendered camera frame with ground-truth, ROI and rejected-contour boxes. All boxes are raw-frame pixels. */
 export function DebugFrameView({ runId, combo, frame, cam, detail, layers, size, pending }: Props) {
   const col = debugOverlay[useTheme()]
-  const current = detail && detail.frame === frame && detail.cam === cam
+  // while the next frame loads the previous one stays on screen, image and overlays together
+  const shown = detail ? { frame: detail.frame, cam: detail.cam } : { frame, cam }
   const w = detail?.width ?? size.width
   const h = detail?.height ?? size.height
   const box = (b: readonly number[]) => ({ x: b[0], y: b[1], width: b[2] - b[0], height: b[3] - b[1] })
   return (
     <div className={s.frameBox} style={{ aspectRatio: `${w} / ${h}` }} data-testid="debug-frame" data-frame={detail?.frame}>
-      {current && <img className={s.frameImg} src={frameImageUrl(runId, combo, frame, cam)} alt={`${cam} camera, frame ${frame}`} />}
+      {detail && <img className={s.frameImg} src={frameImageUrl(runId, combo, shown.frame, shown.cam)} alt={`${shown.cam} camera, frame ${shown.frame}`} />}
       {detail && (
         <svg className={s.overlay} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid meet" aria-hidden>
           {layers.candidates &&

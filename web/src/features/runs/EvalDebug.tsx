@@ -65,7 +65,7 @@ function Replay({ runId, combo }: { runId: string; combo: string }) {
     return <EmptyState title={e.kind === 'nodata' ? 'No debug data for this combo' : 'Could not load the frames'} description={e.message} action={<Button size="sm" onClick={() => void list.refetch()}>Retry</Button>} />
   }
   const d = list.data
-  const derr = detailQ.isError ? errText(detailQ.error) : null
+  const derr = detailQ.isError ? errText(detailQ.error) : detailQ.failureReason ? errText(detailQ.failureReason) : null
   const size = { width: d.width, height: d.height }
   const setLayer = (k: keyof Layers) => (v: boolean) => setLayers((l) => ({ ...l, [k]: v }))
   return (
@@ -81,7 +81,11 @@ function Replay({ runId, combo }: { runId: string; combo: string }) {
       </div>
       <div className={s.grid}>
         <div className={s.left}>
-          {derr?.kind === 'busy' && <p role="status" className={s.notice} data-testid="debug-busy">A scene job is running ({derr.message}). Retrying automatically.</p>}
+          {derr?.kind === 'busy' && (
+            <p role="status" className={s.notice} data-testid="debug-busy">
+              {derr.message}. {detailQ.isError ? <Button size="sm" onClick={() => void detailQ.refetch()}>Retry</Button> : 'Retrying automatically.'}
+            </p>
+          )}
           {derr && derr.kind !== 'busy' && (
             <p role="alert" className={s.err} data-testid="debug-error">
               {derr.message} <Button size="sm" onClick={() => void detailQ.refetch()}>Retry</Button>
@@ -101,7 +105,7 @@ function Replay({ runId, combo }: { runId: string; combo: string }) {
             onJump={jump}
             error={diagnose.isError ? errText(diagnose.error).message : null}
           />
-          <DebugNodes runId={runId} combo={combo} frame={clampFrame(wanted, n)} cam={cam} detail={detail} node={node} onNode={setNode} />
+          <DebugNodes runId={runId} combo={combo} detail={detail} node={node} onNode={setNode} />
         </div>
       </div>
     </div>
