@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chartSeries, contrast, mazeLines, rampColor, sequentialRamp, themeBackgrounds, victimTypes } from './data-colors'
+import { chartSeries, contrast, debugOverlay, mazeLines, rampColor, sequentialRamp, themeBackgrounds, victimTypes } from './data-colors'
 
 const THEMES = ['light', 'dark'] as const
 
@@ -15,6 +15,11 @@ describe('data colours', () => {
     })
     it(`victim colours reach >= 3:1 (${t})`, () => {
       for (const c of Object.values(victimTypes[t])) expect(contrast(c, bg), c).toBeGreaterThanOrEqual(3)
+    })
+    it(`debug overlay strokes reach >= 3:1 and differ (${t})`, () => {
+      const v = Object.values(debugOverlay[t])
+      for (const c of v) expect(contrast(c, bg), c).toBeGreaterThanOrEqual(3)
+      expect(new Set(v).size).toBe(v.length)
     })
     it(`maze lines are visible (${t})`, () => {
       expect(contrast(mazeLines[t].wall, bg)).toBeGreaterThanOrEqual(7)

@@ -9,6 +9,7 @@ import { useHotkey } from '../../lib/hotkeys'
 import { ApiError, patchRun, useRunDetail } from './api'
 import { Artifacts } from './Artifacts'
 import { DeleteRunDialog } from './DeleteDialog'
+import { EvalDebug } from './EvalDebug'
 import { compareHref, flatten, formatScalar, formatWhen, MAX_COMPARE, type RunDetail as Detail } from './model'
 import { KindBadge, RunLink, StatusMark } from './parts'
 import { RunMetrics } from './RunMetrics'
@@ -242,6 +243,11 @@ export function RunDetail({ id }: { id: string }) {
           <Section title="Metrics" card>
             <RunMetrics runId={run.id} running={running} events={events} />
           </Section>
+          {run.kind === 'eval' && !running && (
+            <Section title="Detector debug" collapsible defaultOpen card>
+              <EvalDebug runId={run.id} />
+            </Section>
+          )}
           <Section title="Vision Replay & Hard Examples" collapsible defaultOpen card>
             <VisionInspector runId={run.id} />
           </Section>

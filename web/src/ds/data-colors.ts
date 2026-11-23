@@ -38,6 +38,12 @@ export const cognitiveRings = {
 /** Default smiley drawing colours of a new victim (the 3D renderer's defaults). */
 export const smileyDefaults = { stroke_color: '#222222', bg_color: '#f5f5f5' } as const
 
+/** Overlay strokes of the eval detector debug view, drawn over camera frames: ground truth, ROI, rejected contour, detection. */
+export const debugOverlay: Themed<Record<'gt' | 'roi' | 'candidate' | 'detect', string>> = {
+  light: { gt: '#059669', roi: '#d97706', candidate: '#2563eb', detect: '#db2777' },
+  dark: { gt: '#34d399', roi: '#fbbf24', candidate: '#60a5fa', detect: '#f472b6' },
+}
+
 /** 8-colour categorical series, each >= 3:1 against its theme background. */
 export const chartSeries: Themed<readonly string[]> = {
   light: ['#2563eb', '#d97706', '#059669', '#dc2626', '#7c3aed', '#db2777', '#0891b2', '#4d7c0f'],
