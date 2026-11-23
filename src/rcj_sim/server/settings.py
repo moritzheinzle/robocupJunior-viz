@@ -199,6 +199,32 @@ def path_to_patch(path: str, value: Any) -> dict[str, Any]:
     return out
 
 
+_CONNECTION_CHECKS = {
+    "host": validate_host,
+    "ssh_user": validate_ssh_user,
+    "vision_dir": validate_remote_dir,
+    "calib_dir": validate_remote_dir,
+    "models_dir": validate_remote_dir,
+}
+
+
+def _drop_invalid_connection_values(raw: dict[str, Any]) -> None:
+    """Files saved before these fields were validated must not lose every other setting over one old value."""
+    robot = raw.get("robot")
+    conn = robot.get("connection") if isinstance(robot, dict) else None
+    if not isinstance(conn, dict):
+        return
+    for field, check in _CONNECTION_CHECKS.items():
+        value = conn.get(field)
+        if not isinstance(value, str):
+            continue
+        try:
+            check(value)
+        except InvalidRobotConfig as exc:
+            log.warning("ignoring saved robot.connection.%s=%r: %s", field, value, exc)
+            del conn[field]
+
+
 def load_settings(path: Path | None) -> AppSettings:
     """Read ``path``; never raises. See the module docstring for the fallback rules."""
     if path is None or not path.exists():
@@ -219,6 +245,7 @@ def load_settings(path: Path | None) -> AppSettings:
         if ver > SCHEMA_VERSION:
             log.warning("%s has newer schema_version %s than supported %s; loading best effort", path, ver, SCHEMA_VERSION)
             raw["schema_version"] = SCHEMA_VERSION
+        _drop_invalid_connection_values(raw)
         return AppSettings.model_validate(raw)
     except (OSError, ValueError, ValidationError) as exc:  # JSONDecodeError is a ValueError
         bak = path.with_name(path.name + ".bak")
