@@ -116,8 +116,9 @@ export const STATUS_TEXT: Record<StepStatus, string> = { none: 'no runs yet', ru
 /** Tooltip text of a chip. Deploy with no runs says so honestly. */
 export function describeStep(def: StepDef, state: StepState | undefined): string {
   if (def.id === 'sim') return 'Sim: always available'
-  const st = state?.status ?? 'none'
+  if (!state?.status) return `${def.label}: status unavailable`
+  const st = state.status
   if (def.id === 'deploy' && st === 'none') return 'Deploy: no deploy runs yet (deploy arrives with the Robot screen)'
   const up = def.upstream ? STEPS.find((s) => s.id === def.upstream)?.label : null
-  return `${def.label}: ${STATUS_TEXT[st]}${st === 'stale' && up ? ` (a newer ${up} run exists)` : ''}`
+  return `${def.label}: ${STATUS_TEXT[st]}${st === 'stale' && up ? ` (not built from the latest ${up} run)` : ''}`
 }

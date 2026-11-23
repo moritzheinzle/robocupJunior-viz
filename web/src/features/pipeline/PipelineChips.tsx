@@ -23,11 +23,11 @@ export function PipelineChips() {
                 href={def.path}
                 className={cx(s.chip, here === def.id && s.current)}
                 data-testid={`pipe-${def.id}`}
-                data-status={status ?? 'always'}
-                aria-label={`${def.label}: ${status ? STATUS_TEXT[status] : 'always available'}`}
+                data-status={def.id === 'sim' ? 'always' : (status ?? 'unknown')}
+                aria-label={`${def.label}: ${def.id === 'sim' ? 'always available' : status ? STATUS_TEXT[status] : 'status unavailable'}`}
                 aria-current={here === def.id ? 'step' : undefined}
               >
-                <Mark status={status} />
+                <Mark status={status} sim={def.id === 'sim'} />
                 <span className={s.label}>{def.label}</span>
               </Link>
             </Tooltip>
@@ -38,8 +38,8 @@ export function PipelineChips() {
   )
 }
 
-function Mark({ status }: { status: StepState['status'] }) {
-  if (status === null) return <span className={cx(s.mark, s.always)} aria-hidden />
+function Mark({ status, sim }: { status: StepState['status']; sim: boolean }) {
+  if (status === null) return <span className={cx(s.mark, sim && s.always)} aria-hidden />
   return <span className={cx(s.mark, s[status])} aria-hidden />
 }
 

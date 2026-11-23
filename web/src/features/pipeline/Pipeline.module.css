@@ -57,13 +57,14 @@
   border-radius: 50%;
 }
 
-.always,
-.none {
-  border: 1px solid var(--border-strong);
+/* A small solid dot: available, with no run status to report. */
+.always {
+  background: currentColor;
+  transform: scale(0.5);
 }
 
 .none {
-  border-color: var(--text-faint);
+  border: 1px solid var(--text-faint);
 }
 
 .fresh {
@@ -101,6 +102,13 @@
 .next:hover {
   background: var(--hover);
   color: var(--text);
+}
+
+/* Narrow windows keep room for section actions: marks stay, the tooltip and aria-label name the step. */
+@media (max-width: 1439px) {
+  .chip:not(.current) .label {
+    display: none;
+  }
 }
 
 @keyframes pipe-spin {

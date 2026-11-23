@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { api } from '../../api/client'
 import type { RunItem } from '../runs/model'
 import { pipelineStates, type StepState } from './model'
@@ -8,7 +9,7 @@ const WINDOW = 500
 
 /**
  * Pipeline step states. The query key starts with `runs`, so the existing `runs.changed` WS invalidation
- * refreshes it live; there is no polling.
+ * refreshes it live; there is no polling. Empty until runs have loaded, so loading or an API error never reads as "no runs yet".
  */
 export function usePipeline(): StepState[] {
   const q = useQuery({
@@ -20,5 +21,5 @@ export function usePipeline(): StepState[] {
       return data.items
     },
   })
-  return pipelineStates(q.data ?? [])
+  return useMemo(() => (q.data ? pipelineStates(q.data) : []), [q.data])
 }

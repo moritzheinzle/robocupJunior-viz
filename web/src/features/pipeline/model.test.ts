@@ -118,4 +118,10 @@ describe('helpers', () => {
     const [, , , , dep] = pipelineStates([])
     expect(describeStep({ id: 'deploy', label: 'Deploy', path: '/robot', kinds: ['deploy'], upstream: 'train' }, dep)).toMatch(/no deploy runs yet/)
   })
+  it('does not claim "no runs" or suggest a step before runs have loaded', () => {
+    const def = { id: 'train', label: 'Train', path: '/train', kinds: ['train'], upstream: 'data' } as const
+    expect(describeStep({ ...def, kinds: ['train'] }, undefined)).toBe('Train: status unavailable')
+    expect(nextAction('sim', [])).toBeNull()
+    expect(nextAction('data', [])).toBeNull()
+  })
 })
