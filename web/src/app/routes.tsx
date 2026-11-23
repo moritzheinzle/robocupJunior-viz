@@ -1,7 +1,7 @@
-import { Bot, Box, Brain, Database, Eye, Grid3x3, History } from 'lucide-react'
+import { Bot, Box, Brain, Database, Eye, Gauge, Grid3x3, History } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-export type SectionId = 'arena' | 'maze' | 'data' | 'train' | 'vision' | 'runs' | 'robot'
+export type SectionId = 'arena' | 'maze' | 'data' | 'train' | 'vision' | 'runs' | 'robot' | 'benchmark'
 
 export interface Section {
   id: SectionId
@@ -22,6 +22,7 @@ export const SECTIONS: Section[] = [
   { id: 'vision', title: 'Vision', key: '5', path: '/vision', icon: <Eye />, blurb: 'Build node-graph vision pipelines, preview them live, export C++ and evolve ROI pipelines.' },
   { id: 'runs', title: 'Runs', key: '6', path: '/runs', icon: <History />, blurb: 'Browse every eval, training, evolution and dataset run and compare them side by side.' },
   { id: 'robot', title: 'Robot', key: '7', path: '/robot', icon: <Bot />, blurb: 'Connect the CM5, deploy models, watch telemetry, calibrate cameras and manage power.' },
+  { id: 'benchmark', title: 'Benchmark', key: '8', path: '/benchmark', icon: <Gauge />, blurb: 'Rank vision pipelines across mazes and lighting presets by victim F1, time to find and vision cost.' },
 ]
 
 export const DEFAULT_PATH = '/arena'

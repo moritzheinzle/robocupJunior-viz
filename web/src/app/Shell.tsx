@@ -34,6 +34,7 @@ const SCREENS: Record<string, ComponentType> = {
   vision: lazyNamed(() => import('../features/vision/Vision'), 'Vision'),
   runs: lazyNamed(() => import('../features/runs/Runs'), 'Runs'),
   robot: lazyNamed(() => import('../features/robot/Robot'), 'RobotScreen'),
+  benchmark: lazyNamed(() => import('../features/benchmark/Benchmark'), 'Benchmark'),
 }
 
 function Screen({ id }: { id: string }) {
