@@ -1,8 +1,9 @@
-import { Copy, Download, EyeOff, FolderOpen, Maximize, MousePointerSquareDashed, Plus, ScanEye, Trash2, X } from 'lucide-react'
+import { Camera, Copy, Download, EyeOff, FolderOpen, Maximize, MousePointerSquareDashed, Plus, ScanEye, Trash2, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { navigate } from 'wouter/use-browser-location'
 import { isEditableTarget } from '../../lib/hotkeys'
 import { registerCommand, registerCommands, type Command } from '../../lib/commands'
+import { captureVictim } from '../data/api'
 import { exportCpp, useCatalog, useEditor, usePresets, useSources } from './api'
 import { addCatalogNode } from './AddNodeDialog'
 import { canvasApi, useCanvasUi } from './canvasUi'
@@ -56,6 +57,16 @@ export function VisionCommands(): null {
         },
       },
       { id: 'vision.selectAll', title: 'Select all nodes', group: 'Vision', icon: <MousePointerSquareDashed />, hotkey: 'Mod+A', hotkeyScope: 'section:vision', when: () => open() && !typing(), run: () => ed().select(ed().graph.nodes.map((n) => n.id)) },
+      {
+        id: 'vision.nextVictim',
+        title: 'Capture the next victim view (studio source)',
+        group: 'Vision',
+        icon: <Camera />,
+        hotkey: 'N',
+        hotkeyScope: 'section:vision',
+        when: () => open() && !typing() && useEditor.getState().tab?.source.kind === 'studio',
+        run: () => void captureVictim(),
+      },
       { id: 'vision.fit', title: 'Fit graph in view', group: 'Vision', icon: <Maximize />, hotkey: 'F', ...guard, run: () => canvasApi.fit() },
       { id: 'vision.presets', title: 'Presets: load or save…', group: 'Vision', icon: <FolderOpen />, hotkey: 'Mod+O', hotkeyScope: 'section:vision', when: open, run: () => usePresetsDialog.getState().set(true) },
       { id: 'vision.export', title: 'Export C++', group: 'Vision', icon: <Download />, when: open, run: () => void exportCpp(ed().tabId!) },

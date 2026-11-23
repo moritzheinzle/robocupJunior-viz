@@ -1,6 +1,6 @@
-import { Download, FolderOpen, Maximize, Plus } from 'lucide-react'
-import { Button, IconButton, NumberField, Select } from '../../ds'
-import { useDatasets } from '../data/api'
+import { Camera, Download, FolderOpen, Maximize, Plus } from 'lucide-react'
+import { Button, IconButton, KeyHint, NumberField, Select } from '../../ds'
+import { captureVictim, useDatasets } from '../data/api'
 import { exportCpp, useEditor, useSources } from './api'
 import { canvasApi, useCanvasUi } from './canvasUi'
 import { usePresetsDialog } from './PresetsDialog'
@@ -19,6 +19,12 @@ function SourcePicker() {
   return (
     <>
       <Select size="sm" aria-label="Source" className={s.sourceSelect} value={kind} options={options} onChange={(v) => set({ kind: v, dataset: tab.source.dataset, sample: tab.source.sample })} />
+      {kind === 'studio' && (
+        <Button size="sm" icon={<Camera />} onClick={() => void captureVictim()} data-testid="vision-next-victim">
+          Next victim
+          <KeyHint keys="N" />
+        </Button>
+      )}
       {kind === 'dataset' && (
         <>
           <Select
