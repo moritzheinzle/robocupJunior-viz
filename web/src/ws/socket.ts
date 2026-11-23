@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { getWsUrl } from '../lib/serverConfig'
 
 export type ConnState = 'connecting' | 'open' | 'reconnecting'
 
@@ -55,8 +56,7 @@ interface StreamEntry extends StreamHandle {
 }
 
 function defaultUrl(): string {
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-  return `${proto}://${location.host}/ws`
+  return getWsUrl()
 }
 
 /**

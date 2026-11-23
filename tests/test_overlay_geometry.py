@@ -58,3 +58,12 @@ def test_classify_walls_matches_eval_classes() -> None:
     assert c[("h", 0, 1, 0)] == "missed"  # real, not found, tile visited
     assert ("v", 0, 0, 0) not in c  # no wall there at all
     assert og.classify_walls({}, truth) == {}  # unvisited tiles report nothing
+
+
+def test_concat_handles_all_empty_parts() -> None:
+    assert og.concat([]).shape == (0, og.VERT_FLOATS)
+    assert og.concat([og.empty(), og.empty()]).shape == (0, og.VERT_FLOATS)
+    tri = og.ribbons(np.array([[0, 0, 0.0]]), np.array([[1, 0, 0.0]]), 0.1, (1, 0, 0, 1), (1, 0, 0, 1))
+    joined = og.concat([og.empty(), tri, og.empty()])
+    assert joined.shape == tri.shape
+    assert np.array_equal(joined, tri)

@@ -645,7 +645,8 @@ class PBRRenderer:
             tuple(id(it) for it in self.instanced_static_items),
             self._shadow_cache_epoch,
         )
-        overhead_key = (static_sig, self._primary_light_key(lighting))
+        robot_bytes = to_gl(robot_model) if self.robot_items else None
+        overhead_key = (static_sig, self._primary_light_key(lighting), robot_bytes or b"")
         if force_overhead or overhead_key != self._last_overhead_shadow_key:
             if lighting is not None:
                 self._update_diffuser_vp(lighting)
@@ -653,7 +654,6 @@ class PBRRenderer:
             self.shadow_fbo.use()
             self.ctx.viewport = (0, 0, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE)
             self.ctx.clear(depth=1.0)
-            robot_bytes = to_gl(robot_model) if self.robot_items else None
             self._render_shadow_geometry(self.light_vp_bytes, robot_bytes)
 
         # 2. Robot side-mounted LED shadow passes (384x384) — skip disabled LEDs

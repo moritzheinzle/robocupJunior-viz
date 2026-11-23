@@ -203,6 +203,27 @@
         "title": "ArenaNav",
         "type": "object"
       },
+      "ArenaPerf": {
+        "properties": {
+          "encode_ms": {
+            "default": 0.0,
+            "title": "Encode Ms",
+            "type": "number"
+          },
+          "readback_ms": {
+            "default": 0.0,
+            "title": "Readback Ms",
+            "type": "number"
+          },
+          "render_ms": {
+            "default": 0.0,
+            "title": "Render Ms",
+            "type": "number"
+          }
+        },
+        "title": "ArenaPerf",
+        "type": "object"
+      },
       "ArenaPose": {
         "properties": {
           "x": {
@@ -330,6 +351,9 @@
           "nav": {
             "$ref": "#/components/schemas/ArenaNav"
           },
+          "perf": {
+            "$ref": "#/components/schemas/ArenaPerf"
+          },
           "pose": {
             "$ref": "#/components/schemas/ArenaPose"
           },
@@ -428,6 +452,145 @@
           "media_type"
         ],
         "title": "ArtifactInfo",
+        "type": "object"
+      },
+      "BackendStats": {
+        "description": "``GET /api/stats`` — live backend process, engine, render/encode pipeline, and job/run telemetry.",
+        "properties": {
+          "async_readback": {
+            "title": "Async Readback",
+            "type": "boolean"
+          },
+          "cache_hits": {
+            "title": "Cache Hits",
+            "type": "integer"
+          },
+          "cpu_count": {
+            "title": "Cpu Count",
+            "type": "integer"
+          },
+          "cpu_pct": {
+            "title": "Cpu Pct",
+            "type": "number"
+          },
+          "encode_ms": {
+            "title": "Encode Ms",
+            "type": "number"
+          },
+          "encoded_kb": {
+            "title": "Encoded Kb",
+            "type": "number"
+          },
+          "encodes": {
+            "title": "Encodes",
+            "type": "integer"
+          },
+          "gl_backend": {
+            "title": "Gl Backend",
+            "type": "string"
+          },
+          "gl_renderer": {
+            "title": "Gl Renderer",
+            "type": "string"
+          },
+          "jobs_active": {
+            "title": "Jobs Active",
+            "type": "integer"
+          },
+          "jobs_total": {
+            "title": "Jobs Total",
+            "type": "integer"
+          },
+          "pid": {
+            "title": "Pid",
+            "type": "integer"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "python": {
+            "title": "Python",
+            "type": "string"
+          },
+          "readback_ms": {
+            "title": "Readback Ms",
+            "type": "number"
+          },
+          "render_ms": {
+            "title": "Render Ms",
+            "type": "number"
+          },
+          "resolve_ms": {
+            "title": "Resolve Ms",
+            "type": "number"
+          },
+          "rss_mb": {
+            "title": "Rss Mb",
+            "type": "number"
+          },
+          "runs_count": {
+            "title": "Runs Count",
+            "type": "integer"
+          },
+          "sim_fps": {
+            "title": "Sim Fps",
+            "type": "integer"
+          },
+          "sim_speed": {
+            "title": "Sim Speed",
+            "type": "number"
+          },
+          "subscribers": {
+            "title": "Subscribers",
+            "type": "integer"
+          },
+          "threads": {
+            "title": "Threads",
+            "type": "integer"
+          },
+          "tick_count": {
+            "title": "Tick Count",
+            "type": "integer"
+          },
+          "turbojpeg": {
+            "title": "Turbojpeg",
+            "type": "boolean"
+          },
+          "uptime_s": {
+            "title": "Uptime S",
+            "type": "number"
+          }
+        },
+        "required": [
+          "uptime_s",
+          "cpu_pct",
+          "cpu_count",
+          "rss_mb",
+          "threads",
+          "pid",
+          "python",
+          "platform",
+          "sim_fps",
+          "sim_speed",
+          "tick_count",
+          "gl_backend",
+          "gl_renderer",
+          "render_ms",
+          "resolve_ms",
+          "readback_ms",
+          "encode_ms",
+          "encoded_kb",
+          "encodes",
+          "cache_hits",
+          "turbojpeg",
+          "async_readback",
+          "subscribers",
+          "jobs_active",
+          "jobs_total",
+          "runs_count"
+        ],
+        "title": "BackendStats",
         "type": "object"
       },
       "BenchmarkBuild": {
@@ -13984,6 +14147,24 @@
           }
         },
         "summary": "Patch Settings"
+      }
+    },
+    "/api/stats": {
+      "get": {
+        "operationId": "stats_api_stats_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackendStats"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stats"
       }
     },
     "/api/tester/evaluate": {

@@ -53,11 +53,15 @@ The ImGui UI (`ui/`) and the top-level compat shims are gone. Import from the re
 - `.cache/` holds tessellated STEP profiles and PBR texture caches (gitignored).
 - `cm5/rcj_vision_stream.cpp` is the on-robot streamer. The generated `cm5/pipeline.hpp` is gitignored. `deploy.sh` and `scripts/pi_libcamera_calib.py` run on the Pi.
 
+## Git & PR workflow
+- Always open a GitHub issue (`gh issue create`) before implementing a new feature or bugfix, unless one already exists.
+- Always start from an up-to-date `master` (`git pull --ff-only origin master`) and work on a scoped branch (`feat/<slug>`, `fix/<slug>`, `chore/<slug>`, `docs/<slug>`). Never commit directly to or force-push `master`.
+- Use atomic Conventional Commits (`feat(scope):`, `fix(scope):`, `perf(scope):`, `refactor(scope):`, `docs:`, `test(scope):`, `chore:`) and reference GitHub issues (`#n`).
+- Before pushing: run `uvx ruff check --select E9,F63,F7,F82 src/ tests/`, `uv run pytest -q`, and (for web changes) `npm --prefix web run check` + `npm --prefix web run build`.
+- Push the branch and open a PR against `master` using `.github/pull_request_template.md` with `Closes #n` so issues auto-close on merge. Clean up temporary worktrees and merged local branches afterward.
+
 ## Conventions
-- Conventional Commits (`feat(scope):`, `fix(scope):`, `refactor(scope):`, `docs:`, `test(scope):`, `chore:`). Keep commits small and atomic, and reference GitHub issues (`#n`).
-- Work on feature branches and open PRs against the epic branch or `master`. Never force-push `master`.
 - Never commit `.cache/`, `.venv/`, `.rcj/`, `datasets/`, `web/dist`, `node_modules`, or generated C++.
-- Run `uv run pytest -q` (and `npm --prefix web run check` for web changes) before committing.
 - Web API types: never hand-edit or hand-merge `web/src/api/openapi.json` / `schema.d.ts`; after changing any server model or route run `npm --prefix web run gen:api` and commit the result (`tests/test_openapi_drift.py` enforces it).
 - Colours and sizes come from `web/src/ds/tokens.css` (and domain palettes from `ds/data-colors.ts`); no hex/rgb literals in components (`ds/colors-guard.test.ts` checks it).
 - `.gitignore` has a `runs/` rule (experiment output). It also matches any new source directory named `runs`; `web/src/features/runs/` is whitelisted explicitly, so add a `!` exception when you create another such directory, and check `git status` shows your new files.
@@ -65,7 +69,8 @@ The ImGui UI (`ui/`) and the top-level compat shims are gone. Import from the re
 - Python >=3.11 with `from __future__ import annotations`. Keep heavy imports (torch, onnx) lazy.
 
 ## CI and performance
-- `.github/workflows/ci.yml` runs one fast job (about a minute) on pull requests and pushes to `master`: `npm --prefix web run check` (tsc, oxlint, vitest). The Python tests, Playwright and the perf benchmarks are NOT in CI (they need a GPU or minutes of software GL): run `uv run pytest -q` and `npx playwright test` locally before merging.
+- `.github/workflows/ci.yml` runs two fast jobs (~1–2 min) on pull requests and pushes to `master`: `web` (`npm --prefix web run check`: tsc, oxlint, vitest) and `python` (`ruff` fatal lint + non-GL unit tests including `test_openapi_drift.py`). Full GL/GPU `uv run pytest -q`, Playwright (`npx playwright test`) and perf benchmarks run locally before merging.
+- Documentation index and repo overview: `docs/README.md`. Historical planning docs live in `docs/archive/`.
 - Perf is local only (needs a real GPU): `uv run python scripts/perf/run.py` (alias `npm --prefix web run perf`) starts a temp server, runs `stream_bench.py` (WebSocket fps, frame interval p50/p95/p99, key-to-frame latency, kB/frame) and `render_bench.py` (render/readback ms, MSAA 4 and 1) at 1440x960 and 2880x1920 (device pixels), prints a table and writes `perf/last.json` (gitignored). `--check` exits 1 on a regression >25% against `perf/baseline.json` (skipped with a warning when the GPU name differs); `--update-baseline` saves a new baseline. Re-baseline in the same PR as an intended perf change.
 - PRs use `.github/pull_request_template.md`; issues use `.github/ISSUE_TEMPLATE/`.
 

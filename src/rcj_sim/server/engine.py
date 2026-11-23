@@ -40,12 +40,12 @@ T = TypeVar("T")
 ROOT_DIR = Path(__file__).resolve().parents[3]
 DEFAULT_MAZE = ROOT_DIR / "assets" / "sample_maze.json"
 
-ANIM_TIMEOUT_S = 1.0 / 60.0
+ANIM_TIMEOUT_S = 1.0 / 120.0
 IDLE_TIMEOUT_S = 0.1
 GL_WORK_TIMEOUT_S = 0.001
 
-_FWD_KEYS = {"w": 1.0, "up": 1.0, "s": -1.0, "down": -1.0}
-_TURN_KEYS = {"a": 1.0, "left": 1.0, "d": -1.0, "right": -1.0}
+_FWD_KEYS = {"w": 1.0, "up": 1.0, "arrowup": 1.0, "s": -1.0, "down": -1.0, "arrowdown": -1.0}
+_TURN_KEYS = {"a": 1.0, "left": 1.0, "arrowleft": 1.0, "d": -1.0, "right": -1.0, "arrowright": -1.0}
 
 
 @dataclass

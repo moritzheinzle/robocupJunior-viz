@@ -1760,6 +1760,23 @@ export interface paths {
         patch: operations["patch_settings_api_settings_patch"];
         trace?: never;
     };
+    "/api/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stats */
+        get: operations["stats_api_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tester/evaluate": {
         parameters: {
             query?: never;
@@ -2222,6 +2239,24 @@ export interface components {
             /** State */
             state: string;
         };
+        /** ArenaPerf */
+        ArenaPerf: {
+            /**
+             * Encode Ms
+             * @default 0
+             */
+            encode_ms: number;
+            /**
+             * Readback Ms
+             * @default 0
+             */
+            readback_ms: number;
+            /**
+             * Render Ms
+             * @default 0
+             */
+            render_ms: number;
+        };
         /** ArenaPose */
         ArenaPose: {
             /** X */
@@ -2302,6 +2337,7 @@ export interface components {
             /** Fps */
             fps: number;
             nav: components["schemas"]["ArenaNav"];
+            perf?: components["schemas"]["ArenaPerf"];
             pose: components["schemas"]["ArenaPose"];
             sim?: components["schemas"]["ArenaSim"];
             /** Tof */
@@ -2341,6 +2377,64 @@ export interface components {
             name: string;
             /** Size */
             size: number;
+        };
+        /**
+         * BackendStats
+         * @description ``GET /api/stats`` — live backend process, engine, render/encode pipeline, and job/run telemetry.
+         */
+        BackendStats: {
+            /** Async Readback */
+            async_readback: boolean;
+            /** Cache Hits */
+            cache_hits: number;
+            /** Cpu Count */
+            cpu_count: number;
+            /** Cpu Pct */
+            cpu_pct: number;
+            /** Encode Ms */
+            encode_ms: number;
+            /** Encoded Kb */
+            encoded_kb: number;
+            /** Encodes */
+            encodes: number;
+            /** Gl Backend */
+            gl_backend: string;
+            /** Gl Renderer */
+            gl_renderer: string;
+            /** Jobs Active */
+            jobs_active: number;
+            /** Jobs Total */
+            jobs_total: number;
+            /** Pid */
+            pid: number;
+            /** Platform */
+            platform: string;
+            /** Python */
+            python: string;
+            /** Readback Ms */
+            readback_ms: number;
+            /** Render Ms */
+            render_ms: number;
+            /** Resolve Ms */
+            resolve_ms: number;
+            /** Rss Mb */
+            rss_mb: number;
+            /** Runs Count */
+            runs_count: number;
+            /** Sim Fps */
+            sim_fps: number;
+            /** Sim Speed */
+            sim_speed: number;
+            /** Subscribers */
+            subscribers: number;
+            /** Threads */
+            threads: number;
+            /** Tick Count */
+            tick_count: number;
+            /** Turbojpeg */
+            turbojpeg: boolean;
+            /** Uptime S */
+            uptime_s: number;
         };
         /**
          * BenchmarkBuild
@@ -9996,6 +10090,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stats_api_stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackendStats"];
                 };
             };
         };

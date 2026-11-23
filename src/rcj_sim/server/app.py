@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from .. import __version__
 from .engine import ROOT_DIR, Engine
@@ -22,7 +23,8 @@ from .robot_service import RobotService
 from .runs import RunStore
 from .runs_api import register_runs
 from .spa import WEB_DIST, register_spa
-from .schemas.meta import GlInfo, Meta
+from .schemas.meta import BackendStats, GlInfo, Meta
+from .stats import StatsSampler
 from .schemas.ws import WsSchema, ws_schema_example
 from .arena_api import register_arena
 from .data_api import register_data
@@ -117,6 +119,12 @@ def create_app(
             tabs.close()
 
     app = FastAPI(title="rcj-sim-web", version=__version__, lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     app.state.engine = engine
     app.state.state_dir = state_dir
     app.state.runs_dir = runs_dir
@@ -127,6 +135,8 @@ def create_app(
     app.state.live_api = live_api
     app.state.live_api_service = live
     app.state.token = token
+
+    sampler = StatsSampler()
 
     @app.get("/api/meta", response_model=Meta)
     def meta() -> Meta:
@@ -139,10 +149,14 @@ def create_app(
             dev=dev,
         )
 
+    @app.get("/api/stats", response_model=BackendStats)
+    def stats() -> BackendStats:
+        return sampler.sample(engine, runs)
+
     @app.get("/api/_schema/ws", response_model=WsSchema)
     def ws_schema() -> WsSchema:
         """Documentation endpoint: never called by the app, it only exists to put the WS models into OpenAPI."""
-        return WsSchema(frame_header=FRAME_HEADER, **_WS_SCHEMA_EXAMPLE)
+        raise NotImplementedError("Documentation-only schema route")
 
     register_ws(app, engine, settings)
     register_jobs(app, engine, dev=dev)

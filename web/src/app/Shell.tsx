@@ -13,6 +13,7 @@ import { VisionCommands } from '../features/vision/commands'
 import { SectionPlaceholder } from '../features/sections/Placeholder'
 import { setSectionScope } from '../lib/hotkeys'
 import { HelpDialog } from './HelpDialog'
+import { BackendStatsDialog } from './BackendStatsDialog'
 import { Header } from './Header'
 import { Palette } from './Palette'
 import { Rail } from './Rail'
@@ -83,6 +84,7 @@ export function Shell() {
       <Palette />
       <HelpDialog />
       <SettingsDialog />
+      <BackendStatsDialog />
     </div>
   )
 }

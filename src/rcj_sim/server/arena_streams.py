@@ -358,6 +358,11 @@ class ArenaStreams:
                 "replay_idx": int(self.replay_idx),
                 "replay_len": len(r.replay_frames),
             },
+            "perf": {
+                "render_ms": round(float(self.render_ms.get("arena.main", 0.0)), 1),
+                "readback_ms": round(float(self.readback_ms.get("arena.main", 0.0)), 1),
+                "encode_ms": round(float(getattr(self.hub, "encode_ms", 0.0)), 1),
+            },
             "fps": self.fps(),
         }
 

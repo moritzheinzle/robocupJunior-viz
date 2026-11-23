@@ -207,7 +207,7 @@ class _Stream:
 class StreamHub:
     """Thread-safe registry of streams and subscriptions with credit based backpressure."""
 
-    def __init__(self, specs: list[StreamSpec], wake: Any = None, encoders: int = 2) -> None:
+    def __init__(self, specs: list[StreamSpec], wake: Any = None, encoders: int = 4) -> None:
         self._lock = threading.Lock()
         self._streams = {s.key: _Stream(s) for s in specs}
         self._subs: dict[int, Subscription] = {}
@@ -341,6 +341,10 @@ class StreamHub:
     def has_subscribers(self, key: str) -> bool:
         st = self._streams.get(key)
         return bool(st and st.subs)
+
+    def subscriber_count(self) -> int:
+        with self._lock:
+            return len(self._subs)
 
     def render_request(self, key: str, consume: bool = True) -> RenderRequest | None:
         """Size/forced info if some subscriber of ``key`` could take a frame now, else None.

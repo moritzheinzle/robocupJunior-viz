@@ -1,9 +1,12 @@
-import { Camera, Download, FolderOpen, Maximize, Plus } from 'lucide-react'
+import { Camera, Download, FolderOpen, Maximize, Plus, Rocket } from 'lucide-react'
+import { useState } from 'react'
+import { Link } from 'wouter'
 import { Button, IconButton, KeyHint, NumberField, Select } from '../../ds'
 import { captureVictim, useDatasets } from '../data/api'
 import { exportCpp, useEditor, useSources } from './api'
 import { canvasApi, useCanvasUi } from './canvasUi'
 import { usePresetsDialog } from './PresetsDialog'
+import { deployToRobot, findGraphModelPath } from './pipelineBridge'
 import { ModeSwitch } from './evolve/EvolveScreen'
 import s from './Vision.module.css'
 
@@ -47,6 +50,23 @@ function SourcePicker() {
 
 export function Toolbar() {
   const tabId = useEditor((e) => e.tabId)
+  const graph = useEditor((e) => e.graph)
+  const [deploying, setDeploying] = useState(false)
+  const [deployRunId, setDeployRunId] = useState<string | null>(null)
+
+  const onDeploy = async () => {
+    if (!tabId) return
+    setDeploying(true)
+    const model = findGraphModelPath(graph)
+    const res = await deployToRobot({
+      targets: model ? ['model', 'vision'] : ['vision'],
+      model,
+      tab: tabId,
+    })
+    setDeploying(false)
+    if (res.ok && res.job?.run_id) setDeployRunId(res.job.run_id)
+  }
+
   return (
     <div className={s.toolbar} data-testid="vision-toolbar">
       <ModeSwitch />
@@ -62,6 +82,14 @@ export function Toolbar() {
       <Button size="sm" icon={<Download />} disabled={!tabId} onClick={() => tabId && void exportCpp(tabId)} data-testid="vision-export">
         C++
       </Button>
+      <Button size="sm" icon={<Rocket />} loading={deploying} disabled={!tabId} onClick={() => void onDeploy()} data-testid="vision-deploy">
+        Deploy
+      </Button>
+      {deployRunId && (
+        <Link href={`/runs/${deployRunId}`} data-testid="vision-deploy-run" style={{ fontSize: 'var(--text-xs)' }}>
+          Run
+        </Link>
+      )}
     </div>
   )
 }
