@@ -118,7 +118,7 @@ export function describeStep(def: StepDef, state: StepState | undefined): string
   if (def.id === 'sim') return 'Sim: always available'
   if (!state?.status) return `${def.label}: status unavailable`
   const st = state.status
-  if (def.id === 'deploy' && st === 'none') return 'Deploy: no deploy runs yet (deploy arrives with the Robot screen)'
+  if (def.id === 'deploy' && st === 'none') return 'Deploy: no deploy runs yet (deploy from the Robot screen)'
   const up = def.upstream ? STEPS.find((s) => s.id === def.upstream)?.label : null
   return `${def.label}: ${STATUS_TEXT[st]}${st === 'stale' && up ? ` (not built from the latest ${up} run)` : ''}`
 }
