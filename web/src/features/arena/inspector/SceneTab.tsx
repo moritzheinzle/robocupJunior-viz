@@ -1,3 +1,4 @@
+import { Link } from 'wouter'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../../api/client'
 import { Section, Stat } from '../../../ds'
@@ -32,7 +33,7 @@ export function SceneTab() {
           <Stat label="Size" value={map ? `${map.cols} × ${map.rows}` : '–'} unit="tiles" />
           <Stat label="Floors" value={map?.floors ?? '–'} />
         </div>
-        <div className={s.faint}>Tile {map ? Math.round(map.tile_size_m * 1000) : '–'} mm. Maze picker and editor arrive with the Maze section.</div>
+        <div className={s.faint}>Tile {map ? Math.round(map.tile_size_m * 1000) : '–'} mm. Open, generate and edit mazes in the <Link href="/maze">Maze</Link> section.</div>
       </Section>
       <Section title="Materials">
         <SettingField path="arena.scene.wall" label="Walls" />
