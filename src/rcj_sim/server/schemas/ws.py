@@ -250,6 +250,12 @@ class ArenaSim(BaseModel):
     replay_len: int = 0
 
 
+class ArenaPerf(BaseModel):
+    render_ms: float = 0.0
+    readback_ms: float = 0.0
+    encode_ms: float = 0.0
+
+
 class ArenaState(BaseModel):
     """Topic ``arena.state`` (<= 20 Hz, only on change)."""
 
@@ -259,6 +265,7 @@ class ArenaState(BaseModel):
     coverage: ArenaCoverage
     victims: ArenaVictims
     sim: ArenaSim = Field(default_factory=ArenaSim)
+    perf: ArenaPerf = Field(default_factory=ArenaPerf)
     fps: int
 
 

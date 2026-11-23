@@ -2222,6 +2222,24 @@ export interface components {
             /** State */
             state: string;
         };
+        /** ArenaPerf */
+        ArenaPerf: {
+            /**
+             * Encode Ms
+             * @default 0
+             */
+            encode_ms: number;
+            /**
+             * Readback Ms
+             * @default 0
+             */
+            readback_ms: number;
+            /**
+             * Render Ms
+             * @default 0
+             */
+            render_ms: number;
+        };
         /** ArenaPose */
         ArenaPose: {
             /** X */
@@ -2302,6 +2320,7 @@ export interface components {
             /** Fps */
             fps: number;
             nav: components["schemas"]["ArenaNav"];
+            perf?: components["schemas"]["ArenaPerf"];
             pose: components["schemas"]["ArenaPose"];
             sim?: components["schemas"]["ArenaSim"];
             /** Tof */

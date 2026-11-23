@@ -203,6 +203,27 @@
         "title": "ArenaNav",
         "type": "object"
       },
+      "ArenaPerf": {
+        "properties": {
+          "encode_ms": {
+            "default": 0.0,
+            "title": "Encode Ms",
+            "type": "number"
+          },
+          "readback_ms": {
+            "default": 0.0,
+            "title": "Readback Ms",
+            "type": "number"
+          },
+          "render_ms": {
+            "default": 0.0,
+            "title": "Render Ms",
+            "type": "number"
+          }
+        },
+        "title": "ArenaPerf",
+        "type": "object"
+      },
       "ArenaPose": {
         "properties": {
           "x": {
@@ -329,6 +350,9 @@
           },
           "nav": {
             "$ref": "#/components/schemas/ArenaNav"
+          },
+          "perf": {
+            "$ref": "#/components/schemas/ArenaPerf"
           },
           "pose": {
             "$ref": "#/components/schemas/ArenaPose"
