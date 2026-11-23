@@ -147,8 +147,8 @@ export function dispatchKey(e: KeyboardEvent): boolean {
     if (!hit) continue
     const plain = !hit.mod && !hit.alt
     if (plain && editable && !h.allowInInput) continue
-    // While a dialog is open only dialog bindings and Mod+ combos stay live.
-    if (dialog && h.scope !== 'dialog' && plain) continue
+    // While a dialog is open only dialog bindings and Mod+ combos stay live, except Mod+Enter, which starts section jobs.
+    if (dialog && h.scope !== 'dialog' && (plain || hit.key === 'enter')) continue
     if (h.when && !h.when()) continue
     if (!best || rank(h.scope) >= rank(best.scope)) best = h
   }
