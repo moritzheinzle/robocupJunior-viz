@@ -4892,6 +4892,48 @@ export interface components {
             time_s: number;
         };
         /**
+         * RobotCalib
+         * @description Camera/stream options of the Pi calibration server and the model a calibration run fits.
+         *
+         *     Defaults are what ``deploy_and_start_on_pi`` always started the server with. They are used when the calibration
+         *     server is (re)started by the deploy job and pushed to a running one (``POST /config``) while the calib link is up.
+         */
+        RobotCalib: {
+            /**
+             * Camera
+             * @default 0
+             */
+            camera: number;
+            /**
+             * Detect Overlay
+             * @default true
+             */
+            detect_overlay: boolean;
+            /**
+             * Format
+             * @default yuv420
+             * @enum {string}
+             */
+            format: "yuv420" | "mjpeg";
+            /**
+             * Fps
+             * @default 15
+             */
+            fps: number;
+            /**
+             * Model
+             * @default fisheye
+             * @enum {string}
+             */
+            model: "fisheye" | "pinhole";
+            /**
+             * Resolution
+             * @default 640x480
+             * @enum {string}
+             */
+            resolution: "640x480" | "1296x972" | "2592x1944";
+        };
+        /**
          * RobotConnection
          * @description The single CM5 host for the whole Robot section. Empty ``host`` = not configured: nothing connects.
          *
@@ -4972,6 +5014,7 @@ export interface components {
         };
         /** RobotSettings */
         RobotSettings: {
+            calib?: components["schemas"]["RobotCalib"];
             calib_board?: components["schemas"]["CalibBoard"];
             connection?: components["schemas"]["RobotConnection"];
             streamer?: components["schemas"]["RobotStreamer"];

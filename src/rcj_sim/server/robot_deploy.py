@@ -28,6 +28,7 @@ from ..hardware.deploy import (
     plan_deploy,
     run_deploy,
     sha256_file,
+    parse_resolution,
     validate_rel_dst,
 )
 from ..hardware.robot_config import InvalidRobotConfig, ssh_target, validate_remote_dir
@@ -87,6 +88,7 @@ class DeployService:
             validate_remote_dir(conn_s.models_dir),
             conn_s.calib_port,
             *self._board(),
+            *self._calib_opts(),
         )
         targets = [t for t in ORDER if t in req.targets]
         root = self.engine.root_dir
@@ -159,6 +161,12 @@ class DeployService:
     def _board(self) -> tuple[int, int, float]:
         b = self.robot.settings.get().robot.calib_board
         return b.cols, b.rows, b.square_mm
+
+    def _calib_opts(self) -> tuple[int, int, int, int, str, str]:
+        """``robot.calib`` as the calibration server's start options: camera, width, height, fps, format, model."""
+        c = self.robot.settings.get().robot.calib
+        w, h = parse_resolution(c.resolution)
+        return c.camera, w, h, c.fps, c.format, c.model
 
     # -- resolving references ------------------------------------------------------------------------
 

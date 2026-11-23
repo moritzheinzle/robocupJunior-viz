@@ -33,13 +33,6 @@ from .robot_config import remote_path, scp_dest, validate_remote_dir
 TARGETS = ("model", "vision", "calib_server")
 Target = Literal["model", "vision", "calib_server"]
 
-# ``pi_calib_hub.deploy_and_start_on_pi`` defaults (PiCalibState) until the calibration settings exist (chunk G3).
-CALIB_CAMERA = 0
-CALIB_WIDTH, CALIB_HEIGHT = 640, 480
-CALIB_FPS = 15
-CALIB_FORMAT = "yuv420"
-CALIB_MODEL = "fisheye"
-
 COMPILE_TIMEOUT_S = 120.0
 LOG_TAIL_CHARS = 400
 
@@ -66,6 +59,13 @@ class DeployConnection:
     board_cols: int = 9
     board_rows: int = 6
     square_mm: float = 25.0
+    # ``robot.calib`` settings; the defaults are what ``pi_calib_hub.deploy_and_start_on_pi`` always started the server with
+    calib_camera: int = 0
+    calib_width: int = 640
+    calib_height: int = 480
+    calib_fps: int = 15
+    calib_format: str = "yuv420"
+    calib_model: str = "fisheye"
 
 
 @dataclass(frozen=True)
@@ -243,16 +243,27 @@ def _vision_steps(c: DeployConnection, graph: Any, models: list[VisionModel], cm
     return steps
 
 
+def parse_resolution(text: str) -> tuple[int, int]:
+    """``"640x480"`` -> ``(640, 480)``."""
+    try:
+        w, h = (int(v) for v in text.lower().split("x"))
+    except ValueError:
+        raise ValueError(f"bad resolution {text!r}, expected WIDTHxHEIGHT") from None
+    if w <= 0 or h <= 0:
+        raise ValueError(f"bad resolution {text!r}")
+    return w, h
+
+
 def calib_start_command(c: DeployConnection) -> str:
     q = remote_path(c.calib_dir)
     return (
         f"if [ -f {q}/calib_server.pid ]; then kill $(cat {q}/calib_server.pid) 2>/dev/null || true; fi; "
         f"sleep 0.2; "
         f"setsid python3 {q}/pi_libcamera_calib.py --serve --port {int(c.calib_port)} "
-        f"--camera {CALIB_CAMERA} --width {CALIB_WIDTH} --height {CALIB_HEIGHT} --fps {CALIB_FPS} "
-        f"--format {CALIB_FORMAT} "
+        f"--camera {int(c.calib_camera)} --width {int(c.calib_width)} --height {int(c.calib_height)} --fps {int(c.calib_fps)} "
+        f"--format {shlex.quote(c.calib_format)} "
         f"--cols {int(c.board_cols)} --rows {int(c.board_rows)} --square-mm {float(c.square_mm)} "
-        f"--model {shlex.quote(CALIB_MODEL)} --board-dir {q}/calib_boards "
+        f"--model {shlex.quote(c.calib_model)} --board-dir {q}/calib_boards "
         f"--out {q}/fisheye_calib.json > {q}/calib_server.log 2>&1 < /dev/null & "
         f"echo $! > {q}/calib_server.pid; "
         # a server that dies on startup (camera busy, missing module) must fail this step
