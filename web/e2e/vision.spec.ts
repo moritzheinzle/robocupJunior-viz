@@ -153,3 +153,15 @@ test('vision: closing a tab asks first and the last tab cannot be closed', async
   await page.getByRole('button', { name: 'Close tab' }).click()
   await expect.poll(list).toBe(before - 1)
 })
+
+test('vision: the studio source has a Next victim button and the N key captures (ImGui "Next Victim (N)")', async ({ page }) => {
+  await openVision(page)
+  await page.getByRole('combobox', { name: 'Source' }).click()
+  await page.getByRole('option', { name: 'Victim Studio capture' }).click()
+  const capture = page.waitForResponse((r) => r.url().includes('/api/data/studio/capture') && r.request().method() === 'POST')
+  await page.getByTestId('vision-next-victim').click()
+  expect((await capture).ok()).toBe(true)
+  const again = page.waitForResponse((r) => r.url().includes('/api/data/studio/capture'))
+  await page.keyboard.press('n')
+  expect((await again).ok()).toBe(true)
+})
