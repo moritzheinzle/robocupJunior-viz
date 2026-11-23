@@ -158,7 +158,7 @@ def build_combo_graph(combo: EvalCombo) -> VisionGraph:
             if combo.only_when_cognitive is not None:
                 node.params["only_when_cognitive"] = bool(combo.only_when_cognitive)
         elif node.op == "onnx_classifier" and combo.onnx_path:
-            node.params["model_path"] = str(combo.onnx_path)
+            node.params["onnx_path"] = str(combo.onnx_path)
     return g
 
 
@@ -461,7 +461,7 @@ def build_eval_scene(ctx: Any, maze: MazeData) -> tuple[PBRRenderer, DualFisheye
     """Create PBRRenderer, DualFisheyeRig, and wall AABBs on an existing ModernGL context."""
     extent = max(maze.cols, maze.rows) * maze.settings.tile_size_m
     renderer = PBRRenderer(ctx, maze_extent_m=extent)
-    rig = DualFisheyeRig(ctx, cube_size=192, out_width=320, out_height=240)
+    rig = DualFisheyeRig(ctx, cube_size=320, out_width=640, out_height=480)
 
     wall_mat = renderer.upload_material(generate_white_wall_pbr(size=256), metallic=0.0)
     alu_mat = renderer.upload_material(generate_alu_extrusion_pbr(size=128), metallic=0.85)

@@ -72,6 +72,26 @@ class FisheyeParams:
             bool(self.circular_mask),
         )
 
+    def theta_d_max(self) -> float:
+        """Distorted ray angle (rad) at normalized radius 1, exactly as ``_build_fisheye_lut`` samples it."""
+        theta_max = math.radians(max(60.0, min(210.0, float(self.fov_deg))) * 0.5)
+        t2 = theta_max * theta_max
+        poly = 1.0 + t2 * (self.k1 + t2 * (self.k2 + t2 * (self.k3 + t2 * self.k4)))
+        return max(theta_max * poly, 0.001)
+
+    def focal_norm(self, aspect: float = 4.0 / 3.0) -> tuple[float, float]:
+        """Return ``(fx_norm, fy_norm)`` (focal length / width, focal length / height).
+
+        Uses the calibrated ``fx_norm``/``fy_norm`` when set. Otherwise it derives the focal length that matches the
+        simulated lens: the LUT maps ``r = pixel_distance / (height / 2)`` to ``theta_d = r * theta_d_max``, so
+        ``f_px = (height / 2) / theta_d_max`` (a pinhole ``tan(fov/2)`` formula would be ~3x too small for a fisheye).
+        """
+        if self.fx_norm > 0.0 and self.fy_norm > 0.0:
+            return float(self.fx_norm), float(self.fy_norm)
+        fy_n = 0.5 / self.theta_d_max()
+        fx_n = fy_n / max(float(aspect), 1e-3) / max(float(self.aspect_ratio), 1e-3)
+        return fx_n, fy_n
+
     def load_calibration_json(self, path: str | Path) -> None:
         """Load OpenCV fisheye calibration JSON (K, D, image_size / fov_deg)."""
         data = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -91,12 +111,9 @@ class FisheyeParams:
 
     def save_calibration_json(self, path: str | Path, width: int = 640, height: int = 480) -> None:
         """Save FisheyeParams as OpenCV-compatible calibration JSON."""
-        if self.fx_norm > 0.0 and self.fy_norm > 0.0:
-            fx_px = self.fx_norm * width
-            fy_px = self.fy_norm * height
-        else:
-            fy_px = (width * 0.5) / max(math.tan(math.radians(self.fov_deg * 0.5)), 1e-4)
-            fx_px = fy_px * self.aspect_ratio
+        fx_n, fy_n = self.focal_norm(width / max(float(height), 1.0))
+        fx_px = fx_n * width
+        fy_px = fy_n * height
         k_mat = [
             [fx_px, 0.0, self.cx_norm * width],
             [0.0, fy_px, self.cy_norm * height],

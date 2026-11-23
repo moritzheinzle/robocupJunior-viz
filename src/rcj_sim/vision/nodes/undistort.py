@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
-import math
 
 import cv2
 import numpy as np
 
-from ..registry import bool_param, enum_param, float_param, int_param, str_param
+from ..registry import enum_param, float_param
 from ..registry import CppEmitContext, EvalContext, VisionNode, register_node
+
+
+def _focal_norm(cal: object, aspect: float) -> tuple[float, float]:
+    """Focal length / width and / height; falls back to the simulated lens model when uncalibrated."""
+    from ...render.fisheye_rig import FisheyeParams
+
+    params = cal if isinstance(cal, FisheyeParams) else FisheyeParams(
+        **{k: getattr(cal, k) for k in FisheyeParams.__dataclass_fields__ if hasattr(cal, k)}
+    )
+    return params.focal_norm(aspect)
 
 
 def _cpp_undistort(node: VisionNode, ctx: CppEmitContext) -> None:
@@ -17,16 +26,13 @@ def _cpp_undistort(node: VisionNode, ctx: CppEmitContext) -> None:
     outs = ctx.out_vars(node)
     p = node.params
     cal = ctx.graph.active_calib
-    fov_deg = float(getattr(cal, "fov_deg", 160.0))
     k1 = float(getattr(cal, "k1", -0.042))
     k2 = float(getattr(cal, "k2", 0.012))
     k3 = float(getattr(cal, "k3", -0.004))
     k4 = float(getattr(cal, "k4", 0.001))
     cx_n = float(getattr(cal, "cx_norm", 0.5))
     cy_n = float(getattr(cal, "cy_norm", 0.5))
-    asp = float(getattr(cal, "aspect_ratio", 1.0))
-    fx_n = float(getattr(cal, "fx_norm", 0.0))
-    fy_n = float(getattr(cal, "fy_norm", 0.0))
+    fx_n, fy_n = _focal_norm(cal, 4.0 / 3.0)
     bal = max(0.0, min(1.0, float(p.get("balance", 0.5))))
     fsc = max(0.3, min(2.0, float(p.get("fov_scale", 1.0))))
     mod = int(p.get("model", 0))
@@ -38,8 +44,8 @@ def _cpp_undistort(node: VisionNode, ctx: CppEmitContext) -> None:
     ctx.lines.extend([
         f"    if (map_sz_{nid}_ != {iv}.size()) {{",
         f"        int uw = {iv}.cols, uh = {iv}.rows;",
-        f"        double fx_px = ({fx_n:.6f} > 0.0 && {fy_n:.6f} > 0.0) ? ({fx_n:.6f} * uw) : ((uw * 0.5) / std::max(std::tan({math.radians(fov_deg * 0.5):.6f}), 1e-4) * {asp:.6f});",
-        f"        double fy_px = ({fx_n:.6f} > 0.0 && {fy_n:.6f} > 0.0) ? ({fy_n:.6f} * uh) : ((uw * 0.5) / std::max(std::tan({math.radians(fov_deg * 0.5):.6f}), 1e-4));",
+        f"        double fx_px = {fx_n:.6f} * uw;",
+        f"        double fy_px = {fy_n:.6f} * uh;",
         f"        cv::Mat K_{nid} = (cv::Mat_<double>(3, 3) << fx_px, 0.0, {cx_n:.6f} * uw, 0.0, fy_px, {cy_n:.6f} * uh, 0.0, 0.0, 1.0);",
         f"        cv::Mat D_{nid} = (cv::Mat_<double>(4, 1) << {k1:.8f}, {k2:.8f}, {k3:.8f}, {k4:.8f});",
         f"        cv::Mat new_K_{nid};",
@@ -90,8 +96,7 @@ def eval_undistort(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
     cx_n = float(getattr(cal, "cx_norm", 0.5))
     cy_n = float(getattr(cal, "cy_norm", 0.5))
     asp = float(getattr(cal, "aspect_ratio", 1.0))
-    fx_n = float(getattr(cal, "fx_norm", 0.0))
-    fy_n = float(getattr(cal, "fy_norm", 0.0))
+    fx_n, fy_n = _focal_norm(cal, w / max(float(h), 1.0))
     bal = max(0.0, min(1.0, float(p.get("balance", 0.5))))
     fsc = max(0.3, min(2.0, float(p.get("fov_scale", 1.0))))
     mod = int(p.get("model", 0))
@@ -102,11 +107,7 @@ def eval_undistort(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
     )
     maps = ctx.graph._undistort_cache.get(ckey)
     if maps is None:
-        if fx_n > 0.0 and fy_n > 0.0:
-            fx_px, fy_px = fx_n * w, fy_n * h
-        else:
-            fy_px = (w * 0.5) / max(math.tan(math.radians(fov_deg * 0.5)), 1e-4)
-            fx_px = fy_px * asp
+        fx_px, fy_px = fx_n * w, fy_n * h
         k_mat = np.array(
             [[fx_px, 0.0, cx_n * w], [0.0, fy_px, cy_n * h], [0.0, 0.0, 1.0]],
             dtype=np.float64,
