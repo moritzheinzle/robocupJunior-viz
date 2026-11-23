@@ -1,0 +1,27 @@
+# Example systemd user service for running rcj-sim headless on a GPU server.
+# Install:
+#   mkdir -p ~/.config/systemd/user
+#   cp scripts/rcj-sim.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now rcj-sim
+#
+# Access remotely via SSH port forward (recommended):
+#   ssh -L 8000:127.0.0.1:8000 user@server
+
+[Unit]
+Description=RCJ Rescue Maze 2027 Simulator Backend
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/prj/hub
+Environment=RCJ_HOST=127.0.0.1
+Environment=RCJ_PORT=8000
+Environment=RCJ_GL=egl
+Environment=RCJ_NO_BROWSER=1
+ExecStart=%h/.local/bin/uv run rcj-sim
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
