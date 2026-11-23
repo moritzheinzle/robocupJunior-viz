@@ -1,4 +1,4 @@
-"""Maze DTOs: the editable ``MazeDoc``, generator parameters (ranges mirror the ImGui panel), listing, issues."""
+"""Maze DTOs: the editable ``MazeDoc``, generator parameters (ranges mirror the legacy desktop UI panel), listing, issues."""
 
 from __future__ import annotations
 
@@ -228,7 +228,7 @@ def _gen(default: Any, lo: float | None = None, hi: float | None = None, *, step
 
 
 class GeneratorParams(_Dto):
-    """Mirrors ``core.maze_generator.GeneratorConfig``; ranges are those of the ImGui generator panel."""
+    """Mirrors ``core.maze_generator.GeneratorConfig``; ranges are those of the legacy desktop UI generator panel."""
 
     width: int = _gen(6, 3, 24, unit="tiles")
     height: int = _gen(6, 3, 24, unit="tiles")

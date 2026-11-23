@@ -100,7 +100,7 @@ def test_train_settings_schema_and_validation(client: TestClient) -> None:
     assert archs[0]["default_input_size"] == 32
 
 
-def test_train_presets_crud_and_imgui_compat(client: TestClient) -> None:
+def test_train_presets_crud_and_legacy_compat(client: TestClient) -> None:
     root = root_of(client)
     pdir = root / "models" / "presets"
     pdir.mkdir(parents=True)
@@ -111,7 +111,7 @@ def test_train_presets_crud_and_imgui_compat(client: TestClient) -> None:
     assert applied["epochs"] == 25 and applied["class_weighted"] is True
     client.patch("/api/settings", json={"train": {"arch": "tiny", "input_size": 32, "preprocess": "otsu", "epochs": 7}})
     assert client.post("/api/train/presets", json={"name": "my tiny"}).status_code == 200
-    saved = json.loads((pdir / "my_tiny.json").read_text())  # the ImGui format (cnn_panel can load it)
+    saved = json.loads((pdir / "my_tiny.json").read_text())  # the legacy desktop UI format (cnn_panel can load it)
     assert saved["arch_idx"] == 0 and saved["input_size_idx"] == 0 and saved["preprocess_idx"] == 1 and saved["epochs"] == 7
     client.post("/api/train/presets/64resnet/apply")
     got = client.post("/api/train/presets/my_tiny/apply").json()

@@ -967,7 +967,7 @@ export interface paths {
         put?: never;
         /**
          * Save Candidate
-         * @description Write the graph to ``assets/vision_pipelines/<name>.json`` (the ImGui file format). 409 when the file
+         * @description Write the graph to ``assets/vision_pipelines/<name>.json`` (the legacy desktop UI file format). 409 when the file
          *     exists and ``overwrite`` is false.
          */
         post: operations["save_candidate_api_evolve__job_id__candidates__k__save_post"];
@@ -2131,7 +2131,7 @@ export interface paths {
         put?: never;
         /**
          * Save Preset
-         * @description Write the tab's graph to ``assets/vision_pipelines/<name>.json`` (the ImGui file format).
+         * @description Write the tab's graph to ``assets/vision_pipelines/<name>.json`` (the legacy desktop UI file format).
          */
         post: operations["save_preset_api_vision_tabs__tab_id__preset_save_post"];
         delete?: never;
@@ -3409,7 +3409,7 @@ export interface components {
         };
         /**
          * EvolveConfigDto
-         * @description Bounds mirror what the backends and the ImGui panel accept; ``workers`` stays small because candidate evaluation
+         * @description Bounds mirror what the backends and the legacy desktop UI panel accept; ``workers`` stays small because candidate evaluation
          *     shares the GIL with the engine and the web server.
          */
         EvolveConfigDto: {
@@ -3632,7 +3632,7 @@ export interface components {
         };
         /**
          * GenFormat
-         * @description One field for the output format (replaces the ImGui ``dataset_fast2d_bw`` / ``dataset_gt_bw`` pair).
+         * @description One field for the output format (replaces the legacy desktop UI ``dataset_fast2d_bw`` / ``dataset_gt_bw`` pair).
          * @enum {string}
          */
         GenFormat: "gray" | "otsu";
@@ -3826,7 +3826,7 @@ export interface components {
         };
         /**
          * GeneratorParams
-         * @description Mirrors ``core.maze_generator.GeneratorConfig``; ranges are those of the ImGui generator panel.
+         * @description Mirrors ``core.maze_generator.GeneratorConfig``; ranges are those of the legacy desktop UI generator panel.
          */
         GeneratorParams: {
             /**

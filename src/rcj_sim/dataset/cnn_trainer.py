@@ -10,11 +10,8 @@ from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
-import shlex
 import shutil
-import subprocess
 import tempfile
-import threading
 import time
 from typing import Any, Callable
 
@@ -264,83 +261,6 @@ class _ArrayDataset:
 # Thread-safe Training State
 # ---------------------------------------------------------------------------
 
-@dataclass
-class TrainState:
-    dataset_dir: str = "datasets/smiley_32x32"
-    out_onnx: str = "models/smiley_32x32.onnx"
-    input_size_idx: int = 1  # 0=32x32, 1=64x64
-    arch_idx: int = 1  # 0=TinySmileyCNN, 1=ResNetTinyCNN
-    preprocess_idx: int = 0  # 0=gray, 1=otsu
-    epochs: int = 25
-    batch_size: int = 64
-    lr: float = 1.5e-3
-    augment: bool = True
-    real_cam_aug: bool = True
-    use_class_weights: bool = True
-    early_stop_patience: int = 0
-    num_workers: int | None = None
-    cm5_host: str = "robobert"
-    cm5_dir: str = "~/rcj-calib/models"
-    preset_file: str = "train_preset.json"
-
-    training: bool = False
-    cancel_requested: bool = False
-    progress: float = 0.0
-    epoch: int = 0
-    train_loss: float = 0.0
-    val_loss: float = 0.0
-    train_acc: float = 0.0
-    val_acc: float = 0.0
-    best_val_acc: float = 0.0
-    elapsed_s: float = 0.0
-    eta_s: float = 0.0
-    param_count: int = 0
-    onnx_size_kb: float = 0.0
-    status_msg: str = "Ready to train CNN."
-    bench_summary: str = ""
-    per_class_rows: list[dict[str, Any]] = field(default_factory=list)
-    train_loss_hist: list[float] = field(default_factory=list)
-    val_loss_hist: list[float] = field(default_factory=list)
-    train_acc_hist: list[float] = field(default_factory=list)
-    val_acc_hist: list[float] = field(default_factory=list)
-    confusion_matrix: list[list[int]] = field(default_factory=list)
-    confusion_classes: list[str] = field(default_factory=list)
-    _thread: threading.Thread | None = field(default=None, repr=False)
-    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
-
-    @property
-    def input_size(self) -> int:
-        return 32 if self.input_size_idx == 0 else 64
-
-    def snapshot(self) -> dict[str, Any]:
-        """Return a thread-safe copy of live training metrics and histories for UI rendering."""
-        with self._lock:
-            return {
-                "training": self.training,
-                "progress": self.progress,
-                "epoch": self.epoch,
-                "epochs": self.epochs,
-                "train_loss": self.train_loss,
-                "val_loss": self.val_loss,
-                "train_acc": self.train_acc,
-                "val_acc": self.val_acc,
-                "best_val_acc": self.best_val_acc,
-                "elapsed_s": self.elapsed_s,
-                "eta_s": self.eta_s,
-                "param_count": self.param_count,
-                "onnx_size_kb": self.onnx_size_kb,
-                "status_msg": self.status_msg,
-                "bench_summary": self.bench_summary,
-                "per_class_rows": list(self.per_class_rows),
-                "train_loss_hist": list(self.train_loss_hist),
-                "val_loss_hist": list(self.val_loss_hist),
-                "train_acc_hist": list(self.train_acc_hist),
-                "val_acc_hist": list(self.val_acc_hist),
-                "confusion_matrix": [list(r) for r in self.confusion_matrix],
-                "confusion_classes": list(self.confusion_classes),
-            }
-
-
 # ---------------------------------------------------------------------------
 # Dataset loading, splitting, ONNX export & batched OpenCV DNN benchmark
 # ---------------------------------------------------------------------------
@@ -535,7 +455,7 @@ def benchmark_onnx_on_arrays(
 
 
 # ---------------------------------------------------------------------------
-# Pure training core (no UI state, no thread): used by the ImGui adapter and the web process job
+# Pure training core (no UI state, no thread): used by the legacy desktop UI adapter and the web process job
 # ---------------------------------------------------------------------------
 
 Emit = Callable[..., None]  # emit(kind, payload): kinds progress / log / metric / detail (see server/jobs.py)
@@ -779,135 +699,6 @@ def run_train(params: dict[str, Any], emit: Emit, cancel_evt: Any) -> dict[str, 
     run_dir = params.get("_run_dir")
     res = train_cnn(TrainConfig.from_dict(params["cfg"]), emit, cancel_evt, Path(run_dir) if run_dir else None)
     return {"cancelled": True} if res.cancelled else res.summary()
-
-
-class _StateCancel:
-    """``cancel_evt`` adapter over ``TrainState.cancel_requested`` for the ImGui path."""
-
-    def __init__(self, state: TrainState) -> None:
-        self._s = state
-
-    def is_set(self) -> bool:
-        return self._s.cancel_requested
-
-
-def start_cnn_training(state: TrainState, root_dir: Path) -> None:
-    """ImGui adapter: run :func:`train_cnn` on a thread and mirror its events into ``state``."""
-    with state._lock:
-        if state.training:
-            return
-        state.training = True
-        state.cancel_requested = False
-        state.progress = 0.0
-        state.epoch = 0
-        state.train_loss = state.val_loss = state.train_acc = state.val_acc = state.best_val_acc = 0.0
-        state.elapsed_s = state.eta_s = 0.0
-        state.param_count = 0
-        state.onnx_size_kb = 0.0
-        for lst in (state.per_class_rows, state.train_loss_hist, state.val_loss_hist, state.train_acc_hist,
-                    state.val_acc_hist, state.confusion_matrix, state.confusion_classes):
-            lst.clear()
-        state.bench_summary = ""
-        state.status_msg = "Loading dataset..."
-        ds_dir = Path(state.dataset_dir.strip())
-        out_onnx = Path(state.out_onnx.strip())
-        cfg = TrainConfig(
-            dataset_dir=str(ds_dir if ds_dir.is_absolute() else root_dir / ds_dir),
-            out_onnx=str(out_onnx if out_onnx.is_absolute() else root_dir / out_onnx),
-            input_size=state.input_size,
-            arch=get_model_spec(state.arch_idx).key,
-            preprocess="otsu" if state.preprocess_idx == 1 else "gray",
-            epochs=max(1, int(state.epochs)),
-            batch_size=max(8, int(state.batch_size)),
-            lr=float(state.lr),
-            augment=bool(state.augment),
-            real_cam_aug=bool(state.real_cam_aug),
-            class_weights=bool(state.use_class_weights),
-            patience=int(state.early_stop_patience),
-            num_workers=state.num_workers,
-        )
-
-    def emit(kind: str, payload: Any = None) -> None:
-        if kind == "log" and payload.get("line", "").startswith("Training "):
-            with state._lock:
-                state.status_msg = payload["line"]
-        elif kind == "metric" and payload.get("event") == "epoch":
-            with state._lock:
-                ep = int(payload["epoch"])
-                state.epoch = ep
-                state.train_loss, state.val_loss = payload["train_loss"], payload["val_loss"]
-                state.train_acc, state.val_acc = payload["train_acc"], payload["val_acc"]
-                state.best_val_acc = max(state.best_val_acc, payload["val_acc"])
-                state.elapsed_s = payload["elapsed_s"]
-                state.eta_s = (state.elapsed_s / ep) * max(0, cfg.epochs - ep)
-                state.progress = ep / float(cfg.epochs)
-                state.train_loss_hist.append(payload["train_loss"])
-                state.val_loss_hist.append(payload["val_loss"])
-                state.train_acc_hist.append(payload["train_acc"])
-                state.val_acc_hist.append(payload["val_acc"])
-
-    def _worker() -> None:
-        try:
-            res = train_cnn(cfg, emit, _StateCancel(state), None)
-            with state._lock:
-                state.param_count = res.param_count
-                if res.cancelled:
-                    state.status_msg = "Training cancelled."
-                    return
-                state.best_val_acc = res.best_val_acc
-                state.onnx_size_kb = res.onnx_kb
-                state.per_class_rows = res.per_class
-                state.confusion_matrix = res.confusion
-                state.confusion_classes = res.classes
-                state.bench_summary = (
-                    f"Val Acc: {res.accuracy * 100:.1f}% ({res.n_val} ROIs) | "
-                    f"DNN: {res.ms_per_roi:.2f} ms/ROI | {res.onnx_kb:.1f} KB"
-                )
-                state.status_msg = res.stop_msg or f"Exported {res.out_onnx} (Best Val Acc {res.best_val_acc * 100:.1f}%)"
-        except Exception as exc:
-            with state._lock:
-                state.status_msg = f"Train err: {exc}"
-        finally:
-            with state._lock:
-                state.training = False
-
-    t = threading.Thread(target=_worker, daemon=True)
-    state._thread = t
-    t.start()
-
-
-def deploy_onnx_to_cm5(state: TrainState, root_dir: Path) -> None:
-    onnx_p = Path(state.out_onnx.strip())
-    if not onnx_p.is_absolute():
-        onnx_p = root_dir / onnx_p
-    labels_p = onnx_p.with_suffix(".labels.json")
-    host = state.cm5_host.strip()
-    rdir = state.cm5_dir.strip()
-
-    def _worker() -> None:
-        try:
-            if not onnx_p.exists():
-                with state._lock:
-                    state.status_msg = f"Model not found: {onnx_p}"
-                return
-            with state._lock:
-                state.status_msg = f"Deploying {onnx_p.name} to {host}:{rdir}..."
-            subprocess.run(
-                ["ssh", "-o", "ConnectTimeout=5", "--", host, f"mkdir -p {shlex.quote(rdir)}"],
-                check=True, capture_output=True, text=True, timeout=15,
-            )
-            files = [str(onnx_p)] + ([str(labels_p)] if labels_p.exists() else [])
-            subprocess.run(
-                ["scp", "-o", "ConnectTimeout=5", "--", *files, f"{host}:{rdir}/"],
-                check=True, capture_output=True, text=True, timeout=30,
-            )
-            with state._lock:
-                state.status_msg = f"Deployed {onnx_p.name} to {host}:{rdir}/"
-        except Exception as exc:
-            with state._lock:
-                state.status_msg = f"CM5 deploy err: {exc}"
-
-    threading.Thread(target=_worker, daemon=True).start()
 
 
 # ---------------------------------------------------------------------------

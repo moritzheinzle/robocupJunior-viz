@@ -1,6 +1,6 @@
 """Victim studio capture: one randomized 3D fisheye view of a victim (extracted from ``main.py``).
 
-Shared by the ImGui loop (``main.py``, ``read_image=False``: the victim cam texture stays on the GPU) and the web
+Shared by the former desktop loop (``read_image=False``) and the web
 server (``read_image=True``: BGR frame with sensor noise applied, plus the fisheye ground-truth bbox).
 GL work: engine/main thread only.
 """
@@ -42,35 +42,19 @@ class NoVictimsError(ValueError):
 
 @dataclass
 class VictimStudioConfig:
-    """Everything one capture needs. Mirrors the ImGui ``UIState`` fields (see ``ui/victim_preset_adapter``)."""
+    """Everything one capture needs. Mirrors the legacy desktop UI ``UIState`` fields."""
 
     category_idx: int = 0  # index into CATEGORY_KEYS
     target_id: str | None = None  # a maze victim id; wins over ``target_idx``
-    target_idx: int = 0  # ImGui style: 0 = random in category, n = n-th victim of the filtered pool
-    vary_image: bool = True  # randomize the victim decal after every capture (ImGui ``dataset_synth_all``)
-    studio_3tile: bool = False  # isolated 3-tile studio instead of the maze (ImGui ``dataset_studio_1wall``)
+    target_idx: int = 0  # legacy desktop UI style: 0 = random in category, n = n-th victim of the filtered pool
+    vary_image: bool = True  # randomize the victim decal after every capture (legacy desktop UI ``dataset_synth_all``)
+    studio_3tile: bool = False  # isolated 3-tile studio instead of the maze (legacy desktop UI ``dataset_studio_1wall``)
     include_wall_fakes: bool = False
     synth_preset_idx: int = 2  # SYNTH_CLASS_PRESETS index (studio + vary_image)
     pose_range: RobotPoseRangeConfig = field(default_factory=RobotPoseRangeConfig)
     light_var: LightingVarianceConfig = field(default_factory=LightingVarianceConfig)
     noise_var: NoiseVarianceConfig = field(default_factory=NoiseVarianceConfig)
     smiley_var: SmileyVarianceConfig = field(default_factory=SmileyVarianceConfig)
-
-    @classmethod
-    def from_ui_state(cls, ui: Any) -> VictimStudioConfig:
-        """ImGui adapter: share the variance objects of ``UIState`` and copy the scalar fields."""
-        return cls(
-            category_idx=ui.victim_category_idx,
-            target_idx=ui.victim_view_idx,
-            vary_image=ui.dataset_synth_all,
-            studio_3tile=ui.dataset_studio_1wall,
-            include_wall_fakes=ui.dataset_include_wall_fakes,
-            synth_preset_idx=ui.dataset_synth_preset_idx,
-            pose_range=ui.pose_range,
-            light_var=ui.light_var,
-            noise_var=ui.noise_var,
-            smiley_var=ui.smiley_var,
-        )
 
 
 @dataclass
@@ -113,7 +97,7 @@ def capture_victim_view(
 ) -> CaptureResult:
     """Render one randomized fisheye view of a victim into ``app.rig.victim_cam`` and return what was rendered.
 
-    ``rng=None`` uses the global ``random`` module (ImGui behaviour); pass a seeded ``random.Random`` for
+    ``rng=None`` uses the global ``random`` module (legacy desktop UI behaviour); pass a seeded ``random.Random`` for
     reproducible poses. Raises :class:`NoVictimsError` when nothing can be captured.
     """
     r: Any = rng if rng is not None else random
@@ -195,7 +179,7 @@ def capture_victim_view(
         loc_str = f"Floor {v.elevation_level} | Cell ({v.col},{v.row}) {v.wall_side}"
         if read_image:
             image = read_gl_texture_bgr(app.rig.victim_cam.out_tex)
-            if cfg.noise_var.enabled:  # the ImGui vision preview applies the sampled noise the same way
+            if cfg.noise_var.enabled:  # the legacy desktop UI vision preview applies the sampled noise the same way
                 image = apply_sensor_noise(
                     image,
                     grain_sigma=sp.grain_sigma,

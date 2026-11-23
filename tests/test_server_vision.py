@@ -361,7 +361,7 @@ def test_dataset_and_studio_sources_and_tab_topic(client: TestClient) -> None:
         assert client.post("/api/data/studio/capture").status_code == 200
         _h, m, _p = frame_meta(p, pred=lambda m: m["source"] == "studio")
         assert (m["src_w"], m["src_h"]) == (640, 480)
-        # the source node mode follows (ImGui compatibility)
+        # the source node mode follows (legacy desktop UI compatibility)
         g = client.get(f"/api/vision/tabs/{tab['id']}").json()
         assert node_of(g, "source")["params"]["source_mode"] == 0
     finally:

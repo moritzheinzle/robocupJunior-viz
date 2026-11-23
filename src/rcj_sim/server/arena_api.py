@@ -44,7 +44,7 @@ from .settings import SettingsError, SettingsStore
 T = TypeVar("T")
 CALL_TIMEOUT_S = 15.0
 
-# Positions of the 2nd, 3rd, ... overhead diffuser (same pattern as the ImGui "Add Diffuser" button).
+# Positions of the 2nd, 3rd, ... overhead diffuser (same pattern as the legacy desktop UI "Add Diffuser" button).
 _NEW_LIGHT = dict(intensity=2.4, size=0.8)
 
 

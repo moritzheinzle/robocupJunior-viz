@@ -483,7 +483,7 @@ class AppContext:
         alu_preset_idx: int = 0,
         reset_robot: bool = True,
     ) -> str:
-        """Prepare + upload on the calling (GL) thread; the ImGui app uses this, the web server splits the two."""
+        """Prepare + upload on the calling (GL) thread; the legacy desktop UI app uses this, the web server splits the two."""
         presets = dict(floor_preset_idx=floor_preset_idx, wall_preset_idx=wall_preset_idx, alu_preset_idx=alu_preset_idx)
         return self.upload_scene(self.prepare_scene(new_maze, **presets), reset_robot=reset_robot, **presets)
 

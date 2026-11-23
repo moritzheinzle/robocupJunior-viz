@@ -1,4 +1,4 @@
-"""Vision preview pipeline shared by the ImGui Vision Lab (``main._update_vision_workspace``) and the web server.
+"""Vision preview pipeline shared by the former desktop Vision Lab and the web server.
 
 Two halves:
 
@@ -7,7 +7,7 @@ Two halves:
   data. They touch no GL, so the web server runs them on a worker thread.
 * A small pluggable source registry (:class:`PreviewSource`, :class:`SourceRegistry`). A source grabs one BGR frame
   on the engine/main thread (GL readback) and reports why it is unavailable when its backend is missing (CM5 before
-  chunk G1). The server registers the concrete sim/studio/dataset sources; the ImGui loop keeps its own source modes.
+  chunk G1). The server registers the concrete sim/studio/dataset sources; the legacy desktop UI loop keeps its own source modes.
 """
 
 from __future__ import annotations
@@ -107,7 +107,7 @@ def dual_src(left: np.ndarray, right: np.ndarray) -> np.ndarray:
 def evaluate_preview_dual(
     graph: VisionGraph, left: np.ndarray, right: np.ndarray, *, inspect_node_id: int | None = None, calib: Any = None
 ) -> PreviewResult:
-    """ImGui's dual layout: the graph runs on each camera on its own and the outputs sit side by side, left | right.
+    """legacy desktop UI's dual layout: the graph runs on each camera on its own and the outputs sit side by side, left | right.
 
     Source and output share one coordinate system (the side-by-side source), so ROI boxes of the right camera are
     shifted by the left width. The detection and its box come from the left camera, else from the right one."""

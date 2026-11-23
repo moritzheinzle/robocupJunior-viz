@@ -100,7 +100,7 @@ class GenMode(StrEnum):
 
 
 class GenFormat(StrEnum):
-    """One field for the output format (replaces the ImGui ``dataset_fast2d_bw`` / ``dataset_gt_bw`` pair)."""
+    """One field for the output format (replaces the legacy desktop UI ``dataset_fast2d_bw`` / ``dataset_gt_bw`` pair)."""
 
     gray = "gray"
     otsu = "otsu"

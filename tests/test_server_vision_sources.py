@@ -112,7 +112,7 @@ def test_selecting_a_source_never_connects_or_starts_the_live_api(client: TestCl
         set_source(client, "sim.left")
 
 
-def test_tab_modes_roundtrip_imgui_source_codes(client: TestClient) -> None:
+def test_tab_modes_roundtrip_legacy_source_codes(client: TestClient) -> None:
     from rcj_sim.server.vision_tabs import KIND_TO_MODE, MODE_TO_KIND
 
     for mode, kind in MODE_TO_KIND.items():

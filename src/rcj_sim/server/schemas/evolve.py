@@ -100,7 +100,7 @@ class BenchmarkBuild(BaseModel):
 
 
 class EvolveConfigDto(_Req):
-    """Bounds mirror what the backends and the ImGui panel accept; ``workers`` stays small because candidate evaluation
+    """Bounds mirror what the backends and the legacy desktop UI panel accept; ``workers`` stays small because candidate evaluation
     shares the GIL with the engine and the web server."""
 
     backend: str = Field("cgp_nsga2", min_length=1, max_length=64)

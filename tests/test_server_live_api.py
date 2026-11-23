@@ -49,7 +49,7 @@ def png_bytes() -> bytes:
 
 
 def script(base: str) -> list[tuple[int, dict]]:
-    """The request script replayed against the bare LiveRunServer (what ImGui uses) and the web server."""
+    """The request script replayed against the bare LiveRunServer (what legacy desktop UI uses) and the web server."""
     b64 = json.dumps({"image_b64": base64.b64encode(png_bytes()).decode()}).encode()
     js = "application/json"
     return [

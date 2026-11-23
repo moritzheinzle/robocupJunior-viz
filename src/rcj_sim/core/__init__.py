@@ -66,9 +66,7 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "apply_victim_view_dict": (".victim_presets", "apply_victim_view_dict"),
     "delete_victim_preset": (".victim_presets", "delete_victim_preset"),
     "list_victim_presets": (".victim_presets", "list_victim_presets"),
-    "load_last_victim_preset": (".victim_presets", "load_last_victim_preset"),
     "load_victim_preset": (".victim_presets", "load_victim_preset"),
-    "save_last_victim_preset": (".victim_presets", "save_last_victim_preset"),
     "save_victim_preset": (".victim_presets", "save_victim_preset"),
     "serialize_victim_view": (".victim_presets", "serialize_victim_view"),
 }

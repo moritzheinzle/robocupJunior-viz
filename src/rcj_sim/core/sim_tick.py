@@ -1,6 +1,6 @@
 """Headless simulation tick: physics / replay stepping and the render-gating scene signature.
 
-Shared by the ImGui main loop (``main.py``) and the web engine (``server/engine.py``).
+Used by the web engine (``server/engine.py``).
 No UI imports allowed here.
 """
 
@@ -150,7 +150,7 @@ class CamDetection:
     boxes: list[dict[str, Any]] = field(default_factory=list)  # {"x0","y0","x1","y1","label","conf"}
     label: str = ""
     conf: float = 0.0
-    out_bgr: np.ndarray | None = None  # the graph's output image (ImGui previews)
+    out_bgr: np.ndarray | None = None  # the graph's output image (legacy desktop UI previews)
 
 
 @dataclass

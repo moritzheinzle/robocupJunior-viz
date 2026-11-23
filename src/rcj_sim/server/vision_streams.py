@@ -77,7 +77,7 @@ class SimCamSource:
 
 
 class SimDualSource:
-    """ImGui "Live Dual Cams (Left & Right)": both sim fisheye cameras. The graph runs on each camera separately and
+    """legacy desktop UI "Live Dual Cams (Left & Right)": both sim fisheye cameras. The graph runs on each camera separately and
     the preview shows them side by side (``Previews`` "Both" shows the two raw cameras)."""
 
     key = "sim.dual"
@@ -165,7 +165,7 @@ class Cm5Source:
     """A frame of the robot, fed by :class:`~rcj_sim.hardware.robot_link.RobotLink` (``RobotService`` forwards each JPEG
     to :meth:`on_frame` after it was pushed, unchanged, to ``robot.<endpoint>``).
 
-    * ``cm5`` is the ImGui "CM5 Cam Left": the raw frame of the Pi calibration server (``calib`` endpoint).
+    * ``cm5`` is the legacy desktop UI "CM5 Cam Left": the raw frame of the Pi calibration server (``calib`` endpoint).
     * ``cm5.stream`` is the frame of the C++ vision streamer (``vision`` endpoint), which the streamer annotates.
 
     Selecting it never connects: with the endpoint not polling it is unavailable and says to connect it in Robot.

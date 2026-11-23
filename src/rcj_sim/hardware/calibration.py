@@ -2,7 +2,7 @@
 
 This is the single implementation behind three former copies (``render.fisheye_rig.calibrate_fisheye_from_checkerboards``,
 the pinhole branch of ``pi_calib_hub.calibrate_and_apply_pi`` and ``scripts/pi_libcamera_calib.calibrate_from_directory``,
-which has to stay stdlib/Pi-only and is not imported here). The numerical settings are those the ImGui paths used:
+which has to stay stdlib/Pi-only and is not imported here). The numerical settings are those the legacy desktop UI paths used:
 
 * corners: ``findChessboardCorners(ADAPTIVE_THRESH | NORMALIZE_IMAGE)`` on the grayscale image, then ``cornerSubPix``
   with the window/criteria of the old code per model (fisheye ``(3, 3)``, 30 iterations, eps 1e-4; pinhole ``(11, 11)``,
@@ -141,7 +141,7 @@ def calibrate(
 
     ``on_progress(done, total)`` is called after each image; ``should_cancel()`` is polled between images and before
     the solve (raises :class:`CalibCancelled`). ``max_rms_px=None`` disables the RMS limit and ``sanity=False`` all checks of the
-    solution (focal length, principal point, monotonic distortion, RMS): only for the legacy ImGui callers, which never had them.
+    solution (focal length, principal point, monotonic distortion, RMS): only for the legacy desktop UI callers, which never had them.
     """
     if model not in MODELS:
         raise CalibError(f"unknown model {model!r}; expected one of {MODELS}")

@@ -6,7 +6,7 @@ resolutions: clear the set to start a new one. Images are written lossless (PNG)
 capture never overwrites an earlier file. No locking here: the caller serialises capture, clear and runs.
 
 (The Pi calibration server has its own ``/capture`` + ``/clear`` that keep JPEG-derived PNGs on the robot; this set is
-what the hub itself captured from the stream, which is what the ImGui path always calibrated from.)
+what the hub itself captured from the stream, which is what the legacy desktop UI path always calibrated from.)
 """
 
 from __future__ import annotations

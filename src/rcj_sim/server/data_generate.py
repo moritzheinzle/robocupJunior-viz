@@ -55,7 +55,7 @@ from .settings import SettingsError, SettingsStore
 DIFFICULTIES = ("off", "easy", "medium", "hard")
 RESERVED_NAMES = ("presets",)
 
-# ImGui preset key -> ``data.generate`` field (see dataset/presets.py::DATASET_GEN_PRESETS)
+# legacy desktop UI preset key -> ``data.generate`` field (see dataset/presets.py::DATASET_GEN_PRESETS)
 _DIRECT = {
     "dataset_out_dir": "out_dir",
     "dataset_append": "append",
@@ -102,8 +102,8 @@ def roi_script_index(root: Path, script_id: str) -> int:
     raise KeyError(script_id)
 
 
-def imgui_preset_to_patch(d: dict[str, Any], root: Path) -> dict[str, Any]:
-    """A settings merge-patch from an ImGui-style preset dict (built-ins and ``datasets/presets/*.json`` made by the
+def legacy_preset_to_patch(d: dict[str, Any], root: Path) -> dict[str, Any]:
+    """A settings merge-patch from a legacy desktop UI-style preset dict (built-ins and ``datasets/presets/*.json`` made by the
     old UI). Keys the web settings do not know are dropped."""
     gen: dict[str, Any] = {k2: d[k1] for k1, k2 in _DIRECT.items() if k1 in d}
     if "dataset_gen_mode" in d:
@@ -145,7 +145,7 @@ def list_user_presets(root: Path) -> list[str]:
 
 
 def preset_to_patch(name: str, root: Path) -> dict[str, Any] | None:
-    """The patch for a user preset (web format or old ImGui dump) or a built-in; None when unknown."""
+    """The patch for a user preset (web format or old legacy desktop UI dump) or a built-in; None when unknown."""
     f = user_preset_path(root, name)
     if f.is_file():
         data = json.loads(f.read_text(encoding="utf-8"))
@@ -154,10 +154,10 @@ def preset_to_patch(name: str, root: Path) -> dict[str, Any] | None:
             if isinstance(data.get("smiley"), dict):
                 patch["data"]["studio"] = {"smiley": data["smiley"]}
             return patch
-        return imgui_preset_to_patch(data, root)
+        return legacy_preset_to_patch(data, root)
     for pname, cfg in DATASET_GEN_PRESETS:
         if pname == name:
-            return imgui_preset_to_patch(cfg, root)
+            return legacy_preset_to_patch(cfg, root)
     return None
 
 

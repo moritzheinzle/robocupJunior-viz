@@ -2558,7 +2558,7 @@
       },
       "EvolveConfigDto": {
         "additionalProperties": false,
-        "description": "Bounds mirror what the backends and the ImGui panel accept; ``workers`` stays small because candidate evaluation\nshares the GIL with the engine and the web server.",
+        "description": "Bounds mirror what the backends and the legacy desktop UI panel accept; ``workers`` stays small because candidate evaluation\nshares the GIL with the engine and the web server.",
         "properties": {
           "backend": {
             "default": "cgp_nsga2",
@@ -3009,7 +3009,7 @@
         "type": "object"
       },
       "GenFormat": {
-        "description": "One field for the output format (replaces the ImGui ``dataset_fast2d_bw`` / ``dataset_gt_bw`` pair).",
+        "description": "One field for the output format (replaces the legacy desktop UI ``dataset_fast2d_bw`` / ``dataset_gt_bw`` pair).",
         "enum": [
           "gray",
           "otsu"
@@ -3405,7 +3405,7 @@
       },
       "GeneratorParams": {
         "additionalProperties": false,
-        "description": "Mirrors ``core.maze_generator.GeneratorConfig``; ranges are those of the ImGui generator panel.",
+        "description": "Mirrors ``core.maze_generator.GeneratorConfig``; ranges are those of the legacy desktop UI generator panel.",
         "properties": {
           "allow_color_variance": {
             "default": true,
@@ -12177,7 +12177,7 @@
     },
     "/api/evolve/{job_id}/candidates/{k}/save": {
       "post": {
-        "description": "Write the graph to ``assets/vision_pipelines/<name>.json`` (the ImGui file format). 409 when the file\nexists and ``overwrite`` is false.",
+        "description": "Write the graph to ``assets/vision_pipelines/<name>.json`` (the legacy desktop UI file format). 409 when the file\nexists and ``overwrite`` is false.",
         "operationId": "save_candidate_api_evolve__job_id__candidates__k__save_post",
         "parameters": [
           {
@@ -14739,7 +14739,7 @@
     },
     "/api/vision/tabs/{tab_id}/preset/save": {
       "post": {
-        "description": "Write the tab's graph to ``assets/vision_pipelines/<name>.json`` (the ImGui file format).",
+        "description": "Write the tab's graph to ``assets/vision_pipelines/<name>.json`` (the legacy desktop UI file format).",
         "operationId": "save_preset_api_vision_tabs__tab_id__preset_save_post",
         "parameters": [
           {

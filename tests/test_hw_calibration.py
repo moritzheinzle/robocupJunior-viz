@@ -56,7 +56,7 @@ def test_pinhole_recovers_known_intrinsics(pinhole_set) -> None:
     assert r.K[0][0] == pytest.approx(k[0, 0], rel=0.02) and r.K[1][1] == pytest.approx(k[1, 1], rel=0.02)
     assert abs(r.K[0][2] - k[0, 2]) < 3.0 and abs(r.K[1][2] - k[1, 2]) < 3.0
     assert r.D[0] == pytest.approx(dist[0], abs=0.03)
-    # pinhole FOV from the height, as the ImGui pinhole path did
+    # pinhole FOV from the height, as the legacy desktop UI pinhole path did
     assert r.fov_deg == pytest.approx(np.degrees(2 * np.arctan(240 / r.K[1][1])), abs=1e-2)
 
 
@@ -181,7 +181,7 @@ def test_calib_set_add_clear_and_mismatch(tmp_path: Path) -> None:
     assert s.add(np.zeros((240, 320, 3), np.uint8), Board(7, 5, 30.0))[1] == 1
 
 
-# -- the old ImGui paths still work and use the same implementation -----------------------------------------------------
+# -- the old legacy desktop UI paths still work and use the same implementation -----------------------------------------------------
 
 
 def test_legacy_fisheye_function_matches_new_calibrate(fisheye_set) -> None:

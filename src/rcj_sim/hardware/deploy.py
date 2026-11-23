@@ -1,6 +1,6 @@
 """Robot deploy as ordered steps: ONNX model, vision C++ pipeline (copy + compile) and the calibration server.
 
-This unifies what the ImGui app did in four separate places (``deploy_onnx_to_cm5``, ``deploy_vision_cpp_to_cm5`` via
+This unifies what the legacy desktop UI app did in four separate places (``deploy_onnx_to_cm5``, ``deploy_vision_cpp_to_cm5`` via
 ``deploy_and_compile_cm5_vision``, ``deploy_and_start_on_pi`` + ``deploy.sh``) into one plan of :class:`Step` objects
 that take a :class:`DeployConnection` (target + remote dirs) and an injectable ssh/scp transport. No threads and no UI
 state: the caller runs :func:`run_deploy` on a worker thread and passes ``on_line`` (streamed output) and ``cancel``.

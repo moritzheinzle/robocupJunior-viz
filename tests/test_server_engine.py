@@ -89,10 +89,10 @@ def test_engine_stop_is_clean_and_rejects_calls() -> None:
         eng.call(_pose).result(timeout=5)
 
 
-def test_server_does_not_import_imgui() -> None:
+def test_server_does_not_import_ui_toolkit() -> None:
     code = (
         "import sys; import rcj_sim.server, rcj_sim.server.engine, rcj_sim.server.app, rcj_sim.server.cli; "
-        "assert 'imgui_bundle' not in sys.modules, 'server imported imgui_bundle'"
+        "assert not [m for m in sys.modules if m.split('.')[0] in ('tkinter', 'PyQt5', 'PyQt6', 'PySide2', 'PySide6', 'dearpygui', 'pygame')], 'server imported a UI toolkit'"
     )
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr or proc.stdout

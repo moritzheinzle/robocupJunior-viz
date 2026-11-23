@@ -27,11 +27,11 @@ from rcj_sim.vision.graph import VisionGraph
 
 
 def test_evolution_backend_has_zero_ui_or_torch_imports() -> None:
-    """Backend package must remain 100% decoupled from ImGui and lazy on PyTorch."""
+    """Backend package must remain 100% decoupled from any UI toolkit and lazy on PyTorch."""
     code = (
         "import sys; "
         "import rcj_sim.evolution; "
-        "assert 'imgui_bundle' not in sys.modules, 'evolution backend imported imgui_bundle'; "
+        "assert not [m for m in sys.modules if m.split('.')[0] in ('tkinter', 'PyQt5', 'PyQt6', 'PySide2', 'PySide6', 'dearpygui', 'pygame')], 'evolution backend imported a UI toolkit'; "
         "assert 'torch' not in sys.modules, 'evolution backend eagerly imported torch'"
     )
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
