@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, type ComponentType } from 'react'
 import { Redirect, Route, Switch, useLocation } from 'wouter'
 import { ArenaCommands } from '../features/arena/commands'
+import { DriveCommands } from '../features/drive/commands'
+import { DriveDock } from '../features/drive/DriveDock'
 import { DataCommands } from '../features/data/commands'
 import { MazeCommands } from '../features/maze/commands'
 import { PipelineCommands } from '../features/pipeline/PipelineCommands'
@@ -76,6 +78,8 @@ export function Shell() {
       <RunsCommands />
       <RobotCommands />
       <PipelineCommands />
+      <DriveCommands />
+      <DriveDock />
       <Palette />
       <HelpDialog />
       <SettingsDialog />
