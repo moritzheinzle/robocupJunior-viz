@@ -1255,6 +1255,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/robot/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Robot Deploy
+         * @description Deploy to the configured robot as ONE job (poll ``/api/jobs/{id}``, log at ``/api/jobs/{id}/log``) and record a
+         *     ``deploy`` run. Steps run in order model, vision, calib_server; the first failure stops the rest. Cancel with
+         *     ``POST /api/jobs/{id}/cancel``. 409: no host configured, or another SSH action (streamer or deploy) is running.
+         *     404: unknown model/run/tab. 422: bad model reference (outside models/, traversal) or a missing model/tab.
+         */
+        post: operations["robot_deploy_api_robot_deploy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/robot/link/connect": {
         parameters: {
             query?: never;
@@ -2645,6 +2668,27 @@ export interface components {
             dependents: string[];
             /** Id */
             id: string;
+        };
+        /**
+         * DeployRequest
+         * @description ``POST /api/robot/deploy``. The robot is always the host from ``robot.connection``; nothing here names a host or a path.
+         */
+        DeployRequest: {
+            /**
+             * Model
+             * @description Model id as in the tester: a .onnx under models/ (or the runs dir), or `run:<train run id>`. Needed for target `model`.
+             */
+            model?: string | null;
+            /**
+             * Tab
+             * @description Vision tab id whose graph is exported and compiled. Needed for target `vision`.
+             */
+            tab?: string | null;
+            /**
+             * Targets
+             * @description Run in the fixed order model, vision, calib_server.
+             */
+            targets: ("model" | "vision" | "calib_server")[];
         };
         /** DetectionBox */
         DetectionBox: {
@@ -8535,6 +8579,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Meta"];
+                };
+            };
+        };
+    };
+    robot_deploy_api_robot_deploy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeployRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
