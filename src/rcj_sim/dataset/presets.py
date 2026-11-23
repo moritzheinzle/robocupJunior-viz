@@ -59,24 +59,21 @@ DATASET_GEN_PRESETS: list[tuple[str, dict[str, Any]]] = [
     (
         "CM5 64x64 ResNet (5-Class Balanced)",
         {
-            "dataset_gen_mode": 0,
+            "dataset_gen_mode": 1,           # 3D PBR + Vision ROI crop (not full-image Fast 2D)
             "dataset_out_dir": "datasets/cm5_64x64_resnet",
             "dataset_fast2d_preset_idx": 1,  # All 5 Classes
             "dataset_fast2d_size_idx": 1,    # 64x64
-            "dataset_fast2d_bw": False,
+            "dataset_studio_1wall": True,
+            "dataset_synth_all": True,
+            "dataset_synth_preset_idx": 1,
+            "dataset_roi_mode": 0,           # vision_iou (Vision pipeline ROI crop)
+            "dataset_roi_script_idx": 0,     # Active Vision tab pipeline
             "dataset_gt_bw": 0,
+            "dataset_save_fp": True,
             "dataset_group_unknown": True,
+            "dataset_include_wall_fakes": True,
+            "dataset_curriculum_idx": 2,     # Medium
             "dataset_samples": 3000,
-            "dataset_fast2d_persp_deg": 24.0,
-            "dataset_fast2d_noise_max": 9.0,
-            "dataset_fast2d_white_outside": True,
-            "dataset_fast2d_fake_white_ratio": 0.40,
-            "dataset_fast2d_rim_pad_min": 1.04,
-            "dataset_fast2d_rim_pad_max": 1.18,
-            "dataset_fast2d_blur_prob": 0.35,
-            "dataset_fast2d_jpeg_min": 55,
-            "dataset_fast2d_gain_min": 0.72,
-            "dataset_fast2d_gain_max": 1.28,
             "smiley_var": {
                 "enabled": True, "stroke_min": 2.0, "stroke_max": 6.0,
                 "color_mode": 0, "rot_max_deg": 20.0, "vary_eye_shape": True,
