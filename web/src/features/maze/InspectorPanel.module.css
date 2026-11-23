@@ -90,6 +90,15 @@
   accent-color: var(--text);
 }
 
+.stepper {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.bad {
+  color: var(--danger);
+}
+
 .actions {
   display: flex;
   gap: var(--space-2);

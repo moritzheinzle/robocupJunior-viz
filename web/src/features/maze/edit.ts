@@ -18,6 +18,7 @@ import {
   type TileDoc,
   type VictimDoc,
 } from './types'
+import { resizeDoc } from './resize'
 
 export type TileFlag = 'hazard_zone' | 'debris'
 
@@ -41,6 +42,10 @@ export type Action =
   | { type: 'addLevel' }
   | { type: 'removeLevel'; level: number }
   | { type: 'rename'; name: string }
+  | { type: 'resize'; side: Side; delta: number }
+  | { type: 'updateRamp'; level: number; col: number; row: number; direction?: Side; end_elevation_mm?: number }
+  | { type: 'removeRamp'; level: number; col: number; row: number }
+  | { type: 'moveRamp'; level: number; col: number; row: number; toCol: number; toRow: number }
 
 // -- tile index ----------------------------------------------------------------------------------------------------
 
@@ -217,6 +222,10 @@ function setEdge(doc: MazeDoc, level: number, edge: Edge, value: boolean): MazeD
   return { ...doc, tiles: d.tiles, victims }
 }
 
+function rampIndex(doc: MazeDoc, level: number, col: number, row: number): number {
+  return tileIndices(doc, level, col, row).find((i) => doc.tiles[i].surface === 'ramp') ?? -1
+}
+
 export function applyAction(doc: MazeDoc, a: Action): MazeDoc {
   switch (a.type) {
     case 'setEdge':
@@ -353,6 +362,39 @@ export function applyAction(doc: MazeDoc, a: Action): MazeDoc {
         tiles: doc.tiles.filter((t) => t.level !== a.level),
         victims: doc.victims.filter((v) => v.level !== a.level),
       }
+    }
+
+    case 'resize':
+      return resizeDoc(doc, a.side, a.delta)
+
+    case 'updateRamp': {
+      const i = rampIndex(doc, a.level, a.col, a.row)
+      if (i < 0 || !doc.tiles[i].ramp) return doc
+      const t = doc.tiles[i]
+      const ramp = {
+        direction: a.direction ?? t.ramp!.direction,
+        end_elevation_mm: a.end_elevation_mm ?? t.ramp!.end_elevation_mm,
+      }
+      if (ramp.direction === t.ramp!.direction && ramp.end_elevation_mm === t.ramp!.end_elevation_mm) return doc
+      return { ...doc, tiles: doc.tiles.map((x, k) => (k === i ? { ...t, ramp } : x)) }
+    }
+
+    case 'removeRamp': {
+      const i = rampIndex(doc, a.level, a.col, a.row)
+      if (i < 0) return doc
+      if (tileIndices(doc, a.level, a.col, a.row).length > 1) return { ...doc, tiles: doc.tiles.filter((_, k) => k !== i) }
+      const flat = { ...doc.tiles[i], surface: 'standard' as const, ramp: null, layer: null, elevation_mm: null }
+      return { ...doc, tiles: doc.tiles.map((x, k) => (k === i ? flat : x)) }
+    }
+
+    case 'moveRamp': {
+      const i = rampIndex(doc, a.level, a.col, a.row)
+      if (i < 0 || !inBounds(doc, a.toCol, a.toRow) || (a.toCol === a.col && a.toRow === a.row)) return doc
+      if (tileIndices(doc, a.level, a.toCol, a.toRow).some((k) => doc.tiles[k].surface === 'ramp')) return doc
+      const moved = { ...doc.tiles[i], col: a.toCol, row: a.toRow, layer: null }
+      const tiles = doc.tiles.map((x, k) => (k === i ? moved : x))
+      const left = tileIndices(doc, a.level, a.col, a.row).length > 1
+      return { ...doc, tiles, victims: left ? doc.victims : doc.victims.filter((v) => !(v.level === a.level && v.col === a.col && v.row === a.row)) }
     }
 
     case 'rename':

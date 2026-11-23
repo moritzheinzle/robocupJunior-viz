@@ -1,6 +1,8 @@
-import { CircleAlert, Check, Trash2, TriangleAlert } from 'lucide-react'
-import { Badge, Button, EmptyState, NumberField, PropRow, Section, Select, Spinner, Switch, cx } from '../../ds'
-import { tileAt } from './edit'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleAlert, Check, Minus, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { Badge, Button, EmptyState, IconButton, NumberField, PropRow, Section, Select, Spinner, Switch, cx } from '../../ds'
+import { tileAt, tileIndices } from './edit'
+import { requestResize } from './gridActions'
+import { canResize } from './resize'
 import { groupIssues, issueKey } from './focus'
 import { SURFACES, SurfaceSwatch } from './ToolOptions'
 import { selectDoc, useMaze, type PaintSurface } from './store'
@@ -134,7 +136,10 @@ function TileProps({ doc, level, cells }: { doc: MazeDoc; level: number; cells: 
     useMaze.getState().setSurface(surf)
     dispatch({ type: 'paint', level, cells, surface: surf })
   }
+  const rampTile = cells.length === 1 ? tileIndices(doc, level, cells[0].col, cells[0].row).map((i) => doc.tiles[i]).find((t) => t.surface === 'ramp' && t.ramp) : undefined
   return (
+    <>
+    {rampTile && <RampProps doc={doc} level={level} ramp={rampTile} />}
     <Section title={one ? `Tile ${one.col},${one.row}` : `${cells.length} tiles`} actions={<span className={s.faintMono}>Floor {level}</span>}>
       <PropRow label="Surface">
         <div className={s.swatches} role="group" aria-label="Tile surface">
@@ -143,7 +148,6 @@ function TileProps({ doc, level, cells }: { doc: MazeDoc; level: number; cells: 
           ))}
         </div>
       </PropRow>
-      {surface === 'ramp' && one?.ramp && <PropRow label="Ramp">{`rises ${SIDE_NAME[one.ramp.direction]}`}</PropRow>}
       <PropRow label="Hazard zone">
         <Switch aria-label="Hazard zone" checked={!!hazard} onChange={(value) => dispatch({ type: 'setTileFlag', level, cells, flag: 'hazard_zone', value })} />
       </PropRow>
@@ -191,6 +195,67 @@ function TileProps({ doc, level, cells }: { doc: MazeDoc; level: number; cells: 
         <Button size="sm" variant="danger" onClick={() => dispatch({ type: 'eraseTiles', level, cells })}>Erase</Button>
       </div>
     </Section>
+    </>
+  )
+}
+
+const EDGES: { side: Side; label: string }[] = [
+  { side: 'N', label: 'Top' },
+  { side: 'S', label: 'Bottom' },
+  { side: 'W', label: 'Left' },
+  { side: 'E', label: 'Right' },
+]
+
+/** Add or remove a row/column at any edge. Removing content asks first (see requestResize). */
+function GridResize({ doc }: { doc: MazeDoc }) {
+  return (
+    <Section title="Grid size" actions={<span className={s.faintMono}>{doc.cols} x {doc.rows}</span>}>
+      {EDGES.map(({ side, label }) => (
+        <PropRow key={side} label={label}>
+          <span className={s.stepper}>
+            <IconButton size="sm" variant="default" label={`Remove ${label.toLowerCase()} ${side === 'N' || side === 'S' ? 'row' : 'column'}`} icon={<Minus />} disabled={!canResize(doc, side, -1)} onClick={() => requestResize(side, -1)} data-testid={`grid-remove-${side}`} />
+            <IconButton size="sm" variant="default" label={`Add ${label.toLowerCase()} ${side === 'N' || side === 'S' ? 'row' : 'column'}`} icon={<Plus />} disabled={!canResize(doc, side, 1)} onClick={() => requestResize(side, 1)} data-testid={`grid-add-${side}`} />
+          </span>
+        </PropRow>
+      ))}
+    </Section>
+  )
+}
+
+const MAX_RAMP_DEG = 25
+
+/** Properties of the ramp on a tile. Stairs are not modelled by the 3D builder: they load as ramps, so this is the stairs editor too. */
+function RampProps({ doc, level, ramp }: { doc: MazeDoc; level: number; ramp: TileDoc }) {
+  const dispatch = useMaze((m) => m.dispatch)
+  const r = ramp.ramp!
+  const start = ramp.elevation_mm ?? doc.levels.find((l) => l.level === level)?.elevation_mm ?? 0
+  const deg = (Math.atan2(Math.abs(r.end_elevation_mm - start), doc.settings.tile_size_mm) * 180) / Math.PI
+  const at = { level, col: ramp.col, row: ramp.row }
+  const move = (dc: number, dr: number) => {
+    dispatch({ type: 'moveRamp', ...at, toCol: ramp.col + dc, toRow: ramp.row + dr })
+    useMaze.getState().select({ level, tiles: [{ col: ramp.col + dc, row: ramp.row + dr }], victim: null })
+  }
+  const inB = (dc: number, dr: number) => ramp.col + dc >= 0 && ramp.row + dr >= 0 && ramp.col + dc < doc.cols && ramp.row + dr < doc.rows
+  return (
+    <Section title="Ramp / stairs" actions={<Button size="sm" variant="danger" icon={<Trash2 />} onClick={() => dispatch({ type: 'removeRamp', ...at })} data-testid="ramp-remove">Remove</Button>}>
+      <PropRow label="Rises to">
+        <Select size="sm" aria-label="Ramp direction" value={r.direction} options={SIDES.map((x) => ({ value: x, label: SIDE_NAME[x] }))} onChange={(x) => dispatch({ type: 'updateRamp', ...at, direction: x as Side })} />
+      </PropRow>
+      <PropRow label="End height">
+        <NumberField size="sm" aria-label="Ramp end height" value={r.end_elevation_mm} min={0} max={2000} step={5} unit="mm" onChange={(x) => dispatch({ type: 'updateRamp', ...at, end_elevation_mm: x })} />
+      </PropRow>
+      <PropRow label="Incline">
+        <span className={cx(s.mono, 'tnum', deg > MAX_RAMP_DEG && s.bad)} data-testid="ramp-incline">{deg.toFixed(1)} deg{deg > MAX_RAMP_DEG ? ` (max ${MAX_RAMP_DEG})` : ''}</span>
+      </PropRow>
+      <PropRow label="Move">
+        <span className={s.stepper}>
+          {([['N', 0, -1], ['W', -1, 0], ['S', 0, 1], ['E', 1, 0]] as const).map(([sd, dc, dr]) => (
+            <IconButton key={sd} size="sm" variant="default" label={`Move ramp ${SIDE_NAME[sd]}`} icon={sd === 'N' ? <ArrowUp /> : sd === 'S' ? <ArrowDown /> : sd === 'W' ? <ArrowLeft /> : <ArrowRight />} disabled={!inB(dc, dr)} onClick={() => move(dc, dr)} data-testid={`ramp-move-${sd}`} />
+          ))}
+        </span>
+      </PropRow>
+      <p className={s.faint}>The 3D builder has no separate stairs model: stairs load as ramps.</p>
+    </Section>
   )
 }
 
@@ -220,6 +285,15 @@ function MazeProps({ doc }: { doc: MazeDoc }) {
   )
 }
 
+function MazeInspector({ doc }: { doc: MazeDoc }) {
+  return (
+    <>
+      <MazeProps doc={doc} />
+      <GridResize doc={doc} />
+    </>
+  )
+}
+
 /** Right-hand inspector: selection properties and the validation list. */
 export function InspectorPanel() {
   const doc = useMaze(selectDoc)
@@ -229,7 +303,7 @@ export function InspectorPanel() {
   return (
     <aside className={s.panel} aria-label="Inspector" data-testid="maze-inspector">
       <div className={s.scroll}>
-        {victim ? <VictimProps v={victim} /> : sel.tiles.length ? <TileProps doc={doc} level={sel.level} cells={sel.tiles} /> : <MazeProps doc={doc} />}
+        {victim ? <VictimProps v={victim} /> : sel.tiles.length ? <TileProps doc={doc} level={sel.level} cells={sel.tiles} /> : <MazeInspector doc={doc} />}
         <ValidationPanel />
       </div>
     </aside>
