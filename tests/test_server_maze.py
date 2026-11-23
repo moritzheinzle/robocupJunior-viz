@@ -91,8 +91,8 @@ def test_load_doc_export_load_identical(tmp_path: Path) -> None:
     p4 = tmp_path / "s.rcjmaze.json"
     p4.write_text(json.dumps(maze_data_to_rcjmaze_2027(sample)))
     again = load_maze(p4)
-    # victims on walls that do not exist (one in the sample) cannot be written to a wall, so they are dropped
-    assert (again.cols, again.rows) == (sample.cols, sample.rows) and len(again.victims) == len(sample.victims) - 1
+    # the shipped sample has no victims on missing walls, so none are dropped
+    assert (again.cols, again.rows) == (sample.cols, sample.rows) and len(again.victims) == len(sample.victims)
 
 
 def test_export_keeps_ceiling_clearance() -> None:
