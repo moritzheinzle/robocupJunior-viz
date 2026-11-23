@@ -29,6 +29,7 @@ from .arena_api import register_arena
 from .data_api import register_data
 from .data_generate import register_data_generate
 from .datasets_api import register_datasets
+from .benchmark_api import register_benchmark
 from .eval_api import register_eval
 from .eval_debug_api import register_eval_debug
 from .evolve_api import register_evolve
@@ -171,6 +172,7 @@ def create_app(
     register_maze(app, engine, settings, state_dir, allowed_roots)
     register_runs(app, runs, lambda: engine.jobs.io_pool())
     register_eval(app, engine, runs, settings, tabs, allowed_roots)
+    register_benchmark(app, engine, runs, settings, tabs, allowed_roots)
     debug_view = register_eval_debug(app, engine, runs)
     app.state.eval_debug = debug_view
     register_robot(app, robot, engine, runs, tabs)

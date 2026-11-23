@@ -1,0 +1,91 @@
+.screen {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  min-height: 0;
+  min-width: 0;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+.config {
+  display: flex;
+  flex: 0 0 280px;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow: auto;
+}
+
+.results {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: auto;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.check input {
+  accent-color: var(--primary-bg);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.dim {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.problem {
+  color: var(--danger);
+  font-size: var(--text-xs);
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+
+.bannerError {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}

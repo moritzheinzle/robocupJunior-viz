@@ -269,11 +269,15 @@ def _score_victims(
                 lbl_match = det_lbl == gt.type.lower()
             if lbl_match:
                 tp += 1
+            sub_hit: bool | None = None
             if gt.type == "cognitive":
                 sub_tot += 1
-                if exp_sub in det_sub:
+                sub_hit = exp_sub in det_sub
+                if sub_hit:
                     sub_ok += 1
             matches.append({
+                "gt_type": gt.type,
+                "sub_ok": sub_hit,
                 "gt": f"({gt.col},{gt.row}) {gt.wall_side} {gt.type} {exp_sub}",
                 "detected": f"({det['col']},{det['row']}) {det['wall_side']} {det_lbl} {det_sub}".strip(),
                 "status": "MATCH" if lbl_match else "WRONG_TYPE",
@@ -294,6 +298,8 @@ def _score_victims(
                 yaw_map = {"north": math.pi * 0.5, "east": 0.0, "south": -math.pi * 0.5, "west": math.pi}
                 gt_pose = (gx, gy, gz, yaw_map.get(gt.wall_side, 0.0))
             matches.append({
+                "gt_type": gt.type,
+                "sub_ok": None,
                 "gt": f"({gt.col},{gt.row}) {gt.wall_side} {gt.type} {exp_sub}",
                 "detected": "(missed)",
                 "status": "MISSED",
@@ -309,6 +315,8 @@ def _score_victims(
     for di, det in enumerate(mapped_victims):
         if di not in used_det:
             matches.append({
+                "gt_type": "",
+                "sub_ok": None,
                 "gt": "(none)",
                 "detected": f"({det['col']},{det['row']}) {det['wall_side']} {det.get('label', '')} {det.get('sub_label', '')}".strip(),
                 "status": "FALSE_POS",

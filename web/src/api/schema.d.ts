@@ -480,6 +480,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/benchmark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start */
+        post: operations["start_api_benchmark_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/benchmark/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Options */
+        get: operations["options_api_benchmark_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/benchmark/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Result */
+        get: operations["result_api_benchmark__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/data/generate": {
         parameters: {
             query?: never;
@@ -2726,6 +2777,41 @@ export interface components {
             /** Uptime S */
             uptime_s: number;
         };
+        /** BenchmarkAggregate */
+        BenchmarkAggregate: {
+            /** Cells */
+            cells: number;
+            /** Expected */
+            expected: number;
+            f1: components["schemas"]["BenchmarkStat"];
+            /** Fn */
+            fn: number;
+            /** Found */
+            found: number;
+            /** Found Rate */
+            found_rate: number | null;
+            /** Fp */
+            fp: number;
+            /**
+             * Mean Time Found S
+             * @description mean over found victims only; never-found are counted separately
+             */
+            mean_time_found_s?: number | null;
+            /** Never Found */
+            never_found: number;
+            /** Pipeline */
+            pipeline: string;
+            /**
+             * Sub Accuracy
+             * @description pooled over matched cognitive victims; null (n/a) when none matched
+             */
+            sub_accuracy?: number | null;
+            /** Sub Matched */
+            sub_matched: number;
+            /** Tp */
+            tp: number;
+            vision_ms: components["schemas"]["BenchmarkStat"];
+        };
         /**
          * BenchmarkBuild
          * @description Answer of ``POST /api/evolve/benchmarks``: ``job`` is null when the benchmark was already cached (``cached``) or
@@ -2737,6 +2823,63 @@ export interface components {
             /** Cached */
             cached: boolean;
             job?: components["schemas"]["JobInfo"] | null;
+        };
+        /** BenchmarkCell */
+        BenchmarkCell: {
+            /** Expected */
+            expected: number;
+            /** F1 */
+            f1: number;
+            /** Fn */
+            fn: number;
+            /** Found */
+            found: number;
+            /**
+             * Found Rate
+             * @description found / expected; null when the maze has no victims
+             */
+            found_rate?: number | null;
+            /** Fp */
+            fp: number;
+            /** Lighting */
+            lighting: string;
+            /** Map Pct */
+            map_pct: number;
+            /** Maze */
+            maze: string;
+            /**
+             * Mean Time Found S
+             * @description mean over found victims only; null when none found
+             */
+            mean_time_found_s?: number | null;
+            /** Never Found */
+            never_found: number;
+            /** Pipeline */
+            pipeline: string;
+            /** Precision */
+            precision: number;
+            /** Recall */
+            recall: number;
+            /** Sim Time S */
+            sim_time_s: number;
+            /**
+             * Sub Accuracy
+             * @description null (n/a) when no cognitive victim was matched
+             */
+            sub_accuracy?: number | null;
+            /** Sub Correct */
+            sub_correct: number;
+            /**
+             * Sub Matched
+             * @description cognitive victims that were matched (denominator of sub-state accuracy)
+             */
+            sub_matched: number;
+            /** Tp */
+            tp: number;
+            /** Victims */
+            victims: components["schemas"]["BenchmarkVictim"][];
+            /** Vision Ms */
+            vision_ms: number;
         };
         /** BenchmarkInfo */
         BenchmarkInfo: {
@@ -2809,6 +2952,19 @@ export interface components {
          * @enum {string}
          */
         BenchmarkMode: "synthetic" | "pack3d" | "maze";
+        /** BenchmarkOptions */
+        BenchmarkOptions: {
+            /** Lighting */
+            lighting: components["schemas"]["LightingPresetInfo"][];
+            /** Max Cells */
+            max_cells: number;
+            /** Max Lighting */
+            max_lighting: number;
+            /** Max Mazes */
+            max_mazes: number;
+            /** Max Pipelines */
+            max_pipelines: number;
+        };
         /**
          * BenchmarkRequest
          * @description ``POST /api/evolve/benchmarks``. ``maze_sim_s`` only applies to ``maze``. The 3D modes use the live maze,
@@ -2843,6 +2999,26 @@ export interface components {
              */
             seed: number;
         };
+        /** BenchmarkResult */
+        BenchmarkResult: {
+            /** Cells */
+            cells: components["schemas"]["BenchmarkCell"][];
+            /** Leaderboard */
+            leaderboard: components["schemas"]["BenchmarkAggregate"][];
+            /** Lighting */
+            lighting: string[];
+            /** Max Sim S */
+            max_sim_s: number;
+            /** Mazes */
+            mazes: string[];
+            /** Pipelines */
+            pipelines: string[];
+            /**
+             * Run Id
+             * @default
+             */
+            run_id: string;
+        };
         /** BenchmarkSampleInfo */
         BenchmarkSampleInfo: {
             /** Bbox */
@@ -2861,6 +3037,41 @@ export interface components {
              * @default
              */
             meta: string;
+        };
+        /** BenchmarkStat */
+        BenchmarkStat: {
+            /** Mean */
+            mean: number | null;
+            /** N */
+            n: number;
+            /** Std */
+            std: number | null;
+        };
+        /** BenchmarkVictim */
+        BenchmarkVictim: {
+            /** Detected */
+            detected: string;
+            /**
+             * Found
+             * @description correctly reported (type matched)
+             */
+            found: boolean;
+            /** Gt */
+            gt: string;
+            /** Index */
+            index: number;
+            /**
+             * Sub Ok
+             * @description sub-state correct; null when not a cognitive victim or not found
+             */
+            sub_ok?: boolean | null;
+            /**
+             * Time S
+             * @description sim time of the first correct report; null when never found
+             */
+            time_s?: number | null;
+            /** Type */
+            type: string;
         };
         /** BlinkRequest */
         BlinkRequest: {
@@ -5151,6 +5362,15 @@ export interface components {
              */
             size: number;
         };
+        /** LightingPresetInfo */
+        LightingPresetInfo: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** LightingSettings */
         LightingSettings: {
             /**
@@ -5330,6 +5550,40 @@ export interface components {
              * @default
              */
             sub_label: string;
+        };
+        /** MatrixBenchmarkRequest */
+        MatrixBenchmarkRequest: {
+            /**
+             * Cam Hz
+             * @default 12
+             */
+            cam_hz: number;
+            /**
+             * Lighting
+             * @description preset ids from GET /api/benchmark/options
+             */
+            lighting: string[];
+            /**
+             * Max Sim S
+             * @description simulated seconds per cell
+             * @default 120
+             */
+            max_sim_s: number;
+            /**
+             * Mazes
+             * @description maze paths from GET /api/mazes; loaded privately
+             */
+            mazes: string[];
+            /**
+             * Pipelines
+             * @description combo ids / refs as in POST /api/eval (each with its configured model)
+             */
+            pipelines: string[];
+            /**
+             * Speed
+             * @default 0.28
+             */
+            speed: number;
         };
         /** MazeApplyResponse */
         MazeApplyResponse: {
@@ -8886,6 +9140,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_benchmark_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatrixBenchmarkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_api_benchmark_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkOptions"];
+                };
+            };
+        };
+    };
+    result_api_benchmark__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkResult"];
                 };
             };
             /** @description Validation Error */

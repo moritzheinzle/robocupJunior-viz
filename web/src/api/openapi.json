@@ -613,6 +613,103 @@
         "title": "BackendStats",
         "type": "object"
       },
+      "BenchmarkAggregate": {
+        "properties": {
+          "cells": {
+            "title": "Cells",
+            "type": "integer"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "integer"
+          },
+          "f1": {
+            "$ref": "#/components/schemas/BenchmarkStat"
+          },
+          "fn": {
+            "title": "Fn",
+            "type": "integer"
+          },
+          "found": {
+            "title": "Found",
+            "type": "integer"
+          },
+          "found_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found Rate"
+          },
+          "fp": {
+            "title": "Fp",
+            "type": "integer"
+          },
+          "mean_time_found_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "mean over found victims only; never-found are counted separately",
+            "title": "Mean Time Found S"
+          },
+          "never_found": {
+            "title": "Never Found",
+            "type": "integer"
+          },
+          "pipeline": {
+            "title": "Pipeline",
+            "type": "string"
+          },
+          "sub_accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "pooled over matched cognitive victims; null (n/a) when none matched",
+            "title": "Sub Accuracy"
+          },
+          "sub_matched": {
+            "title": "Sub Matched",
+            "type": "integer"
+          },
+          "tp": {
+            "title": "Tp",
+            "type": "integer"
+          },
+          "vision_ms": {
+            "$ref": "#/components/schemas/BenchmarkStat"
+          }
+        },
+        "required": [
+          "pipeline",
+          "cells",
+          "f1",
+          "vision_ms",
+          "tp",
+          "fp",
+          "fn",
+          "sub_matched",
+          "found_rate",
+          "found",
+          "expected",
+          "never_found"
+        ],
+        "title": "BenchmarkAggregate",
+        "type": "object"
+      },
       "BenchmarkBuild": {
         "description": "Answer of ``POST /api/evolve/benchmarks``: ``job`` is null when the benchmark was already cached (``cached``) or\nan identical build is already running (then ``job`` is that job).",
         "properties": {
@@ -640,6 +737,144 @@
           "cached"
         ],
         "title": "BenchmarkBuild",
+        "type": "object"
+      },
+      "BenchmarkCell": {
+        "properties": {
+          "expected": {
+            "title": "Expected",
+            "type": "integer"
+          },
+          "f1": {
+            "title": "F1",
+            "type": "number"
+          },
+          "fn": {
+            "title": "Fn",
+            "type": "integer"
+          },
+          "found": {
+            "title": "Found",
+            "type": "integer"
+          },
+          "found_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "found / expected; null when the maze has no victims",
+            "title": "Found Rate"
+          },
+          "fp": {
+            "title": "Fp",
+            "type": "integer"
+          },
+          "lighting": {
+            "title": "Lighting",
+            "type": "string"
+          },
+          "map_pct": {
+            "title": "Map Pct",
+            "type": "number"
+          },
+          "maze": {
+            "title": "Maze",
+            "type": "string"
+          },
+          "mean_time_found_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "mean over found victims only; null when none found",
+            "title": "Mean Time Found S"
+          },
+          "never_found": {
+            "title": "Never Found",
+            "type": "integer"
+          },
+          "pipeline": {
+            "title": "Pipeline",
+            "type": "string"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "number"
+          },
+          "recall": {
+            "title": "Recall",
+            "type": "number"
+          },
+          "sim_time_s": {
+            "title": "Sim Time S",
+            "type": "number"
+          },
+          "sub_accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null (n/a) when no cognitive victim was matched",
+            "title": "Sub Accuracy"
+          },
+          "sub_correct": {
+            "title": "Sub Correct",
+            "type": "integer"
+          },
+          "sub_matched": {
+            "description": "cognitive victims that were matched (denominator of sub-state accuracy)",
+            "title": "Sub Matched",
+            "type": "integer"
+          },
+          "tp": {
+            "title": "Tp",
+            "type": "integer"
+          },
+          "victims": {
+            "items": {
+              "$ref": "#/components/schemas/BenchmarkVictim"
+            },
+            "title": "Victims",
+            "type": "array"
+          },
+          "vision_ms": {
+            "title": "Vision Ms",
+            "type": "number"
+          }
+        },
+        "required": [
+          "pipeline",
+          "maze",
+          "lighting",
+          "tp",
+          "fp",
+          "fn",
+          "expected",
+          "precision",
+          "recall",
+          "f1",
+          "sub_correct",
+          "sub_matched",
+          "found",
+          "never_found",
+          "vision_ms",
+          "sim_time_s",
+          "map_pct",
+          "victims"
+        ],
+        "title": "BenchmarkCell",
         "type": "object"
       },
       "BenchmarkInfo": {
@@ -772,6 +1007,42 @@
         "title": "BenchmarkMode",
         "type": "string"
       },
+      "BenchmarkOptions": {
+        "properties": {
+          "lighting": {
+            "items": {
+              "$ref": "#/components/schemas/LightingPresetInfo"
+            },
+            "title": "Lighting",
+            "type": "array"
+          },
+          "max_cells": {
+            "title": "Max Cells",
+            "type": "integer"
+          },
+          "max_lighting": {
+            "title": "Max Lighting",
+            "type": "integer"
+          },
+          "max_mazes": {
+            "title": "Max Mazes",
+            "type": "integer"
+          },
+          "max_pipelines": {
+            "title": "Max Pipelines",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lighting",
+          "max_cells",
+          "max_pipelines",
+          "max_mazes",
+          "max_lighting"
+        ],
+        "title": "BenchmarkOptions",
+        "type": "object"
+      },
       "BenchmarkRequest": {
         "additionalProperties": false,
         "description": "``POST /api/evolve/benchmarks``. ``maze_sim_s`` only applies to ``maze``. The 3D modes use the live maze,\nlighting and lens: those are part of the cache key.",
@@ -821,6 +1092,64 @@
         "title": "BenchmarkRequest",
         "type": "object"
       },
+      "BenchmarkResult": {
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/BenchmarkCell"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "leaderboard": {
+            "items": {
+              "$ref": "#/components/schemas/BenchmarkAggregate"
+            },
+            "title": "Leaderboard",
+            "type": "array"
+          },
+          "lighting": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lighting",
+            "type": "array"
+          },
+          "max_sim_s": {
+            "title": "Max Sim S",
+            "type": "number"
+          },
+          "mazes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Mazes",
+            "type": "array"
+          },
+          "pipelines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pipelines",
+            "type": "array"
+          },
+          "run_id": {
+            "default": "",
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pipelines",
+          "mazes",
+          "lighting",
+          "max_sim_s",
+          "leaderboard",
+          "cells"
+        ],
+        "title": "BenchmarkResult",
+        "type": "object"
+      },
       "BenchmarkSampleInfo": {
         "properties": {
           "bbox": {
@@ -861,6 +1190,101 @@
           "label"
         ],
         "title": "BenchmarkSampleInfo",
+        "type": "object"
+      },
+      "BenchmarkStat": {
+        "properties": {
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "std": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Std"
+          }
+        },
+        "required": [
+          "mean",
+          "std",
+          "n"
+        ],
+        "title": "BenchmarkStat",
+        "type": "object"
+      },
+      "BenchmarkVictim": {
+        "properties": {
+          "detected": {
+            "title": "Detected",
+            "type": "string"
+          },
+          "found": {
+            "description": "correctly reported (type matched)",
+            "title": "Found",
+            "type": "boolean"
+          },
+          "gt": {
+            "title": "Gt",
+            "type": "string"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "sub_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "sub-state correct; null when not a cognitive victim or not found",
+            "title": "Sub Ok"
+          },
+          "time_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "sim time of the first correct report; null when never found",
+            "title": "Time S"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "gt",
+          "type",
+          "found",
+          "detected"
+        ],
+        "title": "BenchmarkVictim",
         "type": "object"
       },
       "BlinkRequest": {
@@ -5508,6 +5932,29 @@
         "title": "LightSettings",
         "type": "object"
       },
+      "LightingPresetInfo": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description"
+        ],
+        "title": "LightingPresetInfo",
+        "type": "object"
+      },
       "LightingSettings": {
         "properties": {
           "arena_quality": {
@@ -5811,6 +6258,69 @@
           "cam"
         ],
         "title": "MappedVictim",
+        "type": "object"
+      },
+      "MatrixBenchmarkRequest": {
+        "properties": {
+          "cam_hz": {
+            "default": 12.0,
+            "maximum": 120.0,
+            "minimum": 1.0,
+            "title": "Cam Hz",
+            "type": "number"
+          },
+          "lighting": {
+            "description": "preset ids from GET /api/benchmark/options",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Lighting",
+            "type": "array"
+          },
+          "max_sim_s": {
+            "default": 120.0,
+            "description": "simulated seconds per cell",
+            "maximum": 600.0,
+            "minimum": 2.0,
+            "title": "Max Sim S",
+            "type": "number"
+          },
+          "mazes": {
+            "description": "maze paths from GET /api/mazes; loaded privately",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Mazes",
+            "type": "array"
+          },
+          "pipelines": {
+            "description": "combo ids / refs as in POST /api/eval (each with its configured model)",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Pipelines",
+            "type": "array"
+          },
+          "speed": {
+            "default": 0.28,
+            "maximum": 0.6,
+            "minimum": 0.1,
+            "title": "Speed",
+            "type": "number"
+          }
+        },
+        "required": [
+          "pipelines",
+          "mazes",
+          "lighting"
+        ],
+        "title": "MatrixBenchmarkRequest",
         "type": "object"
       },
       "MazeApplyResponse": {
@@ -12917,6 +13427,101 @@
           }
         },
         "summary": "Get Arena Vision Event Image"
+      }
+    },
+    "/api/benchmark": {
+      "post": {
+        "operationId": "start_api_benchmark_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatrixBenchmarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start"
+      }
+    },
+    "/api/benchmark/options": {
+      "get": {
+        "operationId": "options_api_benchmark_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Options"
+      }
+    },
+    "/api/benchmark/{run_id}": {
+      "get": {
+        "operationId": "result_api_benchmark__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Result"
       }
     },
     "/api/data/generate": {

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { toggleSelected } from './model'
 
-export const KNOWN_KINDS = ['dataset', 'train', 'eval', 'evolve', 'deploy']
+export const KNOWN_KINDS = ['dataset', 'train', 'eval', 'evolve', 'deploy', 'benchmark']
 
 interface RunsUi {
   /** Runs ticked for compare, in the order they were ticked (that order is the line style order). */
