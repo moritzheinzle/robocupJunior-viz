@@ -4098,8 +4098,8 @@
           },
           "fov_deg": {
             "default": 160.0,
-            "maximum": 190.0,
-            "minimum": 100.0,
+            "maximum": 200.0,
+            "minimum": 60.0,
             "step": 0.5,
             "title": "Fov Deg",
             "type": "number",

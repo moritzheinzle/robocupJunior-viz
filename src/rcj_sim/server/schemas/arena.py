@@ -166,7 +166,8 @@ LIGHTING_ATTR_MAP = {"show_fixtures": "show_light_fixtures"}
 
 
 class LensSettings(_Dto):
-    fov_deg: float = Field(160.0, ge=100.0, le=190.0, json_schema_extra=_ui(0.5, "deg"))
+    # Same range as calibration results: the real CM5 lens calibrates to about 93 deg in this convention.
+    fov_deg: float = Field(160.0, ge=60.0, le=200.0, json_schema_extra=_ui(0.5, "deg"))
     k1: float = Field(-0.042, ge=-0.25, le=0.25, json_schema_extra=_ui(0.0005))
     k2: float = Field(0.012, ge=-0.10, le=0.10, json_schema_extra=_ui(0.0005))
     k3: float = Field(-0.004, ge=-0.05, le=0.05, json_schema_extra=_ui(0.0005))
