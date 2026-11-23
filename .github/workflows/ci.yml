@@ -63,7 +63,7 @@ jobs:
           uv run --no-project --python 3.13 \
             --with pytest --with numpy --with pillow --with fastapi \
             --with httpx --with pydantic --with opencv-python-headless \
-            pytest -q \
+            pytest -q --noconftest \
               tests/test_overlay_geometry.py \
               tests/test_maze_and_robot.py \
               tests/test_maze_rules.py \
