@@ -45,6 +45,7 @@ def main() -> None:
     p.add_argument("--state-dir", type=Path, required=True)
     p.add_argument("--runs-dir", type=Path, required=True)
     p.add_argument("--maze", type=Path, default=ROOT / "assets" / "sample_maze.json")
+    p.add_argument("--no-browser", action="store_true", help="accepted for CLI parity; this fake server never opens a browser")
     args = p.parse_args()
 
     saved = args.state_dir / "settings.json"
@@ -229,7 +230,7 @@ def main() -> None:
     sock = socket.socket()
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind(("127.0.0.1", args.port))
-    print(f"rcj-sim-web listening on http://127.0.0.1:{sock.getsockname()[1]}", flush=True)
+    print(f"rcj-sim listening on http://127.0.0.1:{sock.getsockname()[1]}", flush=True)
     uvicorn.Server(uvicorn.Config(app, log_level="warning")).run(sockets=[sock])
     cm5.stop()
 

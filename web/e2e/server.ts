@@ -1,4 +1,4 @@
-// Starts the real Python server (`rcj-sim-web --port 0`) on a free port with a throwaway state dir and the sample maze.
+// Starts the real Python server (`rcj-sim --port 0`) on a free port with a throwaway state dir and the sample maze.
 // It serves the built web/dist, so run `npm run build` first. Used by the Playwright specs and by e2e/shots.mjs.
 // Keep this file to erasable TypeScript syntax: Node runs it directly (type stripping).
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -23,8 +23,8 @@ export async function startServer(opts: { maze?: string; timeoutMs?: number; /**
   }
   const dir = mkdtempSync(join(tmpdir(), 'rcj-e2e-'))
   if (opts.seed) opts.seed(join(dir, 'runs'))
-  const common = ['--port', '0', '--state-dir', join(dir, 'state'), '--runs-dir', join(dir, 'runs'), '--maze', opts.maze ?? 'assets/sample_maze.json']
-  const proc: ChildProcess = spawn('uv', opts.fakeRobot ? ['run', 'python', 'web/e2e/fake_robot_server.py', ...common] : ['run', 'rcj-sim-web', ...common], {
+  const common = ['--no-browser', '--port', '0', '--state-dir', join(dir, 'state'), '--runs-dir', join(dir, 'runs'), '--maze', opts.maze ?? 'assets/sample_maze.json']
+  const proc: ChildProcess = spawn('uv', opts.fakeRobot ? ['run', 'python', 'web/e2e/fake_robot_server.py', ...common] : ['run', 'rcj-sim', ...common], {
     cwd: repoRoot,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: opts.fakeRobot ? { ...process.env, RCJ_E2E_FAKE_ROBOT: '1' } : process.env,
@@ -35,7 +35,7 @@ export async function startServer(opts: { maze?: string; timeoutMs?: number; /**
     exited = true
   })
   const url = await new Promise<string>((resolveUrl, reject) => {
-    const timer = setTimeout(() => reject(new Error(`rcj-sim-web did not print its port in time:\n${log}`)), opts.timeoutMs ?? 120_000)
+    const timer = setTimeout(() => reject(new Error(`rcj-sim did not print its port in time:\n${log}`)), opts.timeoutMs ?? 120_000)
     const onData = (d: Buffer) => {
       log += d.toString()
       const m = /listening on (http:\/\/\S+)/.exec(log)
@@ -50,7 +50,7 @@ export async function startServer(opts: { maze?: string; timeoutMs?: number; /**
     })
     proc.on('exit', (code) => {
       clearTimeout(timer)
-      reject(new Error(`rcj-sim-web exited early (${code}):\n${log}`))
+      reject(new Error(`rcj-sim exited early (${code}):\n${log}`))
     })
   })
   // uvicorn runs the lifespan (engine start: GL context, textures) before it accepts connections.
@@ -61,8 +61,8 @@ export async function startServer(opts: { maze?: string; timeoutMs?: number; /**
     } catch {
       /* not up yet */
     }
-    if (exited) throw new Error(`rcj-sim-web died during startup:\n${log}`)
-    if (Date.now() > deadline) throw new Error(`rcj-sim-web did not become ready:\n${log}`)
+    if (exited) throw new Error(`rcj-sim died during startup:\n${log}`)
+    if (Date.now() > deadline) throw new Error(`rcj-sim did not become ready:\n${log}`)
     await new Promise((r) => setTimeout(r, 200))
   }
   return {
