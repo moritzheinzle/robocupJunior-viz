@@ -465,7 +465,7 @@ test('palette navigation and the section hotkeys', async ({ page }) => {
   await expect.poll(async () => (await ssh()).some((c) => c.text.includes('pidof'))).toBe(true)
 })
 
-test('calibration: From folder runs offline without a robot connection and does not apply', async ({ page }) => {
+test('calibration: From folder runs offline without a robot connection and does not apply @heavy', async ({ page }) => {
   await page.goto(u('/robot/overview'))
   await page.getByRole('tab', { name: 'Calibrate' }).click()
   const lensBefore = (await api<{ arena: { lens: { fov_deg: number } } }>(server.url, 'GET', '/api/settings')).data.arena.lens.fov_deg

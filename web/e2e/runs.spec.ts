@@ -218,7 +218,7 @@ test('delete: a run deleted elsewhere is handled (detail view and the delete req
   await expect(page.getByText('This run was already deleted')).toBeVisible()
 })
 
-test('live: a running run streams metrics, cannot be deleted, and new runs arrive without moving the list', async ({ page }) => {
+test('live: a running run streams metrics, cannot be deleted, and new runs arrive without moving the list @heavy', async ({ page }) => {
   test.setTimeout(240_000)
   const job = await startTinyTraining(server.url, 120)
   await page.goto(u('/runs?kind=train'))

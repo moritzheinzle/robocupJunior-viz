@@ -21,7 +21,7 @@ async function setSeconds(page: Page, seconds: string) {
   await f.press('Enter')
 }
 
-test('live map while running, final map afterwards and after a reload', async ({ arena: page, request }) => {
+test('live map while running, final map afterwards and after a reload @heavy', async ({ arena: page, request }) => {
   await resetEvalSettings(request)
   const drawer = await openDrawer(page)
   await drawer.getByRole('button', { name: 'None', exact: true }).click()
@@ -105,7 +105,7 @@ test('add a pipeline file and the active tab; unsafe paths are rejected; the lis
   expect(s2.eval.extra_combos).toHaveLength(1)
 })
 
-test('an evaluated tab is a snapshot: editing the tab during the run does not change the run', async ({ arena: page, request }) => {
+test('an evaluated tab is a snapshot: editing the tab during the run does not change the run @heavy', async ({ arena: page, request }) => {
   await resetEvalSettings(request)
   const tabs = await (await request.get('/api/vision/tabs')).json()
   const tabId = tabs.active as string
@@ -145,7 +145,7 @@ test('an evaluated tab is a snapshot: editing the tab during the run does not ch
   await request.put(`/api/vision/tabs/${tabId}/graph`, { data: { graph: g2, base_rev: cur.rev } })
 })
 
-test('legacy localStorage form values move into the settings once, without overwriting saved ones', async ({ page, request }) => {
+test('legacy localStorage form values move into the settings once, without overwriting saved ones @heavy', async ({ page, request }) => {
   await resetEvalSettings(request)
   await page.goto('/')
   await page.evaluate(() => localStorage.setItem('rcj.arena.eval', JSON.stringify({ open: true, selected: ['p5-canny-convexhull'], maxSimS: 33, speed: 0.3, camHz: 20 })))
