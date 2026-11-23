@@ -6,7 +6,9 @@ import base64
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import socket
 import threading
+from collections.abc import Callable
 from typing import Any
 
 import cv2
@@ -23,6 +25,7 @@ class LiveRunState:
     left_cam_seq: int = 0
     right_cam_seq: int = 0
     packet_count: int = 0
+    pose_seq: int = 0  # bumped on every accepted pose POST (lets a consumer detect a fresh pose cheaply)
 
     def get_latest_frames_if_new(
         self,
@@ -60,12 +63,48 @@ class LiveRunState:
             }
 
 
+class _TrackingServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer that remembers open client sockets so ``stop`` can abort stalled ones at once."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        self._conns: set[socket.socket] = set()
+        self._conns_lock = threading.Lock()
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        with self._conns_lock:
+            self._conns.add(request)
+        super().process_request(request, client_address)
+
+    def shutdown_request(self, request: Any) -> None:
+        with self._conns_lock:
+            self._conns.discard(request)
+        super().shutdown_request(request)
+
+    def abort_connections(self) -> None:
+        with self._conns_lock:
+            conns = list(self._conns)
+        for c in conns:
+            try:
+                c.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
 class LiveRunServer:
     """Background ThreadingHTTPServer receiving live robot telemetry and camera frames."""
 
-    def __init__(self, host: str = "127.0.0.1", port: int = 8765, request_timeout: float = 5.0) -> None:
+    def __init__(
+        self,
+        host: str = "127.0.0.1",
+        port: int = 8765,
+        request_timeout: float = 5.0,
+        on_update: Callable[[], None] | None = None,
+    ) -> None:
         self.host = host
         self.port = port
+        # Called (best effort, never raises) after every accepted POST, e.g. to wake a consumer loop.
+        self.on_update = on_update
         self.request_timeout = float(request_timeout)
         self.state = LiveRunState()
         self._server: ThreadingHTTPServer | None = None
@@ -80,6 +119,7 @@ class LiveRunServer:
             return self.port
         state = self.state
         req_timeout = self.request_timeout
+        owner = self
 
         class Handler(BaseHTTPRequestHandler):
             timeout = req_timeout
@@ -119,8 +159,10 @@ class LiveRunServer:
                             raise ValueError("pose must be a JSON object")
                         with state.lock:
                             state.pose = data
+                            state.pose_seq += 1
                             state.packet_count += 1
                         self._send_json(200, {"ok": True})
+                        owner._notify()
                         return
 
                     if self.path == "/api/run/tiles":
@@ -135,6 +177,7 @@ class LiveRunServer:
                             state.packet_count += 1
                             total_t = len(state.discovered_tiles)
                         self._send_json(200, {"ok": True, "total_tiles": total_t})
+                        owner._notify()
                         return
 
                     if self.path in ("/api/run/cam/left", "/api/run/cam/right"):
@@ -157,6 +200,7 @@ class LiveRunServer:
                                 state.right_cam_seq += 1
                             state.packet_count += 1
                         self._send_json(200, {"ok": True, "shape": list(bgr.shape)})
+                        owner._notify()
                         return
                 except Exception as exc:
                     self._send_json(400, {"error": str(exc)})
@@ -164,14 +208,23 @@ class LiveRunServer:
 
                 self._send_json(404, {"error": "unknown endpoint"})
 
-        self._server = ThreadingHTTPServer((self.host, self.port), Handler)
+        self._server = _TrackingServer((self.host, self.port), Handler)
         self.port = int(self._server.server_address[1])
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
         return self.port
 
+    def _notify(self) -> None:
+        cb = self.on_update
+        if cb is not None:
+            try:
+                cb()
+            except Exception:  # noqa: BLE001 - a consumer hook must never break the HTTP reply
+                pass
+
     def stop(self) -> None:
         if self._server is not None:
+            self._server.abort_connections()  # unblock handlers stuck on a stalled client
             self._server.shutdown()
             self._server.server_close()
             if self._thread is not None:
