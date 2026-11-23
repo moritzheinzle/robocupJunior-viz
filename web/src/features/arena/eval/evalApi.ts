@@ -5,9 +5,12 @@ import type { components } from '../../../api/client'
 import { queryClient } from '../../../api/queryClient'
 import { isActive, type JobInfo } from '../../jobs/jobs'
 import { artifactUrl, rowsFromMetrics, victimsFromResult } from './model'
-import { useEvalUi, type EvalConfig } from './evalStore'
+import { settingsQuery } from '../../../api/queries/settings'
+import { fromSettings, setEvalConfig, type EvalConfig } from './evalStore'
+import type { EvalMapData } from './mapModel'
 
 export type ComboInfo = components['schemas']['EvalComboInfo']
+export type EvalMapModel = EvalMapData
 export type RunRecord = components['schemas']['RunRecord']
 
 export const combosQuery = {
@@ -61,6 +64,68 @@ export const useComboVictims = (runId: string | null, slug: string | null) =>
     },
   })
 
+/** Live SLAM map of the running evaluation (server throttles it to ~2/s); null when nothing runs. */
+export const useLiveMap = (running: boolean) =>
+  useQuery({
+    queryKey: ['eval', 'live'] as const,
+    enabled: running,
+    staleTime: 0,
+    refetchInterval: running ? 600 : false,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/eval/live')
+      if (error) throw new Error('failed to load the live map')
+      return (data ?? null) as EvalMapModel | null
+    },
+  })
+
+/** Final map of one combo (`combos/<slug>/map.json`); null for runs recorded before maps existed. */
+export const useFinalMap = (runId: string | null, slug: string | null) =>
+  useQuery({
+    queryKey: ['eval', 'map', runId, slug] as const,
+    enabled: !!runId && !!slug,
+    staleTime: Infinity,
+    queryFn: async () => {
+      const res = await fetch(artifactUrl(runId!, `combos/${slug}/map.json`))
+      if (res.status === 404) return null
+      if (!res.ok) throw new Error('could not load the map')
+      return (await res.json()) as EvalMapModel
+    },
+  })
+
+/** Add a `file:<path>` or `tab:<id>` combo: the server validates it first (allowed roots, tab exists). */
+export async function addCombo(ref: string): Promise<boolean> {
+  const { data, error } = await api.POST('/api/eval/combos/check', { body: { ref } })
+  if (error || !data) {
+    toast.error(errText(error, 'Could not add the pipeline'))
+    return false
+  }
+  const cur = fromSettings((await queryClient.fetchQuery(settingsQuery)).eval)
+  if (!cur.extra.includes(data.id)) await setEvalConfig({ extra: [...cur.extra, data.id] })
+  await queryClient.invalidateQueries({ queryKey: ['eval', 'combos'] })
+  // new combos start selected, like ImGui
+  const all = await queryClient.fetchQuery(combosQuery)
+  const sel = effectiveSelection(cur, all)
+  if (!sel.includes(data.id)) await setEvalConfig({ selected: [...sel, data.id] })
+  return true
+}
+
+export async function removeCombo(id: string): Promise<void> {
+  const cur = fromSettings((await queryClient.fetchQuery(settingsQuery)).eval)
+  await setEvalConfig({ extra: cur.extra.filter((x) => x !== id) })
+  if (cur.selected) await setEvalConfig({ selected: cur.selected.filter((x) => x !== id) })
+  await queryClient.invalidateQueries({ queryKey: ['eval', 'combos'] })
+}
+
+/** Add the active Vision tab: its graph is snapshotted when the evaluation starts, not now. */
+export async function addActiveTab(): Promise<boolean> {
+  const { data } = await api.GET('/api/vision/tabs')
+  if (!data?.active) {
+    toast.error('No active Vision tab')
+    return false
+  }
+  return addCombo(`tab:${data.active}`)
+}
+
 /** The running eval job, if any (any client may have started it). */
 export const activeEvalJob = (jobs: readonly JobInfo[]): JobInfo | undefined => jobs.find((j) => j.kind === 'eval' && isActive(j))
 
@@ -84,7 +149,7 @@ export function effectiveSelection(cfg: Pick<EvalConfig, 'selected'>, combos: re
 }
 
 export async function startEval(): Promise<boolean> {
-  const cfg = useEvalUi.getState()
+  const cfg = fromSettings((await queryClient.fetchQuery(settingsQuery)).eval)
   const combos = await queryClient.fetchQuery(combosQuery)
   const sel = effectiveSelection(cfg, combos)
   if (!sel.length) {

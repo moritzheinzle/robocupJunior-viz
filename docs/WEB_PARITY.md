@@ -111,11 +111,11 @@ Line numbers: ImGui `path:line` are relative to `src/rcj_sim/ui/`; web `path:lin
 | Eval: Max Time, Speed | eval_panel.py:39-40 | `arena/eval/EvalDrawer.tsx:34` (Time, m/s; default 120 s as in ImGui) | done | read, e2e `eval.spec.ts` |
 | Eval: Cam rate | n/a | Hz field (web only) | new | read |
 | Eval: Run / Stop + progress | eval_panel.py:42-51 | `EvalDrawer.tsx:34` -> `POST /api/eval`, job cancel | done | read, e2e |
-| Eval: "+ File", pipeline file combos | eval_panel.py:55-64 | file combos listed from `GET /api/eval/combos`, but no way to add an arbitrary file | gap (G6) | read |
-| Eval: "+ Active Vision" combo | eval_panel.py:65-75 | none (#36) | gap (G6) | read |
+| Eval: "+ File", pipeline file combos | eval_panel.py:55-64 | file combos `file:<path>` restricted to allowed roots | done (#83) | read, e2e `eval-map.spec.ts` |
+| Eval: "+ Active Vision" combo | eval_panel.py:65-75 | none (#36) | done (#83) | read, e2e `eval-map.spec.ts` |
 | Eval: All / None, per-combo checkboxes | eval_panel.py:77-87 | `EvalDrawer.tsx:51-65` | done | read, e2e |
 | Eval: results table (F1, TP/FP/FN, Map %, Vis ms, Speed) + select | eval_panel.py:99-119 | `EvalDrawer.tsx:23` sortable table, selectable | done | read, e2e |
-| Eval: live map while running, final map, tile GT vs ToF walls | eval_panel.py:125-159 | none (results show numbers and victim snapshots only) | gap (G3) | read |
+| Eval: live map while running, final map, tile GT vs ToF walls | eval_panel.py:125-159 | Map tab in the eval drawer: live (throttled) and final map from the run artifact, tile GT vs ToF walls | done (#83) | read, e2e `eval-map.spec.ts` |
 | Eval: victim table (Expected / Detected / Status) | eval_panel.py:172-192 | `EvalDrawer.tsx:108` | done | read, e2e |
 | Eval: Load replay in 3D | eval_panel.py:169 | `EvalDrawer.tsx:120` -> `/api/arena/replay/from-run` | done | read, e2e |
 | Eval: Jump to 3D pose | eval_panel.py:199 | `EvalDrawer.tsx:148` -> `/api/arena/robot/pose` | done | read, e2e |
@@ -265,13 +265,13 @@ Most important first. Size: S < 60 lines, M < 250, L more.
 |---|---|---|---|
 | G1 | ~~Live HTTP API is not reachable with the web server.~~ **Done (#79).** `rcj-sim-web --live-api [--live-api-port 8765]` serves `/api/health` and `/api/run/{pose,tiles,cam/*}` on 127.0.0.1 (off by default, no host option). Handlers only write `LiveRunState`; the engine thread applies the external pose in `step_sim`. A port conflict is logged and the web server keeps running. External cam frames are stored and served on `/api/health` but are not yet a Vision source (see G2). | done | none |
 | G2 | ~~Vision sources: CM5, external API cams and Live dual cams.~~ **Done (#81).** `cm5` is the ImGui "CM5 Cam Left" (raw frame of the Calibration server, `calib` endpoint), `cm5.stream` the annotated frame of the Vision streamer. `external.left/right/dual` read `LiveRunState` (only with `--live-api`), `sim.dual` is the ImGui "Live Dual Cams". Dual sources run the graph per camera and show left \| right. Choosing a source never connects the robot or starts the Live API; a source that is not live (unavailable or no frame for 3 s) says why and what to do, is veiled in the preview and is not evaluated. | done | none |
-| G3 | Eval has no live/final SLAM map with ground-truth vs ToF walls per tile. | M | Add a map pane to the eval drawer reusing `MapView` with the run's `visited/discovered_walls` artifact. Owner decides whether it is worth the space |
+| G3 | ~~Eval has no live/final SLAM map with ground-truth vs ToF walls per tile.~~ **Done (#83).** | done | none |
 | G4 | No auto-apply of 2D edits to 3D (ImGui default: live sync on). | S | Debounced "Auto-apply" switch in the Maze status bar calling `applyToArena`. Needs an owner decision: each apply rebuilds the scene |
 | G5 | Offline fisheye calibration from a folder of checkerboard images (Lens tab). | M | Job calling `calibrate_fisheye_from_checkerboards`, button in Calibrate tab. Recommend skipping unless the folder workflow is still used |
-| G6 | Eval: add a pipeline file or the active Vision tab as a combo (#36, also its "active vision graph" combo item). | M | Combo kinds `file:<path>` and `tab:<id>` in `eval_job.resolve_combos` plus two buttons |
+| G6 | ~~Eval: add a pipeline file or the active Vision tab as a combo (#36, also its "active vision graph" combo item).~~ **Done (#83).** | done | none |
 | G7 | Maze editor: grid resize and editable stairs (#36). | L | Own issue |
 | G8 | Maze: checkpoint is only the silver surface, no separate marker (#36). | M | Revisit with the rules; asset format change |
 | G9 | Arena Drive tab does not show the numeric pose / yaw line. | S | Add one mono line from `arena.state.pose` |
 | G10 | Shipped assets `sample_maze.json` and `practice-2027.rcjmaze.json` fail validation (#36). | S | Left unchanged on purpose; needs an owner decision on the right fix |
 | G11 | Web bundle is 1.39 MB (#36): `openapi.json` imported whole, no code splitting. | M | `React.lazy` per section and a trimmed schema import |
-| G12 | Eval form values live in localStorage, not a settings section (#36). | S | `eval` section in `AppSettings` (server change, regenerate API types) |
+| G12 | ~~Eval form values live in localStorage, not a settings section (#36).~~ **Done (#83).** | done | none |

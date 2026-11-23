@@ -17,7 +17,7 @@ import { useArena, type ViewMode } from './arenaStore'
 import { CamStrip } from './CamStrip'
 import { registerEvalCommands } from './eval/commands'
 import { EvalDrawer } from './eval/EvalDrawer'
-import { useEvalUi } from './eval/evalStore'
+import { useEvalMigration, useEvalUi } from './eval/evalStore'
 import { Inspector } from './inspector/Inspector'
 import { MapView } from './map/MapView'
 import { ReplayBar } from './ReplayBar'
@@ -111,6 +111,7 @@ export function Arena() {
   const cams = useArena((a) => a.cams)
   const inspector = useUi((u) => u.rightPanel)
   const evalOpen = useEvalUi((e) => e.open)
+  useEvalMigration()
   const latency = useLatency((l) => l.avg)
   const auto = state?.nav.auto ?? false
 
