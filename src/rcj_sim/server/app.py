@@ -30,6 +30,7 @@ from .data_api import register_data
 from .data_generate import register_data_generate
 from .datasets_api import register_datasets
 from .eval_api import register_eval
+from .eval_debug_api import register_eval_debug
 from .evolve_api import register_evolve
 from .tester_api import register_tester
 from .train_api import register_train
@@ -100,6 +101,7 @@ def create_app(
         finally:
             if live is not None:
                 live.stop()  # before the engine stops: no handler outlives the loop it feeds
+            debug_view.shutdown()  # frees its private GL scene while the engine still runs
             robot.close()  # pollers first: they push into the engine's stream hub
             if manage_engine:
                 engine.stop()
@@ -167,6 +169,8 @@ def create_app(
     register_maze(app, engine, settings, state_dir, allowed_roots)
     register_runs(app, runs, lambda: engine.jobs.io_pool())
     register_eval(app, engine, runs, settings, tabs, allowed_roots)
+    debug_view = register_eval_debug(app, engine, runs)
+    app.state.eval_debug = debug_view
     register_robot(app, robot, engine, runs, tabs)
     register_spa(app, web_dist if web_dist is not None else WEB_DIST)
     return app

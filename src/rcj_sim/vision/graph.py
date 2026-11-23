@@ -45,6 +45,9 @@ class VisionGraph:
         self._last_eval_opts: tuple[bool, int | None, bool] | None = None
         self._last_output_bgr: np.ndarray | None = None
         self.last_detection: tuple[str, float] | None = None
+        # Debug hook (eval debug view): when set, ``evaluate`` keeps its pin values in ``last_pin_values``.
+        self.keep_pin_values: bool = False
+        self.last_pin_values: dict[int, Any] | None = None
 
     def mark_dirty(self) -> None:
         self.graph_version += 1
@@ -254,6 +257,7 @@ class VisionGraph:
         self.last_rois.clear()
         self.last_undistort.clear()
         self.last_detection = None
+        self.last_pin_values = pin_values if self.keep_pin_values else None
 
         topo_order, in_map = self._ensure_topo_cache()
         ctx = EvalContext(
@@ -301,21 +305,30 @@ class VisionGraph:
         self._last_output_bgr = out_bgr
         return out_bgr
 
+    def _source_transforms(self, topo_order: list[int]) -> list[Any]:
+        """Undistort transforms between the raw frame and the ``find_contours`` input (latest evaluate)."""
+        if not self.last_undistort:
+            return []
+        upstream: set[int] = set()
+        stack = [nid for nid, n in self.nodes.items() if n.op == "find_contours"]
+        while stack:
+            nid = stack.pop()
+            for lk in self.links.values():
+                if lk.dst_node == nid and lk.src_node not in upstream:
+                    upstream.add(lk.src_node)
+                    stack.append(lk.src_node)
+        return [self.last_undistort[n] for n in reversed(topo_order) if n in upstream and n in self.last_undistort]
+
+    def source_box(self, bbox: Any, width: int, height: int) -> tuple[int, int, int, int]:
+        """Map a pipeline-space box (as produced by ``find_contours``) to raw-frame pixels (latest evaluate)."""
+        transforms = self._source_transforms(self._topo_order())
+        return box_to_source(bbox, transforms, width, height) if transforms else tuple(bbox)
+
     def _add_source_boxes(self, width: int, height: int, topo_order: list[int]) -> None:
         """Give each ROI a ``src_bbox`` in raw-frame pixels; ``bbox`` stays in the pipeline image's pixels."""
         if not self.last_rois:
             return
-        transforms: list[Any] = []
-        if self.last_undistort:
-            upstream: set[int] = set()
-            stack = [nid for nid, n in self.nodes.items() if n.op == "find_contours"]
-            while stack:
-                nid = stack.pop()
-                for lk in self.links.values():
-                    if lk.dst_node == nid and lk.src_node not in upstream:
-                        upstream.add(lk.src_node)
-                        stack.append(lk.src_node)
-            transforms = [self.last_undistort[n] for n in reversed(topo_order) if n in upstream and n in self.last_undistort]
+        transforms = self._source_transforms(topo_order)
         for roi in self.last_rois:
             bbox = roi.get("bbox")
             if bbox is not None:

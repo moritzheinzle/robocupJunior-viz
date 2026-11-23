@@ -1804,6 +1804,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{run_id}/debug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Debug Info
+         * @description Which combos of a run can be replayed. ``available=false`` for runs recorded before this feature.
+         */
+        get: operations["debug_info_api_runs__run_id__debug_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/debug/{combo}/diagnosis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Debug Diagnosis
+         * @description The cached lost-stage diagnosis (404 when none or stale; start one with POST).
+         */
+        get: operations["debug_diagnosis_api_runs__run_id__debug__combo__diagnosis_get"];
+        put?: never;
+        /**
+         * Debug Diagnose
+         * @description Start the lost-stage diagnosis of a whole combo as a cancellable GL job (cancel via `/api/jobs/{id}/cancel`).
+         *     An already queued or running one for the same combo is returned instead.
+         */
+        post: operations["debug_diagnose_api_runs__run_id__debug__combo__diagnosis_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/debug/{combo}/frames": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Debug Frames
+         * @description Every evaluated frame of a combo (pose, recorded detection, visible GT victims) plus the victim list.
+         */
+        get: operations["debug_frames_api_runs__run_id__debug__combo__frames_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/debug/{combo}/frames/{frame}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Debug Frame
+         * @description Re-render one frame and evaluate the stored graph: nodes, ROIs (both spaces), GT boxes, per-victim status.
+         *     409 while a scene job (eval, diagnosis, maze load) holds the GL scene.
+         */
+        get: operations["debug_frame_api_runs__run_id__debug__combo__frames__frame__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/debug/{combo}/frames/{frame}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Debug Image */
+        get: operations["debug_image_api_runs__run_id__debug__combo__frames__frame__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{run_id}/metrics": {
         parameters: {
             query?: never;
@@ -3039,6 +3142,23 @@ export interface components {
             /** Val F1 */
             val_f1: number;
         };
+        /** CandidateRow */
+        CandidateRow: {
+            /** Area */
+            area: number;
+            /**
+             * Rejected
+             * @description ellipse filter rejection reason; null when kept
+             */
+            rejected?: string | null;
+            /** Src Bbox */
+            src_bbox: [
+                number,
+                number,
+                number,
+                number
+            ];
+        };
         /** CaptureResponse */
         CaptureResponse: {
             /** Bbox */
@@ -3236,6 +3356,61 @@ export interface components {
             /** Size */
             size?: number[] | null;
         };
+        /** DebugComboInfo */
+        DebugComboInfo: {
+            /** Frames */
+            frames: number;
+            /**
+             * Has Debug
+             * @description this combo recorded debug data
+             */
+            has_debug: boolean;
+            /**
+             * Has Diagnosis
+             * @default false
+             */
+            has_diagnosis: boolean;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /**
+             * Stateful
+             * @description graph keeps state across frames (temporal voting): single frames may differ from the eval
+             * @default false
+             */
+            stateful: boolean;
+        };
+        /** DebugInfo */
+        DebugInfo: {
+            /**
+             * Available
+             * @description false: the run predates debug recording (or its data is unreadable); `reason` says why
+             */
+            available: boolean;
+            /**
+             * Combos
+             * @default []
+             */
+            combos: components["schemas"]["DebugComboInfo"][];
+            /**
+             * Height
+             * @default 0
+             */
+            height: number;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Run Id */
+            run_id: string;
+            /**
+             * Width
+             * @default 0
+             */
+            width: number;
+        };
         /** DeleteBody */
         DeleteBody: {
             /** Ids */
@@ -3300,6 +3475,13 @@ export interface components {
             /** Y1 */
             y1: number;
         };
+        /** DetectionDto */
+        DetectionDto: {
+            /** Conf */
+            conf: number;
+            /** Label */
+            label: string;
+        };
         /**
          * DetectionMeta
          * @description Frame meta block of ``arena.cam.left/right`` (header flag b2): the detection result for that camera.
@@ -3344,6 +3526,49 @@ export interface components {
              * @default 640
              */
             w: number;
+        };
+        /** Diagnosis */
+        Diagnosis: {
+            /** Combo */
+            combo: string;
+            /** Frames Analyzed */
+            frames_analyzed: number;
+            /** Frames Total */
+            frames_total: number;
+            /** Run Id */
+            run_id: string;
+            /** Victims */
+            victims: components["schemas"]["DiagnosisVictim"][];
+        };
+        /** DiagnosisVictim */
+        DiagnosisVictim: {
+            /** Best Cam */
+            best_cam: ("left" | "right") | null;
+            /** Best Frame */
+            best_frame: number | null;
+            /** Detail */
+            detail: string;
+            /** Detected Frames */
+            detected_frames: number;
+            /** Furthest */
+            furthest: string;
+            /** Index */
+            index: number;
+            /** Label */
+            label: string;
+            /** Reported */
+            reported: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "not_visible" | "no_contour" | "shape_gate" | "classifier" | "ring_decode" | "signal_gate" | "reported" | "n/a";
+            /** Stages */
+            stages: {
+                [key: string]: "pass" | "fail" | "n/a" | "skipped";
+            };
+            /** Visible Frames */
+            visible_frames: number;
         };
         /**
          * Difficulty
@@ -3832,11 +4057,79 @@ export interface components {
             /** Seed Tab */
             seed_tab?: string | null;
         };
+        /** FalsePositiveRow */
+        FalsePositiveRow: {
+            /** Detected */
+            detected: string;
+            /** Frame */
+            frame?: number | null;
+            /**
+             * T
+             * @default 0
+             */
+            t: number;
+        };
         /**
          * FloorPreset
          * @enum {string}
          */
         FloorPreset: "matte_white" | "glossy_white" | "scuffed_white";
+        /** FrameDetail */
+        FrameDetail: {
+            /**
+             * Cam
+             * @enum {string}
+             */
+            cam: "left" | "right";
+            /** Candidates */
+            candidates: components["schemas"]["CandidateRow"][];
+            /** Combo */
+            combo: string;
+            /** @description re-evaluated detection on this camera */
+            detection?: components["schemas"]["DetectionDto"] | null;
+            /** Eval Ms */
+            eval_ms: number;
+            /** Frame */
+            frame: number;
+            /** Gt */
+            gt: components["schemas"]["GtBox"][];
+            /** Height */
+            height: number;
+            /**
+             * Matches Recorded
+             * @description null when the recorded detection is from the other camera
+             */
+            matches_recorded?: boolean | null;
+            /** Nodes */
+            nodes: components["schemas"]["NodeRow"][];
+            /** Pose */
+            pose: {
+                [key: string]: number;
+            };
+            recorded?: components["schemas"]["DetectionDto"] | null;
+            /** Recorded Cam */
+            recorded_cam?: ("left" | "right") | null;
+            /** Render Ms */
+            render_ms: number;
+            /** Rois */
+            rois: components["schemas"]["RoiRow"][];
+            /** Run Id */
+            run_id: string;
+            /** Stateful */
+            stateful: boolean;
+            /** T */
+            t: number;
+            /** Tile */
+            tile: [
+                number,
+                number,
+                number
+            ];
+            /** Victims */
+            victims: components["schemas"]["VictimFrameStatus"][];
+            /** Width */
+            width: number;
+        };
         /**
          * FrameHeader
          * @description Layout of the 32-byte little-endian header of binary frame messages (``meta`` JSON and payload follow).
@@ -3849,6 +4142,72 @@ export interface components {
              * @default 32
              */
             size: number;
+        };
+        /** FrameList */
+        FrameList: {
+            /** Combo */
+            combo: string;
+            /**
+             * Diagnosis
+             * @enum {string}
+             */
+            diagnosis: "none" | "stale" | "ready";
+            /** False Positives */
+            false_positives: components["schemas"]["FalsePositiveRow"][];
+            /** Frames */
+            frames: components["schemas"]["FrameRow"][];
+            /**
+             * Graph Nodes
+             * @description ops of the stored graph, for the capability hint
+             * @default []
+             */
+            graph_nodes: string[];
+            /** Height */
+            height: number;
+            /** Name */
+            name: string;
+            /** Run Id */
+            run_id: string;
+            /** Stateful */
+            stateful: boolean;
+            /** Victims */
+            victims: components["schemas"]["VictimRow"][];
+            /** Width */
+            width: number;
+        };
+        /** FrameRow */
+        FrameRow: {
+            /**
+             * Cam
+             * @description camera of the eval's detection in this frame
+             */
+            cam?: ("left" | "right") | null;
+            /** @description what the eval itself detected in this frame (recorded) */
+            detection?: components["schemas"]["DetectionDto"] | null;
+            /** Index */
+            index: number;
+            /**
+             * T
+             * @description sim time, s
+             */
+            t: number;
+            /** Tile */
+            tile: [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Visible Left
+             * @description GT victim indices visible on the left camera
+             * @default []
+             */
+            visible_left: number[];
+            /**
+             * Visible Right
+             * @default []
+             */
+            visible_right: number[];
         };
         /**
          * GenFormat
@@ -4322,6 +4681,23 @@ export interface components {
             graph: {
                 [key: string]: unknown;
             };
+        };
+        /** GtBox */
+        GtBox: {
+            /**
+             * Box
+             * @description raw-frame GT box, null when not visible on this camera
+             */
+            box?: [
+                number,
+                number,
+                number,
+                number
+            ] | null;
+            /** Label */
+            label: string;
+            /** Victim */
+            victim: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -5174,6 +5550,23 @@ export interface components {
                 [key: string]: components["schemas"]["ParamSpecDto"];
             };
         };
+        /** NodeRow */
+        NodeRow: {
+            /** Bypass */
+            bypass: boolean;
+            /** Has Preview */
+            has_preview: boolean;
+            /** Id */
+            id: number;
+            /** Info */
+            info: string;
+            /** Ms */
+            ms: number;
+            /** Op */
+            op: string;
+            /** Title */
+            title: string;
+        };
         /** NodeTimingMeta */
         NodeTimingMeta: {
             /** Id */
@@ -5916,6 +6309,39 @@ export interface components {
          * @enum {string}
          */
         RoiMode: "vision_iou" | "ground_truth" | "vision";
+        /** RoiRow */
+        RoiRow: {
+            /** Area */
+            area: number;
+            /** Aspect */
+            aspect: number;
+            /**
+             * Bbox
+             * @description pipeline-image pixels (after any undistort)
+             */
+            bbox: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /** Circ */
+            circ: number;
+            /** Index */
+            index: number;
+            /** Sol */
+            sol: number;
+            /**
+             * Src Bbox
+             * @description raw-frame pixels
+             */
+            src_bbox: [
+                number,
+                number,
+                number,
+                number
+            ];
+        };
         /** RoiScript */
         RoiScript: {
             /** Id */
@@ -7027,6 +7453,24 @@ export interface components {
             /** W */
             w: number;
         };
+        /** VictimFrameStatus */
+        VictimFrameStatus: {
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Detected */
+            detected: boolean;
+            /** Failed */
+            failed?: string | null;
+            /** Stages */
+            stages: {
+                [key: string]: "pass" | "fail" | "n/a" | "skipped";
+            };
+            /** Victim */
+            victim: number;
+        };
         /** VictimLightingMeta */
         VictimLightingMeta: {
             /** Exposure */
@@ -7069,6 +7513,54 @@ export interface components {
         VictimPresetSave: {
             /** Name */
             name: string;
+        };
+        /** VictimRow */
+        VictimRow: {
+            /** Best Cam */
+            best_cam?: ("left" | "right") | null;
+            /**
+             * Best Frame
+             * @description frame to jump to (diagnosis best frame, else the largest GT box)
+             */
+            best_frame?: number | null;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Furthest */
+            furthest?: string | null;
+            /** Index */
+            index: number;
+            /**
+             * Label
+             * @description `(col,row) side type sub`
+             */
+            label: string;
+            /**
+             * Stage
+             * @description lost stage; null until the diagnosis ran
+             */
+            stage?: ("not_visible" | "no_contour" | "shape_gate" | "classifier" | "ring_decode" | "signal_gate" | "reported" | "n/a") | null;
+            /**
+             * Stages
+             * @default {}
+             */
+            stages: {
+                [key: string]: "pass" | "fail" | "n/a" | "skipped";
+            };
+            /**
+             * Status
+             * @description eval result: MATCH | WRONG_TYPE | MISSED
+             */
+            status: string;
+            /** Type */
+            type: string;
+            /**
+             * Visible Frames
+             * @default 0
+             */
+            visible_frames: number;
         };
         /** VisionBoxDto */
         VisionBoxDto: {
@@ -10463,6 +10955,207 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    debug_info_api_runs__run_id__debug_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebugInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    debug_diagnosis_api_runs__run_id__debug__combo__diagnosis_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                combo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Diagnosis"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    debug_diagnose_api_runs__run_id__debug__combo__diagnosis_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                combo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    debug_frames_api_runs__run_id__debug__combo__frames_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                combo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    debug_frame_api_runs__run_id__debug__combo__frames__frame__get: {
+        parameters: {
+            query?: {
+                cam?: "left" | "right";
+            };
+            header?: never;
+            path: {
+                run_id: string;
+                combo: string;
+                frame: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    debug_image_api_runs__run_id__debug__combo__frames__frame__image_get: {
+        parameters: {
+            query?: {
+                cam?: "left" | "right";
+                /** @description node id: that node's preview; omitted: the raw camera frame */
+                node?: number | null;
+                fmt?: "jpg" | "png";
+            };
+            header?: never;
+            path: {
+                run_id: string;
+                combo: string;
+                frame: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
                 };
             };
             /** @description Validation Error */

@@ -12,6 +12,8 @@ Run layout (``runs/<id>/``):
 * ``artifacts/combos/<slug>/result.json``: per-combo result + victim matches (no pixels).
 * ``artifacts/combos/<slug>/victims/<i>_snap.png`` / ``<i>_ann.png``: detection snapshot and annotated frame.
 * ``artifacts/combos/<slug>/replay.npz``: recorded trajectory (arrays ``sim_time_s x y z yaw_rad pitch_rad nav_state``).
+* ``artifacts/debug/scene.json`` + ``combos/<slug>/debug/{graph.json,frames.npz,meta.json}``: what the detector debug view
+  needs to re-render any evaluated frame (``core/eval_debug.py``; no camera images are stored).
 * ``artifacts/summary.json``; the same summary is stored in ``run.json`` (``summary``).
 """
 
@@ -38,10 +40,13 @@ from ..core.maze_evaluator import (
     EvalResult,
     build_eval_scene,
     default_eval_combos,
+    drain_gl_errors,
     discover_pipeline_combos,
+    release_eval_scene,
     start_eval_session,
     step_eval_session,
 )
+from ..core.eval_debug import scene_doc, write_combo_debug, write_scene
 from ..core.robot_controller import ReplayFrame
 from ..vision.graph import VisionGraph
 from .jobs import JobContext
@@ -325,15 +330,6 @@ def _write_source(run: Any, c: EvalCombo) -> None:
         run.write_json(f"combos/{slug}/graph.json", c.custom_graph.to_dict())
 
 
-def _drain_gl_errors() -> None:
-    """PyOpenGL raises on a stale GL error flag; releasing renderers can leave one behind."""
-    from OpenGL import GL as gl
-
-    for _ in range(16):
-        if gl.glGetError() == gl.GL_NO_ERROR:
-            break
-
-
 def _png(img: np.ndarray) -> bytes:
     ok, buf = cv2.imencode(".png", img)
     if not ok:
@@ -374,7 +370,12 @@ def read_replay_npz(path: Path) -> list[ReplayFrame]:
 
 
 def _record_result(
-    ctx: JobContext, res: EvalResult, speed: float, maps: MapBuilder | None = None, path: list[list[float]] | None = None
+    ctx: JobContext,
+    res: EvalResult,
+    speed: float,
+    maps: MapBuilder | None = None,
+    path: list[list[float]] | None = None,
+    scene_hash: str | None = None,
 ) -> dict[str, Any]:
     """Write the metrics row + artifacts for one finished combo; returns the metrics row."""
     slug = slugify(res.combo_name)
@@ -433,6 +434,8 @@ def _record_result(
     if run is not None and res.replay_frames:
         row["replay"] = f"combos/{slug}/replay.npz"
         run.add_artifact(write_replay_npz(res.replay_frames), row["replay"])
+    if run is not None and scene_hash is not None:
+        write_combo_debug(run, slug, res, scene_hash, speed)
     if run is not None:
         run.write_json(f"combos/{slug}/result.json", {**row, "victims": victims})
     ctx.metric(**row)
@@ -449,18 +452,24 @@ def make_eval_job(combos: list[EvalCombo], max_sim_s: float, speed: float, cam_h
             run.update(inputs={"maze": maze.name, "cols": maze.cols, "rows": maze.rows})
         ctx.progress(0.0, "Building evaluation scene")
         yield
-        _drain_gl_errors()
+        drain_gl_errors()
         renderer, rig, aabbs = build_eval_scene(app.ctx, maze)
         try:
             yield
+            lighting, fisheye = copy.deepcopy(app.lighting), copy.deepcopy(app.fisheye)
+            scene_hash: str | None = None
+            if run is not None:  # what a debug re-render needs: maze, lighting, lens, render size (no images)
+                doc = scene_doc(maze, lighting, fisheye, cam_hz, max_sim_s)
+                write_scene(run, doc)
+                scene_hash = doc["scene_hash"]
             sess = start_eval_session(
                 maze=maze,
                 combos=combos,
                 renderer=renderer,
                 rig=rig,
                 wall_aabbs=aabbs,
-                lighting=copy.deepcopy(app.lighting),
-                fisheye=copy.deepcopy(app.fisheye),
+                lighting=lighting,
+                fisheye=fisheye,
                 max_sim_s=max_sim_s,
                 cam_hz=cam_hz,
             )
@@ -488,7 +497,7 @@ def make_eval_job(combos: list[EvalCombo], max_sim_s: float, speed: float, cam_h
                 for res in sess.results:
                     if res.combo_name not in done:
                         done.add(res.combo_name)
-                        rows.append(_record_result(ctx, res, speed, maps, paths.get(res.combo_name)))
+                        rows.append(_record_result(ctx, res, speed, maps, paths.get(res.combo_name), scene_hash))
                         ctx.log(f"{res.combo_name}: F1 {res.f1:.2f}, map {res.coverage_pct:.0f}%")
                 idx = min(sess.combo_idx, n - 1)
                 frac = (len(done) + (sess.active_step / max(1, sess.total_steps) if len(done) < n else 0.0)) / n
@@ -513,17 +522,6 @@ def make_eval_job(combos: list[EvalCombo], max_sim_s: float, speed: float, cam_h
         finally:
             if live is not None:
                 live.clear(ctx.job_id)
-            # moderngl remembers the last bound framebuffer; if that is one of ours and we delete it, the next
-            # ``ctx.framebuffer(...)`` anywhere fails with INVALID_OPERATION. Rebind the default one first.
-            try:
-                app.ctx.detect_framebuffer(0).use()
-            except Exception:  # noqa: BLE001
-                pass
-            for obj in (rig, renderer):
-                try:
-                    obj.release()
-                except Exception:  # noqa: BLE001
-                    pass
-            _drain_gl_errors()
+            release_eval_scene(app.ctx, renderer, rig)
 
     return eval_job

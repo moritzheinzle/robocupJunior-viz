@@ -208,6 +208,9 @@ class Engine:
         self._arena_applied: tuple | None = None
         self.jobs = JobManager(self.topics, on_gl_call=self.call, wake=self._wake.set)
         self.evolve = EvolveService(self.hub, self.jobs, self._wake.set)
+        # ``fn(app)`` callbacks run on the engine thread at shutdown, before the AppContext is released (private GL
+        # scenes of services, e.g. the eval debug view, free their objects here).
+        self.gl_cleanup: list[Callable[[AppContext], None]] = []
         self._cmds: queue.SimpleQueue[tuple[Callable[[AppContext], Any], Future]] = queue.SimpleQueue()
         self._thread: threading.Thread | None = None
         self._ready = threading.Event()
@@ -345,6 +348,11 @@ class Engine:
             self._stop.set()
             self.jobs.close_gl()
             self._drain_cmds_with_error()
+            for cleanup in self.gl_cleanup:
+                try:
+                    cleanup(app)  # type: ignore[arg-type]
+                except Exception:
+                    log.exception("gl cleanup failed")
             if app is not None:
                 try:
                     app.release()
