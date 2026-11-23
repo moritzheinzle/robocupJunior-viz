@@ -107,7 +107,7 @@ Line numbers: ImGui `path:line` are relative to `src/rcj_sim/ui/`; web `path:lin
 | API tab | sim_panel.py:446-473 | none | cut (UI) | see Global |
 | 3D viewport + fisheye windows (left/right + detection output) | sim_panel.py:485-541 | `Viewport3D.tsx`, `CamStrip.tsx:29` (detections as an overlay on the camera, toggle) | changed | read |
 | 2D canvas in Arena: live map, mapped victims, robot dot, layer select, Reset View, zoom, pan | maze_2d_view.py:128-240 | `features/arena/map/MapView.tsx:16` (read-only map with SLAM overlay, floors, fit) | changed | read |
-| 2D canvas in Arena: edit tiles/walls with live 2D->3D sync | maze_2d_view.py:382-474, maze_panel.py:34-39 | Maze section edits, explicit "Apply to 3D" | changed, auto-apply toggle is gap (G4) | read |
+| 2D canvas in Arena: edit tiles/walls with live 2D->3D sync | maze_2d_view.py:382-474, maze_panel.py:34-39 | Maze section edits, explicit "Apply to 3D" | changed, opt-in "Auto-apply to 3D" switch (G4 done) | read |
 | Eval: Max Time, Speed | eval_panel.py:39-40 | `arena/eval/EvalDrawer.tsx:34` (Time, m/s; default 120 s as in ImGui) | done | read, e2e `eval.spec.ts` |
 | Eval: Cam rate | n/a | Hz field (web only) | new | read |
 | Eval: Run / Stop + progress | eval_panel.py:42-51 | `EvalDrawer.tsx:34` -> `POST /api/eval`, job cancel | done | read, e2e |
@@ -130,7 +130,7 @@ Line numbers: ImGui `path:line` are relative to `src/rcj_sim/ui/`; web `path:lin
 | Surface combo | maze_panel.py:25-28 | `maze/ToolOptions.tsx` swatches (white, silver, blue, red, black), `Alt+1..5` | done | read |
 | Victim preset combo (happy, sad, cog harmed/stable/fake/custom) | maze_panel.py:30-33 | `ToolOptions.tsx` Segmented Happy/Sad/Neutral/Cognitive/Fake | done | read |
 | Custom cognitive rings (count, per ring colour, sum -> state) | maze_panel.py:34-43 | `ToolOptions.tsx:62` RingEditor | done | read, e2e |
-| Live 2D->3D Sync checkbox | maze_panel.py:46 | explicit "Apply to 3D" `MazeActions.tsx` (`Mod+Enter`) with a dirty dot | gap (G4) | read |
+| Live 2D->3D Sync checkbox | maze_panel.py:46 | explicit "Apply to 3D" `MazeActions.tsx` (`Mod+Enter`) with a dirty dot | done (G4): opt-in "Auto-apply to 3D" switch in the Maze status bar, off by default, debounced 1.5 s, valid mazes only (`gridActions.ts`) | read |
 | Apply 2D Edits to 3D | maze_panel.py:47-49 | "Apply to 3D" button | done | read, e2e |
 | Left-click wall to add / right-click remove | maze_panel.py:42, maze_2d_view.py:407-430 | wall tool, right-click removes (`ToolOptions.tsx` hints) | done | read |
 | Canvas: wheel zoom, middle-drag pan, Reset View, floor select | maze_2d_view.py:128-153, 217-221 | `maze/MazeCanvas.tsx:171`, `0` fit, floor bar `Maze.tsx:45` (add/remove floor too) | done | read |
@@ -147,7 +147,7 @@ Line numbers: ImGui `path:line` are relative to `src/rcj_sim/ui/`; web `path:lin
 | Tile tooltips (mapped victim, victim details) | maze_2d_view.py:331-362 | issue list, inspector panel `maze/InspectorPanel.tsx` | changed | read |
 | Rules validation | n/a (CLI only) | live validation + issue list (web only) | new | read |
 | Undo/redo, select/paint box, ramps, obstacles, features | n/a | web only | new | read |
-| Grid resize, editable stairs | n/a | not in either app (#36) | gap (G7) | n/a |
+| Grid resize, editable stairs | n/a | not in either app (#36) | done (G7): `GridResize` and `RampProps` in `InspectorPanel.tsx`, `resize.ts`; stairs load as ramps, so they are edited as ramps | read, e2e `maze-resize.spec.ts` |
 | Checkpoint marker separate from silver | n/a | #36 | gap (G8) | n/a |
 
 ## 3 Data
@@ -266,10 +266,10 @@ Most important first. Size: S < 60 lines, M < 250, L more.
 | G1 | ~~Live HTTP API is not reachable with the web server.~~ **Done (#79).** `rcj-sim-web --live-api [--live-api-port 8765]` serves `/api/health` and `/api/run/{pose,tiles,cam/*}` on 127.0.0.1 (off by default, no host option). Handlers only write `LiveRunState`; the engine thread applies the external pose in `step_sim`. A port conflict is logged and the web server keeps running. External cam frames are stored and served on `/api/health` but are not yet a Vision source (see G2). | done | none |
 | G2 | ~~Vision sources: CM5, external API cams and Live dual cams.~~ **Done (#81).** `cm5` is the ImGui "CM5 Cam Left" (raw frame of the Calibration server, `calib` endpoint), `cm5.stream` the annotated frame of the Vision streamer. `external.left/right/dual` read `LiveRunState` (only with `--live-api`), `sim.dual` is the ImGui "Live Dual Cams". Dual sources run the graph per camera and show left \| right. Choosing a source never connects the robot or starts the Live API; a source that is not live (unavailable or no frame for 3 s) says why and what to do, is veiled in the preview and is not evaluated. | done | none |
 | G3 | ~~Eval has no live/final SLAM map with ground-truth vs ToF walls per tile.~~ **Done (#83).** | done | none |
-| G4 | No auto-apply of 2D edits to 3D (ImGui default: live sync on). | S | Debounced "Auto-apply" switch in the Maze status bar calling `applyToArena`. Needs an owner decision: each apply rebuilds the scene |
+| G4 (done, #87) | No auto-apply of 2D edits to 3D (ImGui default: live sync on). | S | Debounced "Auto-apply" switch in the Maze status bar calling `applyToArena`. Needs an owner decision: each apply rebuilds the scene |
 | G5 | **Done (#84).** Offline fisheye calibration from a folder of checkerboard images (Lens tab). | M | Job calling `calibrate_fisheye_from_checkerboards`, button in Calibrate tab. Recommend skipping unless the folder workflow is still used |
 | G6 | ~~Eval: add a pipeline file or the active Vision tab as a combo (#36, also its "active vision graph" combo item).~~ **Done (#83).** | done | none |
-| G7 | Maze editor: grid resize and editable stairs (#36). | L | Own issue |
+| G7 (done, #87) | Maze editor: grid resize and editable stairs (#36). | L | Own issue |
 | G8 | Maze: checkpoint is only the silver surface, no separate marker (#36). | M | Revisit with the rules; asset format change |
 | G9 | ~~Arena Drive tab does not show the numeric pose / yaw line.~~ **Done (#86).** | done | none |
 | G10 | ~~Shipped assets `sample_maze.json` and `practice-2027.rcjmaze.json` fail validation (#36).~~ **Done (#86).** Minimal edits, `tests/test_shipped_mazes.py` keeps both valid. | done | none |
