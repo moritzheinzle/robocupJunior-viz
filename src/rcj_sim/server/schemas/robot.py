@@ -161,6 +161,21 @@ class CalibClearResult(BaseModel):
     count: int = 0
 
 
+class CalibFolder(BaseModel):
+    path: str = Field(description="Folder to pass as `CalibRunRequest.folder` (relative to the repo root when inside it).")
+    count: int = Field(description="Images in the folder.")
+
+
+class CalibRunRequest(BaseModel):
+    """Offline calibration from an image folder. Without a body the captured set is calibrated (the live flow)."""
+
+    folder: str | None = Field(default=None, description="An allowed image folder (see `GET /api/robot/calib/folders`). Unset = the captured set.")
+    cols: int | None = Field(default=None, ge=2, le=40, description="Board inner corners; default `robot.calib_board`.")
+    rows: int | None = Field(default=None, ge=2, le=40)
+    square_mm: float | None = Field(default=None, gt=0, le=1000)
+    model: Literal["fisheye", "pinhole"] | None = None
+
+
 class CalibPushResult(BaseModel):
     ok: bool
     message: str = ""

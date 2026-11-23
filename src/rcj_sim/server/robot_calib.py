@@ -37,6 +37,7 @@ from pydantic import ValidationError
 
 from ..hardware.calib_set import CalibSet, SetMismatch
 from ..hardware.calibration import (
+    IMAGE_EXTS,
     MIN_VIEWS,
     Board,
     CalibCancelled,
@@ -50,6 +51,7 @@ from ..hardware.deploy import parse_resolution
 from ..hardware.robot_config import validate_host
 from .engine import Engine
 from .jobs import JobCancelled, JobContext, JobInfo, JobSpec, RunSpec
+from .paths import PathNotAllowed, resolve_allowed
 from .robot_service import RobotService
 from .runs import RunStore
 from .schemas.arena import apply_dto
@@ -58,7 +60,9 @@ from .schemas.robot import (
     CalibBoardInfo,
     CalibCaptureResult,
     CalibClearResult,
+    CalibFolder,
     CalibPushResult,
+    CalibRunRequest,
     CalibSetStatus,
 )
 from .settings import AppSettings, SettingsError
@@ -240,6 +244,78 @@ class CalibService:
             pass
 
     # -- the run -----------------------------------------------------------------------------------------------------
+
+    # -- offline folders (no robot, no set) --------------------------------------------------------------------------
+
+    def _folder_roots(self) -> list[Path]:
+        return [self.engine.root_dir / "assets" / "checkerboards", self.robot.calib_root]
+
+    def _folder_images(self, d: Path) -> list[Path]:
+        """Images directly inside ``d`` whose symlink-resolved path stays inside an allowed root."""
+        roots = [r.resolve() for r in self._folder_roots()]
+        out = []
+        for p in sorted(d.iterdir()):
+            if p.suffix.lower() in IMAGE_EXTS and p.is_file() and any(p.resolve().is_relative_to(r) for r in roots):
+                out.append(p.resolve())
+        return out
+
+    def folders(self) -> list[CalibFolder]:
+        """Selectable image folders: the allowed roots and their direct subfolders that hold images."""
+        out: list[CalibFolder] = []
+        base = self.engine.root_dir.resolve()
+        for root in self._folder_roots():
+            if not root.is_dir():
+                continue
+            for d in [root, *sorted(c for c in root.iterdir() if c.is_dir())]:
+                try:
+                    n = len(self._folder_images(d))
+                except OSError:
+                    continue
+                if n:
+                    r = d.resolve()
+                    out.append(CalibFolder(path=str(r.relative_to(base)) if r.is_relative_to(base) else str(r), count=n))
+        return out
+
+    def start_folder_run(self, req: CalibRunRequest) -> JobInfo:
+        s = self.robot.settings.get()
+        model = req.model or s.robot.calib.model
+        try:
+            b = s.robot.calib_board
+            board = Board(req.cols or b.cols, req.rows or b.rows, req.square_mm or b.square_mm)
+            d = resolve_allowed(req.folder or "", self._folder_roots(), base=self.engine.root_dir)
+        except PathNotAllowed as exc:
+            raise CalibRejected(422, str(exc)) from None
+        except CalibError as exc:
+            raise CalibRejected(422, str(exc)) from None
+        if not d.is_dir():
+            raise CalibRejected(404, f"no folder {req.folder!r}")
+        files = self._folder_images(d)
+        if len(files) < MIN_VIEWS:
+            raise CalibRejected(409, f"need at least {MIN_VIEWS} images, the folder has {len(files)}")
+        with self._lock:
+            self._not_running()
+            images = [{"name": p.name, "sha256": sha256_file(p)} for p in files]
+            rel = d.relative_to(self.engine.root_dir.resolve()) if d.is_relative_to(self.engine.root_dir.resolve()) else d
+            inputs = {"source": "folder", "folder": str(rel), "images": images, "board": board.as_dict(), "model": model}
+            spec = JobSpec(
+                kind="calib",
+                title=f"Calibrate {model} from {rel} ({len(files)} images)",
+                params={"model": model, "folder": str(rel)},
+                resources=set(),
+                executor="thread",
+                run=RunSpec(
+                    kind="calib",
+                    name=f"Calibrate {model} (folder)",
+                    config={"model": model, "folder": str(rel), "board": board.as_dict()},
+                    inputs=inputs,
+                ),
+            )
+            self._running_job = "pending"
+            try:
+                return self.engine.jobs.submit(spec, self._make_job(files, board, model))
+            except BaseException:
+                self._running_job = None
+                raise
 
     def start_run(self) -> JobInfo:
         s = self.robot.settings.get()

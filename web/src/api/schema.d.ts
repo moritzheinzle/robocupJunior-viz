@@ -1358,6 +1358,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/robot/calib/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Calib Folders
+         * @description Image folders selectable for an offline calibration run (`assets/checkerboards/*` and the calibration state directory).
+         */
+        get: operations["calib_folders_api_robot_calib_folders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/robot/calib/push": {
         parameters: {
             query?: never;
@@ -1391,6 +1411,8 @@ export interface paths {
          * Calib Run
          * @description Calibrate the captured set with `robot.calib.model` and `robot.calib_board` as ONE job (kind `calib`, poll `/api/jobs/{id}`)
          *     and record a `calib` run with the `calibration.json` artifact. 409: fewer than 3 images, set/board mismatch, a run is already active.
+         *     With `folder` (offline, needs no robot): calibrate the images of an allowed folder instead; 422 for a folder outside the allowed
+         *     directories. Never applies the result.
          */
         post: operations["calib_run_api_robot_calib_run_post"];
         delete?: never;
@@ -2570,6 +2592,19 @@ export interface components {
             /** Removed */
             removed: number;
         };
+        /** CalibFolder */
+        CalibFolder: {
+            /**
+             * Count
+             * @description Images in the folder.
+             */
+            count: number;
+            /**
+             * Path
+             * @description Folder to pass as `CalibRunRequest.folder` (relative to the repo root when inside it).
+             */
+            path: string;
+        };
         /** CalibLink */
         CalibLink: {
             /** Age S */
@@ -2637,6 +2672,28 @@ export interface components {
             message: string;
             /** Ok */
             ok: boolean;
+        };
+        /**
+         * CalibRunRequest
+         * @description Offline calibration from an image folder. Without a body the captured set is calibrated (the live flow).
+         */
+        CalibRunRequest: {
+            /**
+             * Cols
+             * @description Board inner corners; default `robot.calib_board`.
+             */
+            cols?: number | null;
+            /**
+             * Folder
+             * @description An allowed image folder (see `GET /api/robot/calib/folders`). Unset = the captured set.
+             */
+            folder?: string | null;
+            /** Model */
+            model?: ("fisheye" | "pinhole") | null;
+            /** Rows */
+            rows?: number | null;
+            /** Square Mm */
+            square_mm?: number | null;
         };
         /**
          * CalibSetStatus
@@ -9279,6 +9336,26 @@ export interface operations {
             };
         };
     };
+    calib_folders_api_robot_calib_folders_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalibFolder"][];
+                };
+            };
+        };
+    };
     calib_push_api_robot_calib_push_post: {
         parameters: {
             query?: never;
@@ -9306,7 +9383,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CalibRunRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -9315,6 +9396,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
