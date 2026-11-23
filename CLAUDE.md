@@ -65,7 +65,8 @@ The ImGui UI (`ui/`) and the top-level compat shims are gone. Import from the re
 - Python >=3.11 with `from __future__ import annotations`. Keep heavy imports (torch, onnx) lazy.
 
 ## CI and performance
-- `.github/workflows/ci.yml` runs one fast job (about a minute) on pull requests and pushes to `master`: `npm --prefix web run check` (tsc, oxlint, vitest). The Python tests, Playwright and the perf benchmarks are NOT in CI (they need a GPU or minutes of software GL): run `uv run pytest -q` and `npx playwright test` locally before merging.
+- `.github/workflows/ci.yml` runs two fast jobs (~1–2 min) on pull requests and pushes to `master`: `web` (`npm --prefix web run check`: tsc, oxlint, vitest) and `python` (`ruff` fatal lint + non-GL unit tests including `test_openapi_drift.py`). Full GL/GPU `uv run pytest -q`, Playwright (`npx playwright test`) and perf benchmarks run locally before merging.
+- Documentation index and repo overview: `docs/README.md`. Historical planning docs live in `docs/archive/`.
 - Perf is local only (needs a real GPU): `uv run python scripts/perf/run.py` (alias `npm --prefix web run perf`) starts a temp server, runs `stream_bench.py` (WebSocket fps, frame interval p50/p95/p99, key-to-frame latency, kB/frame) and `render_bench.py` (render/readback ms, MSAA 4 and 1) at 1440x960 and 2880x1920 (device pixels), prints a table and writes `perf/last.json` (gitignored). `--check` exits 1 on a regression >25% against `perf/baseline.json` (skipped with a warning when the GPU name differs); `--update-baseline` saves a new baseline. Re-baseline in the same PR as an intended perf change.
 - PRs use `.github/pull_request_template.md`; issues use `.github/ISSUE_TEMPLATE/`.
 
