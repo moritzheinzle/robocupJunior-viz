@@ -41,11 +41,11 @@ test('vision: the graph renders with monochrome pin glyphs and previews stream',
   const shapes = await page.locator('[data-shape]').evaluateAll((els) => [...new Set(els.map((e) => e.getAttribute('data-shape')))].sort())
   expect(shapes).toEqual(expect.arrayContaining(['circle', 'diamond', 'square']))
   await expect(page.getByTestId('vision-stats')).toContainText('ms')
-  // unavailable sources are listed disabled with their reason
+  // sources that are not live say so in the picker (they stay selectable: choosing one connects nothing)
   await page.getByRole('combobox', { name: 'Source' }).click()
   const cm5 = page.getByRole('option', { name: /CM5 camera/ })
-  await expect(cm5).toHaveAttribute('aria-disabled', 'true')
-  await expect(cm5).toContainText('needs the robot connection')
+  await expect(cm5).toContainText('unavailable')
+  await expect(page.getByRole('option', { name: /External dual/ })).toContainText('unavailable')
   await page.keyboard.press('Escape')
 })
 
