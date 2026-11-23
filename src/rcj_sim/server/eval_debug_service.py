@@ -104,6 +104,7 @@ class DebugService:
         self._pairs, self._evals, self._runners = _LRU(FRAME_CACHE), _LRU(FRAME_CACHE), _LRU(RUNNER_CACHE)
         self._lists = _LRU(4)
         self._timer: threading.Timer | None = None
+        self._closed = False
         self._diag_jobs: dict[tuple[str, str], str] = {}
         self._lock = threading.Lock()
         engine.gl_cleanup.append(self._release_scene)
@@ -212,22 +213,47 @@ class DebugService:
             sc.release()
 
     def _release_idle(self, _app: Any) -> None:
+        """Engine thread: free the scene when idle; when it is busy or was used recently, re-arm the timer."""
         sc = self._scene
-        if sc is not None and time.monotonic() - sc.last_used >= SCENE_IDLE_S - 1.0 and self.engine.jobs.resource_holder("scene") is None:
+        if sc is None:
+            return
+        left = SCENE_IDLE_S - (time.monotonic() - sc.last_used)
+        if left > 1.0:
+            self._arm(left)
+        elif self.engine.jobs.resource_holder("scene") is not None:
+            self._arm(SCENE_IDLE_S)
+        else:
             self._release_scene()
 
-    def _touch(self) -> None:
+    def _arm(self, delay: float) -> None:
+        """Start the (daemon) idle timer unless the service is shut down; replaces a pending one."""
         with self._lock:
+            if self._closed:
+                return
             if self._timer is not None:
                 self._timer.cancel()
-            t = threading.Timer(SCENE_IDLE_S, lambda: self.engine.call(self._release_idle))
+            t = threading.Timer(delay, lambda: self._fire(t))
             t.daemon = True
             self._timer = t
             t.start()
 
+    def _fire(self, t: threading.Timer) -> None:
+        with self._lock:
+            if self._closed or self._timer is not t:
+                return
+            self._timer = None
+        try:
+            self.engine.call(self._release_idle)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _touch(self) -> None:
+        self._arm(SCENE_IDLE_S)
+
     def shutdown(self) -> None:
         """App shutdown (any thread): stop the idle timer and free the private scene on the engine thread."""
         with self._lock:
+            self._closed = True
             if self._timer is not None:
                 self._timer.cancel()
                 self._timer = None

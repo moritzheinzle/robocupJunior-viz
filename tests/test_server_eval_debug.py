@@ -257,3 +257,88 @@ def test_recorded_poses_are_exact(finished) -> None:
     frames = read_frames_npz(next(root.glob(f"*/artifacts/combos/{SLUG}/debug/frames.npz")))
     t = np.array([f.sim_time_s for f in frames])
     assert np.all(np.diff(t) > 0) and abs(np.diff(t).mean() - 1 / 12) < 0.01  # one row per camera frame at cam_hz
+
+
+# -- idle release re-arms when skipped (issue #160) -------------------------------------------------------
+
+
+class _FakeJobs:
+    holder: str | None = "job"
+
+    def resource_holder(self, _name: str) -> str | None:
+        return self.holder
+
+
+class _FakeEngine:
+    running = True
+
+    def __init__(self) -> None:
+        self.jobs, self.gl_cleanup, self.calls = _FakeJobs(), [], []
+
+    def call(self, fn):
+        from concurrent.futures import Future
+
+        self.calls.append(fn)
+        f: Future = Future()
+        f.set_result(fn(None))
+        return f
+
+
+class _FakeScene:
+    def __init__(self, last_used: float) -> None:
+        self.last_used, self.released = last_used, False
+
+    def release(self) -> None:
+        self.released = True
+
+
+def _svc(monkeypatch):
+    import time
+
+    from rcj_sim.server import eval_debug_service as eds
+
+    monkeypatch.setattr(eds, "SCENE_IDLE_S", 0.05)
+    svc = eds.DebugService(_FakeEngine(), None)  # type: ignore[arg-type]
+    svc._scene = _FakeScene(time.monotonic() - 10.0)  # type: ignore[assignment]
+    return svc
+
+
+def test_idle_release_skipped_while_busy_then_released(monkeypatch) -> None:
+    svc = _svc(monkeypatch)
+    sc = svc._scene
+    svc._release_idle(None)
+    assert not sc.released and svc._timer is not None  # busy: re-armed, not released
+    assert wait_for(lambda: len(svc.engine.calls) >= 2, timeout=2.0)  # timer fired again
+    svc.engine.jobs.holder = None
+    assert wait_for(lambda: sc.released, timeout=2.0)
+    assert svc._scene is None
+    svc.shutdown()
+
+
+def test_idle_no_rearm_after_shutdown(monkeypatch) -> None:
+    import time
+
+    svc = _svc(monkeypatch)
+    svc._touch()
+    timer = svc._timer
+    svc.shutdown()
+    assert svc._timer is None
+    svc._release_idle(None)  # busy + after shutdown: must not re-arm
+    svc._touch()
+    assert svc._timer is None
+    time.sleep(0.15)
+    assert not timer.is_alive() and [f.__name__ for f in svc.engine.calls] == ["_release_scene"]
+
+
+def test_idle_recent_use_rearms_for_remainder(monkeypatch) -> None:
+    import time
+
+    svc = _svc(monkeypatch)
+    svc.engine.jobs.holder = None
+    from rcj_sim.server import eval_debug_service as eds
+
+    monkeypatch.setattr(eds, "SCENE_IDLE_S", 30.0)
+    svc._scene.last_used = time.monotonic()
+    svc._release_idle(None)
+    assert not svc._scene.released and svc._timer is not None and svc._timer.interval > 20.0
+    svc.shutdown()
