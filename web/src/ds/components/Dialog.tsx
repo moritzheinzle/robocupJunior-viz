@@ -1,6 +1,7 @@
 import * as RD from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useScope } from '../../lib/hotkeys'
 import { Button } from './Button'
 import s from './Dialog.module.css'
 
@@ -16,6 +17,7 @@ export interface DialogProps {
 }
 
 export function Dialog({ open, onOpenChange, title, description, children, footer, width = 440 }: DialogProps) {
+  useScope('dialog', open) // section hotkeys must not act behind an open dialog
   return (
     <RD.Root open={open} onOpenChange={onOpenChange}>
       <RD.Portal>
