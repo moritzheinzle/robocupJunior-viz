@@ -254,7 +254,9 @@ def calib_start_command(c: DeployConnection) -> str:
         f"--cols {int(c.board_cols)} --rows {int(c.board_rows)} --square-mm {float(c.square_mm)} "
         f"--model {shlex.quote(CALIB_MODEL)} --board-dir {q}/calib_boards "
         f"--out {q}/fisheye_calib.json > {q}/calib_server.log 2>&1 < /dev/null & "
-        f"echo $! > {q}/calib_server.pid"
+        f"echo $! > {q}/calib_server.pid; "
+        # a server that dies on startup (camera busy, missing module) must fail this step
+        f"sleep 1; kill -0 $(cat {q}/calib_server.pid) 2>/dev/null || {{ tail -n 20 {q}/calib_server.log; exit 1; }}"
     )
 
 

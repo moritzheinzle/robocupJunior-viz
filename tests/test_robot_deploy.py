@@ -148,7 +148,9 @@ CALIB_CMD = (
     'setsid python3 "$HOME"/rcj-calib/pi_libcamera_calib.py --serve --port 8766 --camera 0 --width 640 --height 480 --fps 15 '
     "--format yuv420 --cols 9 --rows 6 --square-mm 25.0 --model fisheye --board-dir \"$HOME\"/rcj-calib/calib_boards "
     '--out "$HOME"/rcj-calib/fisheye_calib.json > "$HOME"/rcj-calib/calib_server.log 2>&1 < /dev/null & '
-    'echo $! > "$HOME"/rcj-calib/calib_server.pid'
+    'echo $! > "$HOME"/rcj-calib/calib_server.pid; '
+    'sleep 1; kill -0 $(cat "$HOME"/rcj-calib/calib_server.pid) 2>/dev/null || '
+    '{ tail -n 20 "$HOME"/rcj-calib/calib_server.log; exit 1; }'
 )
 CALIB_SEQ = [
     ("ssh", 'mkdir -p "$HOME"/rcj-calib', []),
@@ -343,6 +345,41 @@ def test_graph_model_outside_models_root_is_rejected(env: TestClient) -> None:
         assert env.put(f"/api/vision/tabs/{tid}/graph", json={"graph": g.to_dict()}).status_code == 200
         assert deploy(env, targets=["vision"], tab=tid).status_code == 422
     assert env.robot.calls == []
+
+
+def _set_graph_model(c: TestClient, path: str) -> str:
+    tid = tab_id(c)
+    g = VisionGraph.from_dict(c.get(f"/api/vision/tabs/{tid}").json()["graph"])
+    g.add_node("onnx_classifier").params["onnx_path"] = path
+    assert c.put(f"/api/vision/tabs/{tid}/graph", json={"graph": g.to_dict()}).status_code == 200
+    return tid
+
+
+@pytest.mark.parametrize("path", ["models/gone.onnx", ""])
+def test_graph_model_that_cannot_load_on_the_robot_is_rejected(env: TestClient, path: str) -> None:
+    r = deploy(env, targets=["vision"], tab=_set_graph_model(env, path))
+    assert r.status_code == 422
+    assert env.robot.calls == []
+    assert env.post("/api/robot/streamer/refresh").status_code == 200  # the lock was not left held
+
+
+def test_absolute_graph_model_is_exported_with_its_robot_path(env: TestClient) -> None:
+    tid = _set_graph_model(env, str(env.root / "models" / "m.onnx"))
+    seen: dict[str, str] = {}
+    real = env.robot.scp
+
+    def scp(target, paths, dest, *, timeout, on_line=None, cancel=None):
+        for p in paths:
+            if Path(p).name == "pipeline.hpp":
+                seen["hpp"] = Path(p).read_text()
+        return real(target, paths, dest, timeout=timeout, on_line=on_line, cancel=cancel)
+
+    env.app.state.robot._scp = scp  # type: ignore[attr-defined]
+    job = wait_job(env, deploy(env, targets=["vision"], tab=tid).json()["id"])
+    assert job["state"] == "succeeded", job
+    assert 'readNetFromONNX("models/m.onnx")' in seen["hpp"]
+    assert str(env.root) not in seen["hpp"]
+    assert ("scp", "rcj-vision/models/m.onnx", ["m.onnx"]) in env.robot.seq()
 
 
 # -- run record: lineage, sha, hash, no secrets -------------------------------------------------------------------

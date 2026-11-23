@@ -68,16 +68,6 @@ def _labels_for(onnx: Path) -> Path | None:
     return None
 
 
-def _graph_model_paths(graph: VisionGraph) -> list[str]:
-    out: list[str] = []
-    for node in graph.nodes.values():
-        if node.op == "onnx_classifier":
-            mp = str(node.params.get("onnx_path") or node.params.get("model_path") or "").strip()
-            if mp:
-                out.append(mp)
-    return out
-
-
 class DeployService:
     def __init__(self, robot: RobotService, engine: Engine, runs: RunStore, tabs: VisionTabs, tester: TesterService) -> None:
         self.robot, self.engine, self.runs, self.tabs, self.tester = robot, engine, runs, tabs, tester
@@ -196,22 +186,32 @@ class DeployService:
         return VisionGraph.from_dict(copy.deepcopy(data)), graph_hash(data)
 
     def _graph_models(self, graph: VisionGraph, root: Path) -> tuple[list[VisionModel], dict[str, str]]:
-        """Models referenced by ``onnx_classifier`` nodes. They must lie in ``models/``; missing files are skipped like
-        the ImGui path did (the job logs nothing for them: the robot simply has no model there)."""
+        """Models referenced by ``onnx_classifier`` nodes, which must exist in ``models/``.
+
+        The C++ embeds ``onnx_path`` verbatim and the streamer runs from the vision dir, so this graph snapshot is rewritten
+        to the ``models/...`` path the file is copied to: a local absolute path would compile and then fail on the robot.
+        """
         out: list[VisionModel] = []
         shas: dict[str, str] = {}
         models_root = (root / "models").resolve()
-        for mp_str in _graph_model_paths(graph):
+        for node in graph.nodes.values():
+            if node.op != "onnx_classifier":
+                continue
+            mp_str = str(node.params.get("onnx_path") or node.params.get("model_path") or "").strip()
+            if not mp_str:
+                raise DeployRejected(422, "an ONNX node in the graph has no model path")
             try:
                 abs_mp = resolve_allowed(mp_str, [models_root], base=root)
             except PathNotAllowed as exc:
                 raise DeployRejected(422, f"graph model {mp_str!r}: {exc}") from None
             if not abs_mp.is_file():
-                continue
-            candidates = [(abs_mp, abs_mp.relative_to(root.resolve()).as_posix())]
+                raise DeployRejected(422, f"graph model {mp_str!r} does not exist")
+            model_rel = f"models/{abs_mp.relative_to(models_root).as_posix()}"
+            node.params["onnx_path"] = model_rel
+            candidates = [(abs_mp, model_rel)]
             lbl = abs_mp.with_suffix(".labels.json")
             if lbl.is_file():
-                candidates.append((lbl, lbl.relative_to(root.resolve()).as_posix()))
+                candidates.append((lbl, f"models/{lbl.relative_to(models_root).as_posix()}"))
             for local, rel in candidates:
                 try:
                     validate_rel_dst(rel)
@@ -219,7 +219,7 @@ class DeployService:
                     raise DeployRejected(422, f"graph model {rel!r}: {exc}") from None
                 if all(v.rel_dst != rel for v in out):
                     out.append(VisionModel(local, rel))
-            shas[abs_mp.relative_to(root.resolve()).as_posix()] = sha256_file(abs_mp)
+            shas[model_rel] = sha256_file(abs_mp)
         return out, shas
 
     def _train_run_by_sha(self, sha: str) -> str | None:
