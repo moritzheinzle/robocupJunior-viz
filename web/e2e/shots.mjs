@@ -374,7 +374,7 @@ const browser = await chromium.launch()
 try {
   for (const theme of themes) {
     const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 2, colorScheme: theme })
-    await ctx.addInitScript((t) => { localStorage.setItem('rcj.theme', t); localStorage.removeItem('rcj.arena.ui'); localStorage.removeItem('rcj.maze.ui'); localStorage.removeItem('rcj.arena.eval'); localStorage.removeItem('rcj.split.arena.eval') }, theme)
+    await ctx.addInitScript((t) => { localStorage.setItem('rcj.theme', t); localStorage.removeItem('rcj.arena.ui'); localStorage.removeItem('rcj.maze.ui'); localStorage.removeItem('rcj.arena.eval'); localStorage.removeItem('rcj.arena.evalOpen'); localStorage.removeItem('rcj.split.arena.eval') }, theme)
     const page = await ctx.newPage()
     for (const spec of specs) {
       const [p, action] = spec.split('+')
@@ -415,6 +415,28 @@ try {
           const vm = d.getByRole('grid', { name: 'Victim matches' }).getByRole('row').filter({ hasText: 'Match' })
           await (await vm.count() ? vm.first() : d.getByRole('grid', { name: 'Victim matches' }).getByRole('row').nth(1)).click()
           await page.waitForTimeout(800)
+        } else if (a === 'evalmap' || a === 'evallive') {
+          // evalmap: a finished 2-pipeline run with the first result selected and the Map tab; evallive: mid-run live map
+          await page.keyboard.press('e')
+          const d = page.getByTestId('eval-drawer')
+          await d.getByRole('button', { name: 'None', exact: true }).click()
+          for (const n of ['P1: Smiley Adaptive+Ellipse', 'P8: Cog Ray-Sampler (12 rays)']) await d.getByRole('checkbox', { name: n }).check()
+          const mt = d.getByRole('textbox', { name: 'Max time' })
+          await mt.fill(a === 'evallive' ? '240' : '60')
+          await mt.press('Enter')
+          await d.getByTestId('eval-run').click()
+          await d.getByTestId('eval-stop').waitFor({ timeout: 20000 })
+          if (a === 'evallive') {
+            await d.locator('[data-testid="eval-map"][data-final="0"]').waitFor({ timeout: 30000 })
+            await page.waitForTimeout(7000)
+          } else {
+            await d.getByTestId('eval-run').waitFor({ timeout: 120000 })
+            await d.getByRole('grid', { name: 'Evaluation results' }).getByRole('row').nth(2).waitFor({ timeout: 20000 })
+            await d.getByRole('grid', { name: 'Evaluation results' }).getByRole('row').nth(1).click()
+            await d.getByRole('radio', { name: 'Map' }).click()
+            await d.locator('rect[data-visited="1"]').first().click()
+          }
+          await page.waitForTimeout(800)
         } else if (['tile', 'issues', 'gen', 'open', 'victim', 'paint', 'floor'].includes(a)) {
           await mazeAction(page, a)
         } else if (['trun', 'tdone', 'tpred', 'teval'].includes(a)) {
@@ -447,6 +469,7 @@ try {
       await page.screenshot({ path: file, fullPage: true })
       console.log(file)
       if (acts.includes('auto')) await page.click('[data-testid=arena-auto]') // leave the server idle
+      if (acts.includes('evallive')) await page.getByTestId('eval-stop').click()
       if (acts.includes('drun')) await page.getByTestId('gen-cancel').click()
       if (split) {
         for (const el of await page.locator('section[id]').all()) {

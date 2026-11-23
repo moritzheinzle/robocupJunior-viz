@@ -1,22 +1,28 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Film, LocateFixed, Play, Square, X } from 'lucide-react'
+import { Film, LocateFixed, Play, Plus, Square, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Badge, Button, Dialog, EmptyState, IconButton, NumberField, Progress, Select, Table, type Column } from '../../../ds'
+import { Badge, Button, Dialog, EmptyState, IconButton, NumberField, Progress, Segmented, Select, Table, type Column } from '../../../ds'
 import { formatDuration } from '../../../lib/format'
 import { useJobs } from '../../jobs/jobs'
 import {
   activeEvalJob,
+  addActiveTab,
+  addCombo,
   effectiveSelection,
   jumpToPose,
   loadReplay,
+  removeCombo,
   startEval,
   stopEval,
   useComboVictims,
   useEvalCombos,
   useEvalRows,
   useEvalRuns,
+  useFinalMap,
+  useLiveMap,
 } from './evalApi'
-import { useEvalUi } from './evalStore'
+import { EvalMap } from './EvalMap'
+import { setEvalConfig, useEvalConfig, useEvalUi } from './evalStore'
 import { artifactUrl, statusLabel, statusVariant, type ComboRow, type VictimEntry } from './model'
 import s from './EvalDrawer.module.css'
 
@@ -32,10 +38,15 @@ const COLUMNS: Column<ComboRow>[] = [
 ]
 
 function ConfigPane({ running, progress, text, jobId }: { running: boolean; progress: number | null; text: string; jobId?: string }) {
-  const cfg = useEvalUi()
+  const cfg = useEvalConfig()
   const { data: combos = [] } = useEvalCombos()
+  const [file, setFile] = useState('')
   const sel = useMemo(() => new Set(effectiveSelection(cfg, combos)), [cfg, combos])
-  const set = (ids: Iterable<string>) => cfg.setConfig({ selected: [...ids] })
+  const set = (ids: Iterable<string>) => void setEvalConfig({ selected: [...ids] })
+  const addFile = async () => {
+    const p = file.trim()
+    if (p && (await addCombo(`file:${p}`))) setFile('')
+  }
   const toggle = (id: string) => {
     const n = new Set(sel)
     if (!n.delete(id)) n.add(id)
@@ -61,15 +72,40 @@ function ConfigPane({ running, progress, text, jobId }: { running: boolean; prog
           <li key={c.id}>
             <label className={s.combo}>
               <input type="checkbox" checked={sel.has(c.id)} onChange={() => toggle(c.id)} disabled={running} />
-              <span className={s.comboName}>{c.name}</span>
+              <span className={s.comboName} title={c.kind === 'preset' ? c.name : c.file_path || c.id}>
+                {c.name}
+              </span>
+              {c.removable && (
+                <button type="button" className={s.remove} aria-label={`Remove ${c.name}`} onClick={() => void removeCombo(c.id)} disabled={running}>
+                  <X size={12} />
+                </button>
+              )}
             </label>
           </li>
         ))}
       </ul>
+      <div className={s.addRow}>
+        <input
+          className={s.fileInput}
+          value={file}
+          placeholder="pipeline.json"
+          aria-label="Pipeline file"
+          spellCheck={false}
+          disabled={running}
+          onChange={(e) => setFile(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && void addFile()}
+        />
+        <Button size="sm" icon={<Plus />} disabled={running || !file.trim()} onClick={() => void addFile()} data-testid="eval-add-file">
+          File
+        </Button>
+        <Button size="sm" icon={<Plus />} disabled={running} onClick={() => void addActiveTab()} data-testid="eval-add-tab" title="Evaluate the graph of the active Vision tab (snapshot when the run starts)">
+          Active tab
+        </Button>
+      </div>
       <div className={s.params}>
-        <NumberField size="sm" label="Sec" min={2} max={600} step={1} value={cfg.maxSimS} onChange={(v) => cfg.setConfig({ maxSimS: v })} aria-label="Max time" disabled={running} />
-        <NumberField size="sm" label="m/s" min={0.1} max={0.6} step={0.02} value={cfg.speed} onChange={(v) => cfg.setConfig({ speed: v })} aria-label="m/s" disabled={running} />
-        <NumberField size="sm" label="Hz" min={1} max={60} step={1} value={cfg.camHz} onChange={(v) => cfg.setConfig({ camHz: v })} aria-label="Cam rate" disabled={running} />
+        <NumberField size="sm" label="Sec" min={2} max={600} step={1} value={cfg.maxSimS} onChange={(v) => void setEvalConfig({ maxSimS: v })} aria-label="Max time" disabled={running} />
+        <NumberField size="sm" label="m/s" min={0.1} max={0.6} step={0.02} value={cfg.speed} onChange={(v) => void setEvalConfig({ speed: v })} aria-label="m/s" disabled={running} />
+        <NumberField size="sm" label="Hz" min={1} max={60} step={1} value={cfg.camHz} onChange={(v) => void setEvalConfig({ camHz: v })} aria-label="Cam rate" disabled={running} />
       </div>
       <div className={s.runRow}>
         {running ? (
@@ -170,11 +206,21 @@ export function EvalDrawer() {
   const runId = picked ?? job?.run_id ?? runs[0]?.id ?? null
   const { data: rows = [] } = useEvalRows(runId, running && runId === job?.run_id)
   const row = rows.find((r) => r.slug === slug) ?? null
+  const [tabPick, setTabPick] = useState<'map' | 'victims' | null>(null)
+  // map while a run is going or nothing is picked, the victim breakdown once a finished pipeline is picked
+  const tab = tabPick ?? (row && !running ? 'victims' : 'map')
+  const { data: live } = useLiveMap(running)
+  const showLive = running && !row && !!live
+  const { data: finalMap, isLoading: mapLoading } = useFinalMap(runId, row?.slug ?? rows[0]?.slug ?? null)
+  const mapTitle = showLive ? `Live · ${live!.combo}` : `Final · ${row?.combo ?? rows[0]?.combo ?? ''}`
 
   // a new job takes over the results view; when it ends refresh the run list once
   const prevJob = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (job?.id && job.id !== prevJob.current) setPicked(null)
+    if (job?.id && job.id !== prevJob.current) {
+      setPicked(null)
+      setTabPick(null)
+    }
     if (!job && prevJob.current) {
       void qc.invalidateQueries({ queryKey: ['eval'] })
     }
@@ -209,17 +255,45 @@ export function EvalDrawer() {
               rows={rows}
               rowKey={(r) => r.slug}
               selectedKey={slug}
-              onSelect={(k) => setSlug(k)}
+              onSelect={(k) => {
+                setSlug(k)
+                setTabPick(null)
+              }}
             />
           )}
         </section>
-        {row && runId ? (
-          <Breakdown runId={runId} row={row} />
-        ) : (
-          <section className={s.breakdown}>
-            <EmptyState title="Select a pipeline" description="Per-victim results, snapshots and replay appear here." />
-          </section>
-        )}
+        <section className={s.side} aria-label="Map and victims">
+          <div className={s.sideTabs}>
+            <Segmented<'map' | 'victims'>
+              size="sm"
+              aria-label="Detail view"
+              value={tab}
+              onChange={setTabPick}
+              options={[
+                { value: 'map', label: 'Map' },
+                { value: 'victims', label: 'Victims' },
+              ]}
+            />
+          </div>
+          <div className={s.sideBody}>
+            {tab === 'map' ? (
+              showLive ? (
+                <EvalMap map={live!} title={mapTitle} />
+              ) : finalMap ? (
+                <EvalMap map={finalMap} title={mapTitle} />
+              ) : (
+                <EmptyState
+                  title={mapLoading ? 'Loading map' : rows.length ? 'No map stored for this run' : running ? 'Waiting for the map' : 'No map yet'}
+                  description={rows.length || running ? undefined : 'The SLAM map appears while an evaluation runs.'}
+                />
+              )
+            ) : row && runId ? (
+              <Breakdown runId={runId} row={row} />
+            ) : (
+              <EmptyState title="Select a pipeline" description="Per-victim results, snapshots and replay appear here." />
+            )}
+          </div>
+        </section>
       </div>
     </div>
   )

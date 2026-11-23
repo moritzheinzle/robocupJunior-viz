@@ -270,3 +270,73 @@
   flex-direction: column;
   line-height: 1.3;
 }
+
+.remove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.remove:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.addRow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.fileInput {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.fileInput:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}
+
+/* third column: map / victims switch */
+.side {
+  display: flex;
+  flex-direction: column;
+}
+
+.sideTabs {
+  display: flex;
+  flex: none;
+  padding: var(--space-2) var(--space-3) 0;
+}
+
+.sideBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sideBody > * {
+  flex: 1;
+  min-height: 0;
+}
