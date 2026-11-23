@@ -189,7 +189,7 @@ export class RcjSocket {
       this.attempts = 0
       this.everOpened = true
       useConnection.setState({ state: 'open' })
-      this.send({ t: 'hello', client_id: this.opts.clientId, caps: { h264: false } })
+      this.send({ t: 'hello', client_id: this.opts.clientId, caps: { h264: typeof VideoDecoder !== 'undefined' } })
       this.replay()
       this.startTimers()
     }

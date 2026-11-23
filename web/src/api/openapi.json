@@ -502,6 +502,17 @@
             "title": "Gl Renderer",
             "type": "string"
           },
+          "h264_encoder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "H264 Encoder"
+          },
           "jobs_active": {
             "title": "Jobs Active",
             "type": "integer"

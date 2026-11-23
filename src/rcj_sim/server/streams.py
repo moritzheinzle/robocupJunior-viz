@@ -20,6 +20,8 @@ from typing import Any, Protocol
 import cv2
 import numpy as np
 
+from .h264_encoder import H264Encoder, HAVE_H264
+
 # -- wire header ---------------------------------------------------------------------------------
 
 HEADER_VERSION = 1
@@ -159,6 +161,7 @@ class _Ready:
     flags: int
     jpeg: bytes
     meta: bytes
+    codec: int = CODEC_JPEG
 
 
 @dataclass
@@ -170,6 +173,7 @@ class Subscription:
     h: int
     dpr: float = 1.0
     tier: int = 0
+    h264: bool = False
     credits: int = CREDITS
     pending: int = 0  # encodes in flight
     slot: _Ready | None = None
@@ -219,6 +223,7 @@ class StreamHub:
         self._wake = wake or (lambda: None)
         self._pool = ThreadPoolExecutor(max_workers=encoders, thread_name_prefix="encoder")
         self._cache: OrderedDict[tuple[str, int, int], bytes] = OrderedDict()
+        self._h264_encoders: dict[str, H264Encoder] = {}
         self.encode_ms = 0.0
         self.encoded_bytes = 0
         self.encodes = 0
@@ -229,6 +234,9 @@ class StreamHub:
     def close(self) -> None:
         self._closed = True
         self._pool.shutdown(wait=False, cancel_futures=True)
+        for enc in self._h264_encoders.values():
+            enc.close()
+        self._h264_encoders.clear()
 
     @property
     def keys(self) -> list[str]:
@@ -258,7 +266,8 @@ class StreamHub:
             st = self._streams.get(key)
             if st is None:
                 raise KeyError(key)
-            sub = Subscription(next(self._sid), client, key, *self._clamp(st.spec, w, h), dpr=float(dpr))
+            use_h264 = HAVE_H264 and key == "arena.main" and bool(getattr(client, "wants_h264", False))
+            sub = Subscription(next(self._sid), client, key, *self._clamp(st.spec, w, h), dpr=float(dpr), h264=use_h264)
             if quality == "low":
                 sub.tier = min(2, len(st.spec.qualities) - 1)
             st.subs[sub.sid] = sub
@@ -335,7 +344,7 @@ class StreamHub:
                 sub.credits -= 1
                 sub.sent += 1
                 hdr = FrameHeader(
-                    sub.sid, r.seq, int(getattr(client, "input_seq", 0)), CODEC_JPEG, r.flags, r.w, r.h,
+                    sub.sid, r.seq, int(getattr(client, "input_seq", 0)), r.codec, r.flags, r.w, r.h,
                     len(r.meta), len(r.jpeg), now_ms,
                 )
                 out.append(pack_frame_message(hdr, r.meta, r.jpeg))
@@ -382,11 +391,17 @@ class StreamHub:
             st.renders += 1
             seq = st.seq
             by_q: dict[int, list[int]] = {}
+            h264_sids: list[int] = []
             for sub in st.subs.values():
                 sub.pending += 1
-                by_q.setdefault(st.spec.qualities[sub.tier], []).append(sub.sid)
+                if sub.h264:
+                    h264_sids.append(sub.sid)
+                else:
+                    by_q.setdefault(st.spec.qualities[sub.tier], []).append(sub.sid)
         for q, sids in by_q.items():
             self._pool.submit(self._encode_job, req.key, seq, q, bgr, sids, w, h, flags, meta, fmt)
+        if h264_sids:
+            self._pool.submit(self._h264_job, req.key, seq, bgr, h264_sids, w, h, flags, meta, fmt, req.keyframe or req.forced)
         return seq
 
     def wants_push(self, key: str) -> bool:
@@ -485,6 +500,56 @@ class StreamHub:
         for c in notify:
             c.notify()
         if jpeg is None:
+            self._wake()
+
+    def _h264_job(
+        self, key: str, seq: int, bgr: np.ndarray, sids: list[int], w: int, h: int, flags: int, meta: bytes,
+        fmt: str = FMT_BGR, force_keyframe: bool = False,
+    ) -> None:
+        payload: bytes | None = None
+        is_key = False
+        ew, eh = max(2, int(w) & ~1), max(2, int(h) & ~1)
+        try:
+            enc = self._h264_encoders.get(key)
+            if enc is None or enc.width != ew or enc.height != eh:
+                if enc is not None:
+                    enc.close()
+                enc = H264Encoder(ew, eh)
+                self._h264_encoders[key] = enc
+                force_keyframe = True
+            t0 = time.perf_counter()
+            payload, is_key = enc.encode(bgr, fmt, force_keyframe=force_keyframe)
+            ms = (time.perf_counter() - t0) * 1000.0
+            if payload:
+                with self._lock:
+                    self.encode_ms = ms if self.encodes == 0 else self.encode_ms * 0.8 + ms * 0.2
+                    self.encoded_bytes = len(payload)
+                    self.encodes += 1
+            else:
+                payload = None
+        except Exception:  # noqa: BLE001
+            import logging
+
+            logging.getLogger(__name__).exception("h264 encode failed")
+            payload = None
+
+        au_flags = (flags & ~FLAG_KEYFRAME) | (FLAG_KEYFRAME if is_key else 0)
+        notify: set[Any] = set()
+        with self._lock:
+            for sid in sids:
+                sub = self._subs.get(sid)
+                if sub is None:
+                    continue
+                sub.pending = max(0, sub.pending - 1)
+                if payload is None:
+                    continue
+                if sub.slot is not None:
+                    sub.dropped += 1
+                sub.slot = _Ready(seq, ew, eh, au_flags, payload, meta, codec=CODEC_H264)
+                notify.add(sub.client)
+        for c in notify:
+            c.notify()
+        if payload is None:
             self._wake()
 
     def _adapt(self, sub: Subscription, replaced: bool, now: float) -> None:

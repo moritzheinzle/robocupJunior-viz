@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .arena_streams import STREAM_MAIN
+from .h264_encoder import H264_ENCODER
 from .schemas.meta import BackendStats
 from .streams import HAVE_TURBOJPEG
 
@@ -111,6 +112,7 @@ class StatsSampler:
             encodes=int(hub.encodes),
             cache_hits=int(hub.cache_hits),
             turbojpeg=bool(HAVE_TURBOJPEG),
+            h264_encoder=H264_ENCODER,
             async_readback=bool(arena.async_readback),
             subscribers=int(hub.subscriber_count()),
             jobs_active=jobs_active,

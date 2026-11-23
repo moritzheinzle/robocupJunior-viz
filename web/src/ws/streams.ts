@@ -1,4 +1,5 @@
-import { mimeForCodec, parseFrame, type Frame, type FrameHeader } from './protocol'
+import { H264FrameDecoder } from './h264Decoder'
+import { Codec, mimeForCodec, parseFrame, type Frame, type FrameHeader } from './protocol'
 import type { ServerMsg, StreamHandle, StreamSubOpts } from './socket'
 
 export type Fit = 'contain' | 'cover'
@@ -51,6 +52,7 @@ export function fitRect(iw: number, ih: number, cw: number, ch: number, fit: Fit
 export class StreamController {
   private readonly o: StreamControllerOptions
   private readonly ctx: CanvasRenderingContext2D | null
+  private readonly h264 = new H264FrameDecoder()
   private fit: Fit
   private handle: StreamHandle | null = null
   private off: (() => void) | null = null
@@ -129,6 +131,7 @@ export class StreamController {
     this.pending = null
     this.retained?.close()
     this.retained = null
+    this.h264.close()
   }
 
   /** Repaint the retained bitmap into the (possibly just cleared) canvas. */
@@ -192,10 +195,15 @@ export class StreamController {
     const h = this.handle
     this.inflight = true
     try {
-      const mime = mimeForCodec(frame.header.codec)
-      if (!mime) throw new Error(`unsupported codec ${frame.header.codec}`)
-      const blob = new Blob([frame.payload], { type: mime })
-      const bmp = await (this.o.decode ?? ((b) => createImageBitmap(b)))(blob)
+      let bmp: ImageBitmap
+      if (frame.header.codec === Codec.H264) {
+        bmp = await this.h264.decode(frame)
+      } else {
+        const mime = mimeForCodec(frame.header.codec)
+        if (!mime) throw new Error(`unsupported codec ${frame.header.codec}`)
+        const blob = new Blob([frame.payload], { type: mime })
+        bmp = await (this.o.decode ?? ((b) => createImageBitmap(b)))(blob)
+      }
       if (this.destroyed) bmp.close()
       else this.present(bmp, frame)
     } catch {
