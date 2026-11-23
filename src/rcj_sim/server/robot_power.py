@@ -44,6 +44,11 @@ SSH_TIMEOUT_S = 10.0
 SSH_COMMANDS = {"reboot": "sudo -n reboot", "shutdown": "sudo -n poweroff"}
 
 
+def went_down_during_command(returncode: int, stderr: str) -> bool:
+    """ssh exit 255 after an established session was closed. "Connection closed by <ip>" is a failed login and does not count."""
+    return returncode == 255 and "closed by remote host" in stderr
+
+
 class PowerDenied(Exception):
     """Missing, wrong, reused, expired or mismatched confirmation token (HTTP 403; the reason is not revealed)."""
 
@@ -173,5 +178,7 @@ class PowerService:
             raise PowerFailed(f"'{b.action}' over SSH failed: {exc}") from None
         if res.returncode != 0:
             err = (res.stderr or res.stdout or "").strip()[-200:]
+            if went_down_during_command(res.returncode, err):
+                return "ssh", f"Sent '{b.action}' via SSH. The robot closed the connection while going down."
             raise PowerFailed(f"'{b.action}' over SSH failed (exit {res.returncode}){': ' + err if err else ''}")
         return "ssh", f"Sent '{b.action}' via SSH ({cmd})."
