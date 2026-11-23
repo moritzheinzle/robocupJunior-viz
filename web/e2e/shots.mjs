@@ -12,6 +12,7 @@ import { chromium } from '@playwright/test'
 import { repoRoot, startServer } from './server.ts'
 import { buildBenchmark, endEvolutions, startEvolution, waitDetail } from './evolve-fixture.ts'
 import { IDS, seedRuns } from './runs-fixture.ts'
+import { api as robotApi, configure as robotConfigure, fake as robotFake, info as robotInfo, seedRobot } from './robot-fixture.ts'
 import { cleanup as cleanupTrain, ensureDataset, startTinyTraining, trainToCompletion, waitJob } from './train-fixture.ts'
 
 const args = process.argv.slice(2)
@@ -54,7 +55,10 @@ if (!url) {
       await new Promise((r) => setTimeout(r, 100))
     }
   } else {
-    const server = await startServer({ seed: specs.some((s) => s.startsWith('/runs')) ? seedRuns : undefined })
+    // /robot* shots run against the fake CM5 server (e2e/fake_robot_server.py): localhost only, fake ssh/scp, no real robot
+    const robot = specs.some((s) => s.startsWith('/robot'))
+    if (robot && !specs.every((s) => s.startsWith('/robot'))) throw new Error('shoot /robot* separately from other sections')
+    const server = await startServer({ fakeRobot: robot, seed: robot ? seedRobot : specs.some((s) => s.startsWith('/runs')) ? seedRuns : undefined })
     stop = server.stop
     url = server.url
   }
@@ -280,6 +284,92 @@ const runsAct = async (page, a, baseUrl) => {
   await page.waitForTimeout(600)
 }
 
+// Robot actions (fake CM5 + fake ssh/scp, localhost only): `botsetup` fresh install, `botlive` connected with stream and telemetry,
+// `botfail` unreachable robot, `botstale` updates stopped, `botpower` the reboot confirm dialog, `botexp` an expired confirmation,
+// `botdeploy`/`botdfail`/`botdrun` a finished / failed / running deploy, `botcal` the calibration tab with captures, `botres` a calibration result with the apply dialog,
+// `botapplied` after applying it.
+const botEnd = async (b, ep) => { await robotApi(b, 'POST', '/api/robot/link/disconnect', { endpoint: ep }) }
+async function robotAction(page, a, baseUrl) {
+  const connect = async (ep) => { await robotApi(baseUrl, 'POST', '/api/robot/link/connect', { endpoint: ep }) }
+  const reload = async () => { await page.reload({ waitUntil: 'networkidle' }); await page.evaluate(() => document.fonts.ready) }
+  const settle = (sel) => page.waitForSelector(sel, { timeout: 30000 })
+  // leave nothing of the previous shot behind: updates on, no blocked or running deploy holding the SSH lock
+  await robotFake(baseUrl, 'freeze', { on: false })
+  await robotFake(baseUrl, 'ssh', { block_match: '', release: true })
+  for (const j of (await robotApi(baseUrl, 'GET', '/api/jobs')).data ?? []) if (j.state === 'running' || j.state === 'queued') await robotApi(baseUrl, 'POST', `/api/jobs/${j.id}/cancel`)
+  for (let i = 0; i < 100 && ((await robotApi(baseUrl, 'GET', '/api/jobs')).data ?? []).some((j) => j.state === 'running' || j.state === 'queued'); i++) await new Promise((r) => setTimeout(r, 100))
+  if (a === 'botsetup') {
+    await botEnd(baseUrl, 'vision'); await botEnd(baseUrl, 'calib')
+    await robotApi(baseUrl, 'PATCH', '/api/settings', { robot: { connection: { host: '' } } })
+    await reload()
+  } else if (a === 'botlive') {
+    await robotConfigure(baseUrl); await connect('vision'); await connect('calib')
+    await robotFake(baseUrl, 'ssh', { running: true })
+    await reload()
+    await page.getByTestId('streamer-refresh').click()
+    await settle('[data-testid=vision-stage][data-frame=live]')
+    await page.waitForTimeout(800)
+  } else if (a === 'botfail') {
+    await botEnd(baseUrl, 'vision'); await botEnd(baseUrl, 'calib')
+    await robotConfigure(baseUrl, { vision_port: (await robotInfo(baseUrl)).closed_port })
+    await connect('vision')
+    await reload()
+    await settle('[data-testid=link-vision-state][data-state=failed]')
+  } else if (a === 'botstale') {
+    await robotConfigure(baseUrl); await connect('vision')
+    await reload()
+    await settle('[data-testid=tele-vision]')
+    await robotFake(baseUrl, 'freeze', { on: true })
+    await settle('[data-testid=link-vision-state][data-state=stale]')
+  } else if (a === 'botpower' || a === 'botexp') {
+    await robotConfigure(baseUrl)
+    await reload()
+    await page.getByTestId('power-reboot').click()
+    await settle('[data-testid=power-dialog][data-phase=ready]')
+    if (a === 'botexp') {
+      await robotFake(baseUrl, 'clock', { advance_s: 40 })
+      await page.getByTestId('power-confirm').click()
+      await settle('[data-testid=power-dialog][data-phase=expired]')
+    }
+  } else if (a === 'botdeploy' || a === 'botdfail' || a === 'botdrun') {
+    await robotConfigure(baseUrl)
+    await robotFake(baseUrl, 'ssh', { fail_match: a === 'botdfail' ? 'g++' : '', block_match: a === 'botdrun' ? 'g++' : '', delay: 0 })
+    await reload()
+    await page.getByRole('switch', { name: 'Vision pipeline' }).click()
+    await page.getByRole('switch', { name: 'Calibration server' }).click()
+    await page.getByTestId('deploy-start').click()
+    const want = a === 'botdeploy' ? 'succeeded' : a === 'botdfail' ? 'failed' : 'running'
+    await settle(`[data-testid=deploy-job][data-state=${want}]`)
+    if (a === 'botdrun') await page.waitForFunction(() => document.querySelector('[data-testid=deploy-steps] [data-status=running]')?.textContent?.match(/compile|build/i), undefined, { timeout: 30000 }).catch(() => {})
+    await page.waitForTimeout(800)
+    if (a === 'botdrun') shotsCleanup.push(async () => { await robotFake(baseUrl, 'ssh', { block_match: '', release: true }) })
+  } else if (a === 'botcal' || a === 'botres' || a === 'botapplied') {
+    await robotConfigure(baseUrl); await connect('calib')
+    await reload()
+    await settle('[data-stream="robot.calib"][data-ready="1"]')
+    const count = async () => (await robotApi(baseUrl, 'GET', '/api/robot/calib/status')).data.count
+    for (let i = (await count()); i < 8; i++) {
+      await robotFake(baseUrl, 'view', { i })
+      await page.waitForTimeout(350)
+      await page.getByTestId('calib-capture-btn').click()
+      await page.waitForFunction((n) => document.querySelector('[data-testid=calib-count]')?.dataset.count === String(n), i + 1, { timeout: 15000 })
+    }
+    await robotFake(baseUrl, 'view', { i: 3 })
+    if (a !== 'botcal') {
+      await page.getByTestId('calib-run-btn').click()
+      await settle('[data-testid=calib-result]')
+      await page.getByTestId('calib-apply').click()
+      await settle('[data-testid=apply-dialog] table')
+    }
+    if (a === 'botapplied') {
+      await page.getByTestId('apply-confirm').click()
+      await settle('[data-testid=calib-applied]')
+    }
+    await page.waitForTimeout(500)
+  }
+  await page.waitForTimeout(500)
+}
+
 const browser = await chromium.launch()
 try {
   for (const theme of themes) {
@@ -333,6 +423,8 @@ try {
           await evolveAction(page, a, url)
         } else if (a.startsWith('r') && /^r(sel|search|none|pal|cmp|cmpall|mix|preview|edit|del|deps|run|fresh|gone)$/.test(a)) {
           await runsAct(page, a, url)
+        } else if (a.startsWith('bot')) {
+          await robotAction(page, a, url)
         } else if (['dcap', 'drun', 'ddone'].includes(a)) {
           await dataAction(page, a)
         } else if (['vsel', 'vadd', 'vpresets', 'vsrc', 'vboth'].includes(a)) {
