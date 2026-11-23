@@ -354,19 +354,36 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
     x_max = max(x_min, min(1.0, cfg.wall_pos_x_max))
     protr_mm = round(max(0.5, min(3.0, cfg.victim_protrusion_mm)), 2)
 
-    def next_slot() -> tuple[int, int, str] | None:
+    def _diameter_mm(v: dict) -> float:
+        return float(v["smiley"]["diameter_mm"] if "smiley" in v else v["cognitive"]["outer_diameter_mm"])
+
+    def _stack_x(slot: tuple[int, int, str]) -> float:
+        prev_x = victims_map[slot][0]["wall_pos"]["x"]
+        return round(0.75 if prev_x < 0.5 else 0.25, 3)
+
+    def _fits(slot: tuple[int, int, str], diameter_mm: float) -> bool:
+        """True when a victim of ``diameter_mm`` at the stacking position does not overlap those already on the wall."""
+        x = _stack_x(slot)
+        return all(
+            abs(x - v["wall_pos"]["x"]) * cfg.tile_size_mm >= (diameter_mm + _diameter_mm(v)) / 2 + 0.01
+            for v in victims_map[slot]
+        )
+
+    def next_slot(diameter_mm: float) -> tuple[int, int, str] | None:
         if valid_slots:
             return valid_slots.pop()
         if cfg.multiple_victims_per_wall and all_slots:
-            return rng.choice(all_slots)
+            slot = rng.choice(all_slots)
+            if _fits(slot, diameter_mm):
+                return slot
+            # the random wall is full: take the first wall with room, or place no further victim
+            return next((s for s in all_slots if _fits(s, diameter_mm)), None)
         return None
 
     def next_wall_x(slot: tuple[int, int, str]) -> float:
-        existing = victims_map.get(slot, [])
-        if not existing:
+        if not victims_map.get(slot):
             return round(rng.uniform(x_min, x_max), 3)
-        prev_x = existing[0]["wall_pos"]["x"]
-        return round(0.75 if prev_x < 0.5 else 0.25, 3)
+        return _stack_x(slot)
 
     def sample_y(diameter_mm: float) -> float:
         # Sec. 4.4.6.1: the whole victim stays >= 70 mm above the floor and below the wall top
@@ -387,10 +404,10 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
     )
     rng.shuffle(smiley_specs)
     for i, (state, kit) in enumerate(smiley_specs):
-        slot = next_slot()
+        slot = next_slot(cfg.smiley_diameter_mm)
         if slot is None:
             break
-        rot = rng.uniform(-cfg.rotation_max_deg, cfg.rotation_max_deg) if cfg.rotation_max_deg > 0 else 0.0
+        rot =rng.uniform(-cfg.rotation_max_deg, cfg.rotation_max_deg) if cfg.rotation_max_deg > 0 else 0.0
         if cfg.allow_color_variance:
             col, bg_col = _random_high_contrast_pair(rng)
             eye_sh = rng.choice(["circle", "oval", "arc", "dot"])
@@ -424,10 +441,10 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
     )
     rng.shuffle(cog_specs)
     for i, (state, kit) in enumerate(cog_specs):
-        slot = next_slot()
+        slot = next_slot(cfg.cog_diameter_mm)
         if slot is None:
             break
-        rings = (
+        rings =(
             list(rng.choice(_COGNITIVE_RING_PRESETS[state]))
             if cfg.allow_color_variance
             else list(_COGNITIVE_RING_PRESETS[state][0])
@@ -455,10 +472,10 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
         "fake_empty", "fake_x_eyes", "fake_tape", "fake_scribble",
     ]
     for i in range(max(0, cfg.fake_decoys)):
-        slot = next_slot()
+        slot = next_slot(max(cfg.smiley_diameter_mm, cfg.cog_diameter_mm))
         if slot is None:
             break
-        kind = rng.choice(fake_kinds)
+        kind =rng.choice(fake_kinds)
         if kind in ("cog_invalid", "cog_4ring"):
             cg_obj: dict = {
                 "outer_diameter_mm": int(cfg.cog_diameter_mm),

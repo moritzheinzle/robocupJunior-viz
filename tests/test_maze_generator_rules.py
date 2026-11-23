@@ -20,3 +20,10 @@ def test_ramp_speed_bump_respects_rule_limit(seed: int) -> None:
     )
     assert doc["environment"]["connections"][0]["speed_bump"]["height_mm"] <= 10
     assert _errors(doc) == []
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_small_grid_victims_do_not_overlap(seed: int) -> None:
+    """#140: on 3x4 the walls run out; the generator places fewer victims instead of stacking overlapping ones."""
+    doc = generate_rcjmaze_2027(GeneratorConfig(seed=seed, width=3, height=4))
+    assert _errors(doc) == []
