@@ -25,6 +25,7 @@ from ..core.sim_tick import (
     signal_step,
 )
 from .schemas.arena import DetectionBox, DetectionMeta
+from .vision_events import VisionEventRecorder
 
 log = logging.getLogger(__name__)
 
@@ -39,12 +40,14 @@ class DetectionService:
         self._pool = ThreadPoolExecutor(1, thread_name_prefix="detect")
         self._fut: Future[DetectionResult] | None = None
         self._fut_sig: Any = None
+        self._fut_ctx: Any = None
         self._gate = SimpleNamespace(last_det_t=0.0, last_det_ver=-1)
         self.result: DetectionResult | None = None
         self.result_sig: Any = None
         self.seq = 0
         self.runs = 0
         self.last_cam = "right"
+        self.events = VisionEventRecorder()
 
     def close(self) -> None:
         self._pool.shutdown(wait=False, cancel_futures=True)
@@ -66,6 +69,7 @@ class DetectionService:
         fresh: DetectionResult | None = None
         if self._fut is not None and self._fut.done():
             fut, self._fut = self._fut, None
+            fut_ctx, self._fut_ctx = self._fut_ctx, None
             try:
                 fresh = fut.result()
             except Exception:
@@ -73,6 +77,23 @@ class DetectionService:
             if fresh is not None:
                 self.result, self.result_sig = fresh, self._fut_sig
                 self.seq += 1
+                if fut_ctx is not None:
+                    try:
+                        c_l_bgr, c_r_bgr, c_calib, c_l_pos, c_l_rot, c_r_pos, c_r_rot = fut_ctx
+                        self.events.record_tick(
+                            maze=app.maze,
+                            robot=app.robot,
+                            calib=c_calib,
+                            l_bgr=c_l_bgr,
+                            r_bgr=c_r_bgr,
+                            result=fresh,
+                            l_pos=c_l_pos,
+                            l_rot=c_l_rot,
+                            r_pos=c_r_pos,
+                            r_rot=c_r_rot,
+                        )
+                    except Exception:
+                        log.exception("vision event capture failed")
                 if cams_wanted:
                     arena.invalidate_cams()  # re-render the cam frames so they carry the new meta
                 engine.wake()
@@ -90,8 +111,10 @@ class DetectionService:
             ):
                 self._gate.last_det_t, self._gate.last_det_ver = now, gver
                 l_bgr, r_bgr = arena.read_cams(app)
+                l_pos, l_rot, r_pos, r_rot, _, _ = app.robot.side_cameras_and_leds()
                 calib = dataclasses.replace(app.fisheye)
                 self._fut_sig = sig
+                self._fut_ctx = (l_bgr, r_bgr, calib, l_pos.copy(), l_rot.copy(), r_pos.copy(), r_rot.copy())
                 self.runs += 1
                 self._fut = self._pool.submit(evaluate_detection, self.graph, calib, l_bgr, r_bgr, collect_roi_crops=True)
                 self._fut.add_done_callback(lambda _f: engine.wake())

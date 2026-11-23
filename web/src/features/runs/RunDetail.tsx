@@ -12,6 +12,7 @@ import { DeleteRunDialog } from './DeleteDialog'
 import { compareHref, flatten, formatScalar, formatWhen, MAX_COMPARE, type RunDetail as Detail } from './model'
 import { KindBadge, RunLink, StatusMark } from './parts'
 import { RunMetrics } from './RunMetrics'
+import { VisionInspector } from './VisionInspector'
 import { useRunsUi } from './store'
 import s from './Runs.module.css'
 
@@ -240,6 +241,9 @@ export function RunDetail({ id }: { id: string }) {
         <div className={s.main}>
           <Section title="Metrics" card>
             <RunMetrics runId={run.id} running={running} events={events} />
+          </Section>
+          <Section title="Vision Replay & Hard Examples" collapsible defaultOpen card>
+            <VisionInspector runId={run.id} />
           </Section>
           <Section title={`Artifacts (${run.artifacts.length}${run.artifacts_truncated ? '+' : ''})`} card>
             <Artifacts runId={run.id} items={run.artifacts} truncated={run.artifacts_truncated} />

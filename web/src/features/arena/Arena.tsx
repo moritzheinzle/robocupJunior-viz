@@ -1,9 +1,11 @@
-import { Box, Camera, ClipboardCheck, Columns2, Map as MapIcon, PanelRight, Pause, Play, RotateCcw } from 'lucide-react'
+import { Box, Camera, Circle, ClipboardCheck, Columns2, Eye, Map as MapIcon, PanelRight, Pause, Play, RotateCcw, Square } from 'lucide-react'
+import { useState } from 'react'
 import { HeaderActions, StatusSlot } from '../../app/slots'
 import { useUi } from '../../app/uiStore'
+import { api } from '../../api/client'
 import type { components } from '../../api/schema'
 import { patchSettings, useSettings } from '../../api/queries/settings'
-import { Button, IconButton, Segmented, Select, SplitPane } from '../../ds'
+import { Button, Dialog, IconButton, Segmented, Select, SplitPane, toast } from '../../ds'
 import { formatMs } from '../../lib/format'
 import { resolveField } from '../../lib/useSchemaField'
 import { useLatency } from '../../ws/input'
@@ -17,6 +19,7 @@ import { Inspector } from './inspector/Inspector'
 import { MapView } from './map/MapView'
 import { ReplayBar } from './ReplayBar'
 import { Viewport3D } from './Viewport3D'
+import { VisionInspector } from '../runs/VisionInspector'
 import s from './Arena.module.css'
 export { ArenaCommands } from './commands'
 
@@ -60,6 +63,18 @@ export function Arena() {
   useEvalMigration()
   const latency = useLatency((l) => l.avg)
   const auto = state?.nav.auto ?? false
+  const [recording, setRecording] = useState(false)
+  const [visionOpen, setVisionOpen] = useState(false)
+
+  const toggleRecord = async () => {
+    const next = !recording
+    const res = await api.POST('/api/arena/vision-events/record', { body: { on: next } })
+    if (res.data) {
+      setRecording(res.data.recording)
+      if (res.data.recording && res.data.run_id) toast(`Recording vision events (${res.data.run_id})`)
+      else if (res.data.run_id) toast(`Saved run ${res.data.run_id}`)
+    }
+  }
 
 
   const cov = state?.coverage
@@ -71,6 +86,8 @@ export function Arena() {
         <Segmented<ViewMode> size="sm" aria-label="View mode" value={view} onChange={setView} options={VIEW_OPTIONS} />
         <div className={s.spacer} />
         <IconButton label="Fisheye cameras" icon={<Camera />} keys="C" active={cams} onClick={() => useArena.getState().toggleCams()} size="sm" variant="default" />
+        <IconButton label="Vision events" icon={<Eye />} active={visionOpen} onClick={() => setVisionOpen(true)} size="sm" variant="default" data-testid="vision-events-open" />
+        <IconButton label={recording ? 'Stop recording' : 'Record vision run'} icon={recording ? <Square /> : <Circle />} active={recording} onClick={() => void toggleRecord()} size="sm" variant="default" data-testid="vision-record-toggle" />
         <IconButton label="Evaluation" icon={<ClipboardCheck />} keys="E" active={evalOpen} onClick={() => useEvalUi.getState().toggle()} size="sm" variant="default" data-testid="eval-toggle" />
         <IconButton label="Inspector" icon={<PanelRight />} keys="]" active={inspector} onClick={() => useUi.getState().toggleRightPanel()} size="sm" variant="default" data-testid="inspector-toggle" />
         <SpeedSelect />
@@ -126,6 +143,9 @@ export function Arena() {
         </div>
         {inspector && <Inspector />}
       </div>
+      <Dialog open={visionOpen} onOpenChange={setVisionOpen} title="Live Vision Events & Hard-Example Export">
+        <VisionInspector live />
+      </Dialog>
     </div>
   )
 }

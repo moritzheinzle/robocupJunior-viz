@@ -395,6 +395,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/arena/vision-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Arena Vision Events */
+        get: operations["list_arena_vision_events_api_arena_vision_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/vision-events/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Arena Vision Events */
+        post: operations["export_arena_vision_events_api_arena_vision_events_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/vision-events/record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Toggle Arena Vision Record */
+        post: operations["toggle_arena_vision_record_api_arena_vision_events_record_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/arena/vision-events/{event_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Arena Vision Event Image */
+        get: operations["get_arena_vision_event_image_api_arena_vision_events__event_id__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/data/generate": {
         parameters: {
             query?: never;
@@ -1731,6 +1799,40 @@ export interface paths {
          * @description Metric lines after line offset ``since``; pass ``next`` back as ``since`` to poll incrementally.
          */
         get: operations["run_metrics_api_runs__run_id__metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/vision-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Run Vision Events */
+        get: operations["run_vision_events_api_runs__run_id__vision_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/vision-events/{event_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Run Vision Event Image */
+        get: operations["run_vision_event_image_api_runs__run_id__vision_events__event_id__image_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6941,12 +7043,121 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** VisionBoxDto */
+        VisionBoxDto: {
+            /**
+             * Conf
+             * @default 0
+             */
+            conf: number;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /** X0 */
+            x0: number;
+            /** X1 */
+            x1: number;
+            /** Y0 */
+            y0: number;
+            /** Y1 */
+            y1: number;
+        };
         /** VisionDetectionMeta */
         VisionDetectionMeta: {
             /** Conf */
             conf: number;
             /** Label */
             label: string;
+        };
+        /** VisionEventInfo */
+        VisionEventInfo: {
+            /** Boxes */
+            boxes?: components["schemas"]["VisionBoxDto"][];
+            /**
+             * Cam
+             * @enum {string}
+             */
+            cam: "left" | "right";
+            /**
+             * Conf
+             * @default 0
+             */
+            conf: number;
+            gt_box?: components["schemas"]["VisionBoxDto"] | null;
+            /** Gt Label */
+            gt_label?: string | null;
+            /** Id */
+            id: string;
+            /** Image Url */
+            image_url: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tp" | "fp" | "miss" | "low_conf" | "keyframe";
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /** Miss Reason */
+            miss_reason?: ("roi_miss" | "cnn_reject") | null;
+            pose: components["schemas"]["VisionPoseDto"];
+            /** Seq */
+            seq: number;
+            /** Sim Time S */
+            sim_time_s: number;
+            /**
+             * Suggested Label
+             * @default
+             */
+            suggested_label: string;
+            /** T S */
+            t_s: number;
+        };
+        /** VisionEventsResponse */
+        VisionEventsResponse: {
+            /** Events */
+            events?: components["schemas"]["VisionEventInfo"][];
+            /**
+             * Recording
+             * @default false
+             */
+            recording: boolean;
+            /** Run Id */
+            run_id?: string | null;
+        };
+        /** VisionExportItem */
+        VisionExportItem: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Run Id */
+            run_id?: string | null;
+        };
+        /** VisionExportRequest */
+        VisionExportRequest: {
+            /** Dataset Name */
+            dataset_name: string;
+            /** Items */
+            items: components["schemas"]["VisionExportItem"][];
+            /**
+             * Target Size
+             * @default 32
+             */
+            target_size: number;
+        };
+        /** VisionExportResult */
+        VisionExportResult: {
+            /** Classes */
+            classes: string[];
+            /** Dataset Dir */
+            dataset_dir: string;
+            /** Exported */
+            exported: number;
         };
         /**
          * VisionFrameMeta
@@ -7063,6 +7274,34 @@ export interface components {
              */
             state: "connecting" | "connected" | "disconnected";
             telemetry?: components["schemas"]["VisionTelemetry"] | null;
+        };
+        /** VisionPoseDto */
+        VisionPoseDto: {
+            /**
+             * Floor
+             * @default 0
+             */
+            floor: number;
+            /** X */
+            x: number;
+            /** Yaw Deg */
+            yaw_deg: number;
+            /** Z */
+            z: number;
+        };
+        /** VisionRecordRequest */
+        VisionRecordRequest: {
+            /** Name */
+            name?: string | null;
+            /** On */
+            on: boolean;
+        };
+        /** VisionRecordStatus */
+        VisionRecordStatus: {
+            /** Recording */
+            recording: boolean;
+            /** Run Id */
+            run_id?: string | null;
         };
         /**
          * VisionTelemetry
@@ -7807,6 +8046,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArenaState"];
+                };
+            };
+        };
+    };
+    list_arena_vision_events_api_arena_vision_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionEventsResponse"];
+                };
+            };
+        };
+    };
+    export_arena_vision_events_api_arena_vision_events_export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisionExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionExportResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    toggle_arena_vision_record_api_arena_vision_events_record_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisionRecordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionRecordStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_arena_vision_event_image_api_arena_vision_events__event_id__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -10081,6 +10437,67 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RunMetricsResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_vision_events_api_runs__run_id__vision_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionEventsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_vision_event_image_api_runs__run_id__vision_events__event_id__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

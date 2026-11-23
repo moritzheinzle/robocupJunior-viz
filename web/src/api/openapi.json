@@ -9841,6 +9841,44 @@
         "title": "VictimPresetSave",
         "type": "object"
       },
+      "VisionBoxDto": {
+        "properties": {
+          "conf": {
+            "default": 0.0,
+            "title": "Conf",
+            "type": "number"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "x0": {
+            "title": "X0",
+            "type": "number"
+          },
+          "x1": {
+            "title": "X1",
+            "type": "number"
+          },
+          "y0": {
+            "title": "Y0",
+            "type": "number"
+          },
+          "y1": {
+            "title": "Y1",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x0",
+          "y0",
+          "x1",
+          "y1"
+        ],
+        "title": "VisionBoxDto",
+        "type": "object"
+      },
       "VisionDetectionMeta": {
         "properties": {
           "conf": {
@@ -9857,6 +9895,237 @@
           "conf"
         ],
         "title": "VisionDetectionMeta",
+        "type": "object"
+      },
+      "VisionEventInfo": {
+        "properties": {
+          "boxes": {
+            "items": {
+              "$ref": "#/components/schemas/VisionBoxDto"
+            },
+            "title": "Boxes",
+            "type": "array"
+          },
+          "cam": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "title": "Cam",
+            "type": "string"
+          },
+          "conf": {
+            "default": 0.0,
+            "title": "Conf",
+            "type": "number"
+          },
+          "gt_box": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisionBoxDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gt_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gt Label"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "image_url": {
+            "title": "Image Url",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "tp",
+              "fp",
+              "miss",
+              "low_conf",
+              "keyframe"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "miss_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "roi_miss",
+                  "cnn_reject"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Miss Reason"
+          },
+          "pose": {
+            "$ref": "#/components/schemas/VisionPoseDto"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "sim_time_s": {
+            "title": "Sim Time S",
+            "type": "number"
+          },
+          "suggested_label": {
+            "default": "",
+            "title": "Suggested Label",
+            "type": "string"
+          },
+          "t_s": {
+            "title": "T S",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "seq",
+          "t_s",
+          "sim_time_s",
+          "cam",
+          "kind",
+          "pose",
+          "image_url"
+        ],
+        "title": "VisionEventInfo",
+        "type": "object"
+      },
+      "VisionEventsResponse": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/VisionEventInfo"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "recording": {
+            "default": false,
+            "title": "Recording",
+            "type": "boolean"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          }
+        },
+        "title": "VisionEventsResponse",
+        "type": "object"
+      },
+      "VisionExportItem": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "VisionExportItem",
+        "type": "object"
+      },
+      "VisionExportRequest": {
+        "properties": {
+          "dataset_name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Dataset Name",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VisionExportItem"
+            },
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "target_size": {
+            "default": 32,
+            "maximum": 256.0,
+            "minimum": 16.0,
+            "title": "Target Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset_name",
+          "items"
+        ],
+        "title": "VisionExportRequest",
+        "type": "object"
+      },
+      "VisionExportResult": {
+        "properties": {
+          "classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
+          "dataset_dir": {
+            "title": "Dataset Dir",
+            "type": "string"
+          },
+          "exported": {
+            "title": "Exported",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset_dir",
+          "exported",
+          "classes"
+        ],
+        "title": "VisionExportResult",
         "type": "object"
       },
       "VisionFrameMeta": {
@@ -10081,6 +10350,82 @@
           }
         },
         "title": "VisionLink",
+        "type": "object"
+      },
+      "VisionPoseDto": {
+        "properties": {
+          "floor": {
+            "default": 0,
+            "title": "Floor",
+            "type": "integer"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "yaw_deg": {
+            "title": "Yaw Deg",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "z",
+          "yaw_deg"
+        ],
+        "title": "VisionPoseDto",
+        "type": "object"
+      },
+      "VisionRecordRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "VisionRecordRequest",
+        "type": "object"
+      },
+      "VisionRecordStatus": {
+        "properties": {
+          "recording": {
+            "title": "Recording",
+            "type": "boolean"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          }
+        },
+        "required": [
+          "recording"
+        ],
+        "title": "VisionRecordStatus",
         "type": "object"
       },
       "VisionTelemetry": {
@@ -11088,6 +11433,137 @@
           }
         },
         "summary": "Get State"
+      }
+    },
+    "/api/arena/vision-events": {
+      "get": {
+        "operationId": "list_arena_vision_events_api_arena_vision_events_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionEventsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Arena Vision Events"
+      }
+    },
+    "/api/arena/vision-events/export": {
+      "post": {
+        "operationId": "export_arena_vision_events_api_arena_vision_events_export_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisionExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionExportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Arena Vision Events"
+      }
+    },
+    "/api/arena/vision-events/record": {
+      "post": {
+        "operationId": "toggle_arena_vision_record_api_arena_vision_events_record_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisionRecordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionRecordStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Toggle Arena Vision Record"
+      }
+    },
+    "/api/arena/vision-events/{event_id}/image": {
+      "get": {
+        "operationId": "get_arena_vision_event_image_api_arena_vision_events__event_id__image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Arena Vision Event Image"
       }
     },
     "/api/data/generate": {
@@ -14174,6 +14650,86 @@
           }
         },
         "summary": "Run Metrics"
+      }
+    },
+    "/api/runs/{run_id}/vision-events": {
+      "get": {
+        "operationId": "run_vision_events_api_runs__run_id__vision_events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionEventsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Vision Events"
+      }
+    },
+    "/api/runs/{run_id}/vision-events/{event_id}/image": {
+      "get": {
+        "operationId": "run_vision_event_image_api_runs__run_id__vision_events__event_id__image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Vision Event Image"
       }
     },
     "/api/settings": {
