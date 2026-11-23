@@ -76,3 +76,10 @@
   border-radius: 0 2px 2px 0;
   background: var(--text);
 }
+
+.logoImg {
+  display: block;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
