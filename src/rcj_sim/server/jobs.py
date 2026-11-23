@@ -227,6 +227,13 @@ class JobManager:
         self._schedule()
         return self.info(job_id)
 
+    def resource_holder(self, resource: str) -> JobInfo | None:
+        """The running job that holds ``resource`` (see ``JobSpec.resources``), or None when it is free."""
+        with self._lock:
+            jid = self._held.get(resource)
+            job = self._jobs.get(jid) if jid else None
+            return job.info.model_copy() if job is not None else None
+
     def io_pool(self) -> ThreadPoolExecutor:
         """The shared io pool (4 threads): file/SSH/ONNX work of REST handlers and ``thread`` jobs."""
         if self._pool is None:

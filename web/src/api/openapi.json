@@ -1548,6 +1548,52 @@
         "title": "CandidateMetrics",
         "type": "object"
       },
+      "CandidateRow": {
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "number"
+          },
+          "rejected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ellipse filter rejection reason; null when kept",
+            "title": "Rejected"
+          },
+          "src_bbox": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Src Bbox",
+            "type": "array"
+          }
+        },
+        "required": [
+          "src_bbox",
+          "area"
+        ],
+        "title": "CandidateRow",
+        "type": "object"
+      },
       "CaptureResponse": {
         "properties": {
           "bbox": {
@@ -2024,6 +2070,88 @@
         "title": "DatasetInfo",
         "type": "object"
       },
+      "DebugComboInfo": {
+        "properties": {
+          "frames": {
+            "title": "Frames",
+            "type": "integer"
+          },
+          "has_debug": {
+            "description": "this combo recorded debug data",
+            "title": "Has Debug",
+            "type": "boolean"
+          },
+          "has_diagnosis": {
+            "default": false,
+            "title": "Has Diagnosis",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "stateful": {
+            "default": false,
+            "description": "graph keeps state across frames (temporal voting): single frames may differ from the eval",
+            "title": "Stateful",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "frames",
+          "has_debug"
+        ],
+        "title": "DebugComboInfo",
+        "type": "object"
+      },
+      "DebugInfo": {
+        "properties": {
+          "available": {
+            "description": "false: the run predates debug recording (or its data is unreadable); `reason` says why",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "combos": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DebugComboInfo"
+            },
+            "title": "Combos",
+            "type": "array"
+          },
+          "height": {
+            "default": 0,
+            "title": "Height",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "width": {
+            "default": 0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id",
+          "available"
+        ],
+        "title": "DebugInfo",
+        "type": "object"
+      },
       "DeleteBody": {
         "properties": {
           "ids": {
@@ -2165,6 +2293,24 @@
         "title": "DetectionBox",
         "type": "object"
       },
+      "DetectionDto": {
+        "properties": {
+          "conf": {
+            "title": "Conf",
+            "type": "number"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "conf"
+        ],
+        "title": "DetectionDto",
+        "type": "object"
+      },
       "DetectionMeta": {
         "description": "Frame meta block of ``arena.cam.left/right`` (header flag b2): the detection result for that camera.",
         "properties": {
@@ -2220,6 +2366,142 @@
           "seq"
         ],
         "title": "DetectionMeta",
+        "type": "object"
+      },
+      "Diagnosis": {
+        "properties": {
+          "combo": {
+            "title": "Combo",
+            "type": "string"
+          },
+          "frames_analyzed": {
+            "title": "Frames Analyzed",
+            "type": "integer"
+          },
+          "frames_total": {
+            "title": "Frames Total",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "victims": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosisVictim"
+            },
+            "title": "Victims",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_id",
+          "combo",
+          "frames_total",
+          "frames_analyzed",
+          "victims"
+        ],
+        "title": "Diagnosis",
+        "type": "object"
+      },
+      "DiagnosisVictim": {
+        "properties": {
+          "best_cam": {
+            "anyOf": [
+              {
+                "enum": [
+                  "left",
+                  "right"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Cam"
+          },
+          "best_frame": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Frame"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "detected_frames": {
+            "title": "Detected Frames",
+            "type": "integer"
+          },
+          "furthest": {
+            "title": "Furthest",
+            "type": "string"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reported": {
+            "title": "Reported",
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "not_visible",
+              "no_contour",
+              "shape_gate",
+              "classifier",
+              "ring_decode",
+              "signal_gate",
+              "reported",
+              "n/a"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "stages": {
+            "additionalProperties": {
+              "enum": [
+                "pass",
+                "fail",
+                "n/a",
+                "skipped"
+              ],
+              "type": "string"
+            },
+            "title": "Stages",
+            "type": "object"
+          },
+          "visible_frames": {
+            "title": "Visible Frames",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "label",
+          "reported",
+          "visible_frames",
+          "detected_frames",
+          "best_frame",
+          "best_cam",
+          "stage",
+          "furthest",
+          "detail",
+          "stages"
+        ],
+        "title": "DiagnosisVictim",
         "type": "object"
       },
       "Difficulty": {
@@ -3160,6 +3442,35 @@
         "title": "EvolveStart",
         "type": "object"
       },
+      "FalsePositiveRow": {
+        "properties": {
+          "detected": {
+            "title": "Detected",
+            "type": "string"
+          },
+          "frame": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frame"
+          },
+          "t": {
+            "default": 0.0,
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "detected"
+        ],
+        "title": "FalsePositiveRow",
+        "type": "object"
+      },
       "FloorPreset": {
         "enum": [
           "matte_white",
@@ -3168,6 +3479,182 @@
         ],
         "title": "FloorPreset",
         "type": "string"
+      },
+      "FrameDetail": {
+        "properties": {
+          "cam": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "title": "Cam",
+            "type": "string"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateRow"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "combo": {
+            "title": "Combo",
+            "type": "string"
+          },
+          "detection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DetectionDto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "re-evaluated detection on this camera"
+          },
+          "eval_ms": {
+            "title": "Eval Ms",
+            "type": "number"
+          },
+          "frame": {
+            "title": "Frame",
+            "type": "integer"
+          },
+          "gt": {
+            "items": {
+              "$ref": "#/components/schemas/GtBox"
+            },
+            "title": "Gt",
+            "type": "array"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "matches_recorded": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when the recorded detection is from the other camera",
+            "title": "Matches Recorded"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/NodeRow"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "pose": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Pose",
+            "type": "object"
+          },
+          "recorded": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DetectionDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recorded_cam": {
+            "anyOf": [
+              {
+                "enum": [
+                  "left",
+                  "right"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Cam"
+          },
+          "render_ms": {
+            "title": "Render Ms",
+            "type": "number"
+          },
+          "rois": {
+            "items": {
+              "$ref": "#/components/schemas/RoiRow"
+            },
+            "title": "Rois",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "stateful": {
+            "title": "Stateful",
+            "type": "boolean"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          },
+          "tile": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Tile",
+            "type": "array"
+          },
+          "victims": {
+            "items": {
+              "$ref": "#/components/schemas/VictimFrameStatus"
+            },
+            "title": "Victims",
+            "type": "array"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id",
+          "combo",
+          "frame",
+          "cam",
+          "t",
+          "pose",
+          "tile",
+          "width",
+          "height",
+          "stateful",
+          "nodes",
+          "rois",
+          "candidates",
+          "gt",
+          "victims",
+          "render_ms",
+          "eval_ms"
+        ],
+        "title": "FrameDetail",
+        "type": "object"
       },
       "FrameHeader": {
         "description": "Layout of the 32-byte little-endian header of binary frame messages (``meta`` JSON and payload follow).",
@@ -3189,6 +3676,168 @@
           "fields"
         ],
         "title": "FrameHeader",
+        "type": "object"
+      },
+      "FrameList": {
+        "properties": {
+          "combo": {
+            "title": "Combo",
+            "type": "string"
+          },
+          "diagnosis": {
+            "enum": [
+              "none",
+              "stale",
+              "ready"
+            ],
+            "title": "Diagnosis",
+            "type": "string"
+          },
+          "false_positives": {
+            "items": {
+              "$ref": "#/components/schemas/FalsePositiveRow"
+            },
+            "title": "False Positives",
+            "type": "array"
+          },
+          "frames": {
+            "items": {
+              "$ref": "#/components/schemas/FrameRow"
+            },
+            "title": "Frames",
+            "type": "array"
+          },
+          "graph_nodes": {
+            "default": [],
+            "description": "ops of the stored graph, for the capability hint",
+            "items": {
+              "type": "string"
+            },
+            "title": "Graph Nodes",
+            "type": "array"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "stateful": {
+            "title": "Stateful",
+            "type": "boolean"
+          },
+          "victims": {
+            "items": {
+              "$ref": "#/components/schemas/VictimRow"
+            },
+            "title": "Victims",
+            "type": "array"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id",
+          "combo",
+          "name",
+          "width",
+          "height",
+          "stateful",
+          "frames",
+          "victims",
+          "false_positives",
+          "diagnosis"
+        ],
+        "title": "FrameList",
+        "type": "object"
+      },
+      "FrameRow": {
+        "properties": {
+          "cam": {
+            "anyOf": [
+              {
+                "enum": [
+                  "left",
+                  "right"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "camera of the eval's detection in this frame",
+            "title": "Cam"
+          },
+          "detection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DetectionDto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "what the eval itself detected in this frame (recorded)"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "t": {
+            "description": "sim time, s",
+            "title": "T",
+            "type": "number"
+          },
+          "tile": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Tile",
+            "type": "array"
+          },
+          "visible_left": {
+            "default": [],
+            "description": "GT victim indices visible on the left camera",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Visible Left",
+            "type": "array"
+          },
+          "visible_right": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Visible Right",
+            "type": "array"
+          }
+        },
+        "required": [
+          "index",
+          "t",
+          "tile"
+        ],
+        "title": "FrameRow",
         "type": "object"
       },
       "GenFormat": {
@@ -4015,6 +4664,52 @@
           "graph"
         ],
         "title": "GraphPut",
+        "type": "object"
+      },
+      "GtBox": {
+        "properties": {
+          "box": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "raw-frame GT box, null when not visible on this camera",
+            "title": "Box"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "victim": {
+            "title": "Victim",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "victim",
+          "label"
+        ],
+        "title": "GtBox",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -5759,6 +6454,49 @@
         "title": "NodeInfo",
         "type": "object"
       },
+      "NodeRow": {
+        "properties": {
+          "bypass": {
+            "title": "Bypass",
+            "type": "boolean"
+          },
+          "has_preview": {
+            "title": "Has Preview",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "info": {
+            "title": "Info",
+            "type": "string"
+          },
+          "ms": {
+            "title": "Ms",
+            "type": "number"
+          },
+          "op": {
+            "title": "Op",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "op",
+          "title",
+          "info",
+          "ms",
+          "bypass",
+          "has_preview"
+        ],
+        "title": "NodeRow",
+        "type": "object"
+      },
       "NodeTimingMeta": {
         "properties": {
           "id": {
@@ -7273,6 +8011,83 @@
         ],
         "title": "RoiMode",
         "type": "string"
+      },
+      "RoiRow": {
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "number"
+          },
+          "aspect": {
+            "title": "Aspect",
+            "type": "number"
+          },
+          "bbox": {
+            "description": "pipeline-image pixels (after any undistort)",
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Bbox",
+            "type": "array"
+          },
+          "circ": {
+            "title": "Circ",
+            "type": "number"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "sol": {
+            "title": "Sol",
+            "type": "number"
+          },
+          "src_bbox": {
+            "description": "raw-frame pixels",
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Src Bbox",
+            "type": "array"
+          }
+        },
+        "required": [
+          "index",
+          "bbox",
+          "src_bbox",
+          "area",
+          "circ",
+          "aspect",
+          "sol"
+        ],
+        "title": "RoiRow",
+        "type": "object"
       },
       "RoiScript": {
         "properties": {
@@ -9743,6 +10558,54 @@
         "title": "VictimFrameMeta",
         "type": "object"
       },
+      "VictimFrameStatus": {
+        "properties": {
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "detected": {
+            "title": "Detected",
+            "type": "boolean"
+          },
+          "failed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed"
+          },
+          "stages": {
+            "additionalProperties": {
+              "enum": [
+                "pass",
+                "fail",
+                "n/a",
+                "skipped"
+              ],
+              "type": "string"
+            },
+            "title": "Stages",
+            "type": "object"
+          },
+          "victim": {
+            "title": "Victim",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "victim",
+          "stages",
+          "detected"
+        ],
+        "title": "VictimFrameStatus",
+        "type": "object"
+      },
       "VictimLightingMeta": {
         "properties": {
           "exposure": {
@@ -9856,6 +10719,120 @@
           "name"
         ],
         "title": "VictimPresetSave",
+        "type": "object"
+      },
+      "VictimRow": {
+        "properties": {
+          "best_cam": {
+            "anyOf": [
+              {
+                "enum": [
+                  "left",
+                  "right"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Cam"
+          },
+          "best_frame": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "frame to jump to (diagnosis best frame, else the largest GT box)",
+            "title": "Best Frame"
+          },
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "furthest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Furthest"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "label": {
+            "description": "`(col,row) side type sub`",
+            "title": "Label",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_visible",
+                  "no_contour",
+                  "shape_gate",
+                  "classifier",
+                  "ring_decode",
+                  "signal_gate",
+                  "reported",
+                  "n/a"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "lost stage; null until the diagnosis ran",
+            "title": "Stage"
+          },
+          "stages": {
+            "additionalProperties": {
+              "enum": [
+                "pass",
+                "fail",
+                "n/a",
+                "skipped"
+              ],
+              "type": "string"
+            },
+            "default": {},
+            "title": "Stages",
+            "type": "object"
+          },
+          "status": {
+            "description": "eval result: MATCH | WRONG_TYPE | MISSED",
+            "title": "Status",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "visible_frames": {
+            "default": 0,
+            "title": "Visible Frames",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "label",
+          "type",
+          "status"
+        ],
+        "title": "VictimRow",
         "type": "object"
       },
       "VisionBoxDto": {
@@ -14655,6 +15632,363 @@
           }
         },
         "summary": "Run Artifact"
+      }
+    },
+    "/api/runs/{run_id}/debug": {
+      "get": {
+        "description": "Which combos of a run can be replayed. ``available=false`` for runs recorded before this feature.",
+        "operationId": "debug_info_api_runs__run_id__debug_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Debug Info"
+      }
+    },
+    "/api/runs/{run_id}/debug/{combo}/diagnosis": {
+      "get": {
+        "description": "The cached lost-stage diagnosis (404 when none or stale; start one with POST).",
+        "operationId": "debug_diagnosis_api_runs__run_id__debug__combo__diagnosis_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "combo",
+            "required": true,
+            "schema": {
+              "title": "Combo",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Diagnosis"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Debug Diagnosis"
+      },
+      "post": {
+        "description": "Start the lost-stage diagnosis of a whole combo as a cancellable GL job (cancel via `/api/jobs/{id}/cancel`).\nAn already queued or running one for the same combo is returned instead.",
+        "operationId": "debug_diagnose_api_runs__run_id__debug__combo__diagnosis_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "combo",
+            "required": true,
+            "schema": {
+              "title": "Combo",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Debug Diagnose"
+      }
+    },
+    "/api/runs/{run_id}/debug/{combo}/frames": {
+      "get": {
+        "description": "Every evaluated frame of a combo (pose, recorded detection, visible GT victims) plus the victim list.",
+        "operationId": "debug_frames_api_runs__run_id__debug__combo__frames_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "combo",
+            "required": true,
+            "schema": {
+              "title": "Combo",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Debug Frames"
+      }
+    },
+    "/api/runs/{run_id}/debug/{combo}/frames/{frame}": {
+      "get": {
+        "description": "Re-render one frame and evaluate the stored graph: nodes, ROIs (both spaces), GT boxes, per-victim status.\n409 while a scene job (eval, diagnosis, maze load) holds the GL scene.",
+        "operationId": "debug_frame_api_runs__run_id__debug__combo__frames__frame__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "combo",
+            "required": true,
+            "schema": {
+              "title": "Combo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "frame",
+            "required": true,
+            "schema": {
+              "title": "Frame",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cam",
+            "required": false,
+            "schema": {
+              "default": "left",
+              "enum": [
+                "left",
+                "right"
+              ],
+              "title": "Cam",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Debug Frame"
+      }
+    },
+    "/api/runs/{run_id}/debug/{combo}/frames/{frame}/image": {
+      "get": {
+        "operationId": "debug_image_api_runs__run_id__debug__combo__frames__frame__image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "combo",
+            "required": true,
+            "schema": {
+              "title": "Combo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "frame",
+            "required": true,
+            "schema": {
+              "title": "Frame",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cam",
+            "required": false,
+            "schema": {
+              "default": "left",
+              "enum": [
+                "left",
+                "right"
+              ],
+              "title": "Cam",
+              "type": "string"
+            }
+          },
+          {
+            "description": "node id: that node's preview; omitted: the raw camera frame",
+            "in": "query",
+            "name": "node",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "node id: that node's preview; omitted: the raw camera frame",
+              "title": "Node"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fmt",
+            "required": false,
+            "schema": {
+              "default": "jpg",
+              "enum": [
+                "jpg",
+                "png"
+              ],
+              "title": "Fmt",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {},
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Debug Image"
       }
     },
     "/api/runs/{run_id}/metrics": {

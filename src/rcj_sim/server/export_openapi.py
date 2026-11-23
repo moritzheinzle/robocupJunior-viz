@@ -18,7 +18,7 @@ def build_openapi() -> dict[str, Any]:
     from .app import create_app
 
     stub: Any = SimpleNamespace(
-        topics=TopicBus(), vision=SimpleNamespace(attach=lambda *a, **k: None, attach_robot=lambda *a, **k: None), jobs=SimpleNamespace(run_factory=None, finish_listeners=[]), evolve=SimpleNamespace(), wake=lambda: None, root_dir=Path(".")
+        topics=TopicBus(), vision=SimpleNamespace(attach=lambda *a, **k: None, attach_robot=lambda *a, **k: None), jobs=SimpleNamespace(run_factory=None, finish_listeners=[]), evolve=SimpleNamespace(), wake=lambda: None, root_dir=Path("."), gl_cleanup=[]
     )
     app = create_app(stub)
     return app.openapi()
