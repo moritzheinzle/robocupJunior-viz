@@ -23,10 +23,22 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: web
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm --prefix web ci --no-audit --no-fund
-      - run: npm --prefix web run check
+      # Same three steps as `npm run check`, in parallel to save time on the 2-core runner.
+      - name: Types, lint and unit tests
+        working-directory: web
+        run: |
+          npx tsc -b & p1=$!
+          npx oxlint & p2=$!
+          npx vitest run & p3=$!
+          fail=0
+          for p in $p1 $p2 $p3; do wait "$p" || fail=1; done
+          exit $fail
