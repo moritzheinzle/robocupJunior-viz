@@ -596,6 +596,30 @@ def _eval_kb(theta: float, p: FisheyeParams) -> float:
     return theta * (1.0 + t2 * (p.k1 + t2 * (p.k2 + t2 * (p.k3 + t2 * p.k4))))
 
 
+# Largest ray angle (rad) ``_build_fisheye_lut`` ever renders: it clamps theta to this value.
+LUT_THETA_CLAMP = 1.70
+
+
+def fisheye_render_theta_limit(params: FisheyeParams) -> float:
+    """Largest ray angle (rad) that the rendered fisheye image really shows, matching ``_build_fisheye_lut``.
+
+    The LUT normalizes the radius by ``fov_deg / 2`` but, without ``circular_mask``, keeps rendering rays past it
+    (towards the left and right image edges, where the normalized radius exceeds 1) up to ``LUT_THETA_CLAMP``.
+    With ``circular_mask`` rays past ``fov_deg / 2`` are masked. The result also stops at the last angle where the
+    Kannala-Brandt polynomial is still monotonic, because past it the LUT inversion no longer maps one-to-one.
+    """
+    theta_max = math.radians(max(60.0, min(210.0, float(params.fov_deg))) * 0.5)
+    limit = min(theta_max, LUT_THETA_CLAMP) if params.circular_mask else LUT_THETA_CLAMP
+    ts = np.linspace(0.0, limit, 1024)
+    t2 = ts * ts
+    k1, k2, k3, k4 = float(params.k1), float(params.k2), float(params.k3), float(params.k4)
+    d = 1.0 + t2 * (3.0 * k1 + t2 * (5.0 * k2 + t2 * (7.0 * k3 + 9.0 * t2 * k4)))
+    bad = np.flatnonzero(d <= 1e-3)
+    if bad.size:
+        limit = float(ts[max(int(bad[0]) - 1, 0)])
+    return limit
+
+
 def project_world_point_fisheye(
     world_pt: np.ndarray,
     cam_pos: np.ndarray,
@@ -605,8 +629,14 @@ def project_world_point_fisheye(
     height: int,
     *,
     clamp_fov: bool = False,
+    theta_limit: float | None = None,
 ) -> tuple[float, float] | None:
-    """Project a 3D world point into (x, y) top-down pixel coordinates via Kannala-Brandt."""
+    """Project a 3D world point into (x, y) top-down pixel coordinates via Kannala-Brandt.
+
+    Rays up to ``theta_limit`` are projected (default: :func:`fisheye_render_theta_limit`, i.e. what the renderer
+    shows, which can be past ``fov_deg / 2``); farther rays give None. ``clamp_fov=True`` keeps the old behaviour
+    of clamping forward rays onto the ``fov_deg / 2`` rim.
+    """
     d = world_pt - cam_pos
     local = cam_rot_world.T @ d
     norm = float(np.linalg.norm(local))
@@ -614,10 +644,14 @@ def project_world_point_fisheye(
         return None
     theta = math.acos(max(-1.0, min(1.0, float(local[2]) / norm)))
     theta_max = math.radians(max(60.0, min(210.0, params.fov_deg)) * 0.5)
-    if theta > theta_max:
-        if not clamp_fov or local[2] <= 0.0:
+    if clamp_fov:
+        if theta > theta_max:
+            if local[2] <= 0.0:
+                return None
+            theta = theta_max
+    else:
+        if theta > (fisheye_render_theta_limit(params) if theta_limit is None else theta_limit):
             return None
-        theta = theta_max
     theta_d_max = max(_eval_kb(theta_max, params), 0.001)
     r = _eval_kb(theta, params) / theta_d_max
     r_xy = math.hypot(float(local[0]), float(local[1]))
@@ -648,17 +682,18 @@ def project_victim_bbox_fisheye(
 ) -> tuple[int, int, int, int] | None:
     """Project a wall circle of ``radius_m`` (the visible target, see ``victim_gt``) into a pixel bbox.
 
-    The rim is sampled with 32 points. Points outside the lens FOV are dropped (not clamped onto the rim, which
+    The rim is sampled with 32 points. Points past the angle the renderer shows (``fisheye_render_theta_limit``) are dropped (not clamped onto the rim, which
     inflated boxes) and the box is None unless at least ``min_visible`` of the rim lands inside the image.
     """
     up_w = np.array([0.0, 1.0, 0.0], dtype=np.float32)
     n = 32
     pts: list[tuple[float, float]] = []
     inside = 0
+    limit = fisheye_render_theta_limit(params)
     for i in range(n):
         ang = i * (2.0 * math.pi / n)
         wpt = v_pos + r_wall * (math.cos(ang) * radius_m) + up_w * (math.sin(ang) * radius_m)
-        uv = project_world_point_fisheye(wpt, cam_pos, cam_rot_world, params, width, height)
+        uv = project_world_point_fisheye(wpt, cam_pos, cam_rot_world, params, width, height, theta_limit=limit)
         if uv is None:
             continue
         pts.append(uv)
