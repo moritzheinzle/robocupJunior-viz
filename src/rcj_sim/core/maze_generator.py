@@ -9,6 +9,7 @@ import math
 from pathlib import Path
 import random
 
+from .maze_rules import SPEED_BUMP_MAX_MM
 from .maze_schema import CardinalDir, MazeData, TileSpec
 
 _DIR_TO_CARD = {"north": "N", "east": "E", "south": "S", "west": "W"}
@@ -353,19 +354,36 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
     x_max = max(x_min, min(1.0, cfg.wall_pos_x_max))
     protr_mm = round(max(0.5, min(3.0, cfg.victim_protrusion_mm)), 2)
 
-    def next_slot() -> tuple[int, int, str] | None:
+    def _diameter_mm(v: dict) -> float:
+        return float(v["smiley"]["diameter_mm"] if "smiley" in v else v["cognitive"]["outer_diameter_mm"])
+
+    def _stack_x(slot: tuple[int, int, str]) -> float:
+        prev_x = victims_map[slot][0]["wall_pos"]["x"]
+        return round(0.75 if prev_x < 0.5 else 0.25, 3)
+
+    def _fits(slot: tuple[int, int, str], diameter_mm: float) -> bool:
+        """True when a victim of ``diameter_mm`` at the stacking position does not overlap those already on the wall."""
+        x = _stack_x(slot)
+        return all(
+            abs(x - v["wall_pos"]["x"]) * cfg.tile_size_mm >= (diameter_mm + _diameter_mm(v)) / 2 + 0.01
+            for v in victims_map[slot]
+        )
+
+    def next_slot(diameter_mm: float) -> tuple[int, int, str] | None:
         if valid_slots:
             return valid_slots.pop()
         if cfg.multiple_victims_per_wall and all_slots:
-            return rng.choice(all_slots)
+            slot = rng.choice(all_slots)
+            if _fits(slot, diameter_mm):
+                return slot
+            # the random wall is full: take the first wall with room, or place no further victim
+            return next((s for s in all_slots if _fits(s, diameter_mm)), None)
         return None
 
     def next_wall_x(slot: tuple[int, int, str]) -> float:
-        existing = victims_map.get(slot, [])
-        if not existing:
+        if not victims_map.get(slot):
             return round(rng.uniform(x_min, x_max), 3)
-        prev_x = existing[0]["wall_pos"]["x"]
-        return round(0.75 if prev_x < 0.5 else 0.25, 3)
+        return _stack_x(slot)
 
     def sample_y(diameter_mm: float) -> float:
         # Sec. 4.4.6.1: the whole victim stays >= 70 mm above the floor and below the wall top
@@ -386,7 +404,7 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
     )
     rng.shuffle(smiley_specs)
     for i, (state, kit) in enumerate(smiley_specs):
-        slot = next_slot()
+        slot = next_slot(cfg.smiley_diameter_mm)
         if slot is None:
             break
         rot = rng.uniform(-cfg.rotation_max_deg, cfg.rotation_max_deg) if cfg.rotation_max_deg > 0 else 0.0
@@ -423,7 +441,7 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
     )
     rng.shuffle(cog_specs)
     for i, (state, kit) in enumerate(cog_specs):
-        slot = next_slot()
+        slot = next_slot(cfg.cog_diameter_mm)
         if slot is None:
             break
         rings = (
@@ -454,7 +472,7 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
         "fake_empty", "fake_x_eyes", "fake_tape", "fake_scribble",
     ]
     for i in range(max(0, cfg.fake_decoys)):
-        slot = next_slot()
+        slot = next_slot(max(cfg.smiley_diameter_mm, cfg.cog_diameter_mm))
         if slot is None:
             break
         kind = rng.choice(fake_kinds)
@@ -614,7 +632,7 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
         if cfg.use_stairs:
             conn_obj["stairs_spec"] = {"step_count": 8, "step_height_mm": 18, "is_peak": False}
         if cfg.ramp_speed_bump and not cfg.use_stairs:
-            conn_obj["speed_bump"] = {"height_mm": 14, "orientation": "N-S"}
+            conn_obj["speed_bump"] = {"height_mm": SPEED_BUMP_MAX_MM, "orientation": "N-S"}
         connections.append(conn_obj)
 
     orient = "E" if not walls[(0, 0)]["E"] else "S"
@@ -868,6 +886,14 @@ def maze_data_to_rcjmaze_2027(maze: MazeData) -> dict:
                     obs_list.append(ob_dict)
                 c_obj["obstacles"] = obs_list
             cells.append(c_obj)
+
+        # Grid positions without a tile are holes: export them as void, otherwise the loader fills them with
+        # normal tiles.
+        occupied = {(t.col, t.row) for t in lvl_tiles}
+        for row in range(oy, oy + fh):
+            for col in range(ox, ox + fw):
+                if (col, row) not in occupied:
+                    cells.append({"x": col - ox, "y": row - oy, "type": "void"})
 
         floor_obj: dict = {
             "level": lvl,
