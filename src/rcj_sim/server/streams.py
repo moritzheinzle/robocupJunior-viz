@@ -207,7 +207,7 @@ class _Stream:
 class StreamHub:
     """Thread-safe registry of streams and subscriptions with credit based backpressure."""
 
-    def __init__(self, specs: list[StreamSpec], wake: Any = None, encoders: int = 2) -> None:
+    def __init__(self, specs: list[StreamSpec], wake: Any = None, encoders: int = 4) -> None:
         self._lock = threading.Lock()
         self._streams = {s.key: _Stream(s) for s in specs}
         self._subs: dict[int, Subscription] = {}
