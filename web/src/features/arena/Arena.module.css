@@ -38,6 +38,11 @@
   flex: 1;
 }
 
+.camSplit {
+  flex: 1;
+  min-height: 0;
+}
+
 .spacer {
   flex: 1;
 }
@@ -126,15 +131,20 @@
 .strip {
   position: relative;
   display: flex;
-  flex: none;
+  flex: 1;
+  align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  height: clamp(132px, 22vh, 224px);
+  height: 100%;
+  min-height: 0;
+  padding-top: var(--space-2);
 }
 
 .cam {
   flex: none;
   height: 100%;
+  max-height: 100%;
+  max-width: calc(50% - var(--space-1));
   aspect-ratio: 4 / 3;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -162,24 +172,31 @@
 .detHalo {
   fill: none;
   stroke: var(--bg);
-  stroke-width: 5;
+  stroke-width: 4;
+  opacity: 0.7;
 }
 
 .detBox {
+  stroke-width: 2;
+  fill-opacity: 0.1;
+}
+
+.detCorner {
   fill: none;
-  stroke: var(--text);
-  stroke-width: 2.5;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+
+.detPill {
+  fill: var(--bg);
+  fill-opacity: 0.88;
+  stroke-width: 1.5;
 }
 
 .detText {
-  fill: var(--text);
-  paint-order: stroke;
-  stroke: var(--bg);
-  stroke-width: 4px;
-  stroke-linejoin: round;
   font-family: var(--font-mono);
-  font-size: 18px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 /* replay transport: a slim bar under the views, never over the divider or hints */

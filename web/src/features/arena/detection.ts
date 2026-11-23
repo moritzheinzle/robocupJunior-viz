@@ -7,6 +7,8 @@ export interface OverlayBox {
   y: number
   w: number
   h: number
+  label: string
+  conf: number
   /** "happy 92%" or "" when the box carries no label. */
   text: string
   /** Label anchor; flips below the box when the box touches the top edge. */
@@ -39,7 +41,9 @@ export function overlayBoxes(meta: DetectionMeta, frame: { w: number; h: number 
       y,
       w,
       h,
-      text: label ? `${label} ${Math.round(conf * 100)}%` : '',
+      label,
+      conf,
+      text: label ? `${label} ${Math.round(conf * 100)}%` : 'ROI',
       labelY: y < 16 ? y + h + 13 : y - 5,
     }
   })

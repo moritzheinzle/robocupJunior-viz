@@ -145,7 +145,7 @@ def step_sim(
 
 # -- victim detection + stand & blink (extracted from ``main.run_app``) ---------------------------------------
 
-DETECTION_PERIOD_S = 0.065
+DETECTION_PERIOD_S = 0.025
 DETECTOR_OPS = ("onnx_classifier", "smiley_32x32")
 MAX_DETECTION_BOXES = 6
 

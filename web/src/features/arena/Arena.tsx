@@ -99,28 +99,28 @@ export function Arena() {
       <div className={s.body}>
         <div className={s.left}>
           <SplitPane direction="vertical" fixed="second" collapsed={!evalOpen} storageKey="arena.eval" defaultSize={340} min={220} max={640} className={s.evalSplit}>
-            <div className={s.stack}>
-          <div className={s.stage}>
-            <div className={s.views}>
-            {view === '3d' && <Viewport3D />}
-            {view === '2d' && (
-              <div className={s.mapFrame}>
-                <MapView />
-              </div>
-            )}
-            {view === 'split' && (
-              <SplitPane storageKey="arena.split" defaultSize={520} min={240} max={1400} className={s.split}>
-                <Viewport3D />
-                <div className={s.mapFrame}>
-                  <MapView />
+            <SplitPane direction="vertical" fixed="second" collapsed={!cams} storageKey="arena.cams" defaultSize={180} min={110} max={560} className={s.camSplit}>
+              <div className={s.stage}>
+                <div className={s.views}>
+                {view === '3d' && <Viewport3D />}
+                {view === '2d' && (
+                  <div className={s.mapFrame}>
+                    <MapView />
+                  </div>
+                )}
+                {view === 'split' && (
+                  <SplitPane storageKey="arena.split" defaultSize={520} min={240} max={1400} className={s.split}>
+                    <Viewport3D />
+                    <div className={s.mapFrame}>
+                      <MapView />
+                    </div>
+                  </SplitPane>
+                )}
                 </div>
-              </SplitPane>
-            )}
-            </div>
-            <ReplayBar />
-          </div>
-          {cams && <CamStrip />}
-            </div>
+                <ReplayBar />
+              </div>
+              {cams ? <CamStrip /> : null}
+            </SplitPane>
             {evalOpen ? <EvalDrawer /> : null}
           </SplitPane>
         </div>
