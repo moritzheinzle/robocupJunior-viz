@@ -86,7 +86,7 @@ def split_frame_message(data: bytes) -> tuple[FrameHeader, bytes, bytes]:
 # -- encoding ------------------------------------------------------------------------------------
 
 JPEG_444 = 0x111111
-CREDITS = 3
+CREDITS = 4
 MAX_DIM = 4096
 MIN_DIM = 16
 ADAPT_WINDOW_S = 2.0
@@ -207,7 +207,11 @@ class _Stream:
 class StreamHub:
     """Thread-safe registry of streams and subscriptions with credit based backpressure."""
 
-    def __init__(self, specs: list[StreamSpec], wake: Any = None, encoders: int = 4) -> None:
+    def __init__(self, specs: list[StreamSpec], wake: Any = None, encoders: int | None = None) -> None:
+        if encoders is None:
+            import os
+
+            encoders = min(8, max(4, os.cpu_count() or 4))
         self._lock = threading.Lock()
         self._streams = {s.key: _Stream(s) for s in specs}
         self._subs: dict[int, Subscription] = {}
