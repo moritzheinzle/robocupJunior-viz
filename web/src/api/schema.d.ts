@@ -1255,6 +1255,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/robot/link/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link Connect
+         * @description Start polling one endpoint of the configured robot. 409 when no host is configured.
+         */
+        post: operations["link_connect_api_robot_link_connect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/robot/link/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link Disconnect */
+        post: operations["link_disconnect_api_robot_link_disconnect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/robot/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Robot Status */
+        get: operations["robot_status_api_robot_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/robot/streamer/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Streamer Mode */
+        post: operations["streamer_mode_api_robot_streamer_mode_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/robot/streamer/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Streamer Refresh
+         * @description Is the remote process running? Also returns the tail of its log.
+         */
+        post: operations["streamer_refresh_api_robot_streamer_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/robot/streamer/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Streamer Start
+         * @description Start ``rcj_vision_stream`` over SSH with the ``robot.streamer`` options on the configured host.
+         */
+        post: operations["streamer_start_api_robot_streamer_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/robot/streamer/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Streamer Stop */
+        post: operations["streamer_stop_api_robot_streamer_stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs": {
         parameters: {
             query?: never;
@@ -2159,6 +2287,102 @@ export interface components {
              * @default 25
              */
             square_mm: number;
+        };
+        /** CalibLink */
+        CalibLink: {
+            /** Age S */
+            age_s?: number | null;
+            /**
+             * Failures
+             * @default 0
+             */
+            failures: number;
+            /**
+             * Frame Error
+             * @default
+             */
+            frame_error: string;
+            /**
+             * Frames
+             * @default 0
+             */
+            frames: number;
+            /**
+             * Host
+             * @default
+             */
+            host: string;
+            /**
+             * Last Error
+             * @default
+             */
+            last_error: string;
+            /** Last Frame Ms */
+            last_frame_ms?: number | null;
+            /** Last Seen Ms */
+            last_seen_ms?: number | null;
+            /**
+             * Polling
+             * @default false
+             */
+            polling: boolean;
+            /**
+             * Port
+             * @default 0
+             */
+            port: number;
+            /** Retry In S */
+            retry_in_s?: number | null;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /**
+             * State
+             * @default disconnected
+             * @enum {string}
+             */
+            state: "connecting" | "connected" | "disconnected";
+            telemetry?: components["schemas"]["CalibTelemetry"] | null;
+        };
+        /**
+         * CalibTelemetry
+         * @description ``/status`` of the Pi calibration server.
+         */
+        CalibTelemetry: {
+            /**
+             * Cpu Load 1M
+             * @default 0
+             */
+            cpu_load_1m: number;
+            /**
+             * Cpu Percent
+             * @default 0
+             */
+            cpu_percent: number;
+            /** Cpu Temp C */
+            cpu_temp_c?: number | null;
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+            /**
+             * Mem Total Mb
+             * @default 0
+             */
+            mem_total_mb: number;
+            /**
+             * Mem Used Mb
+             * @default 0
+             */
+            mem_used_mb: number;
+            /**
+             * Stream Fps
+             * @default 0
+             */
+            stream_fps: number;
         };
         /** CandidateDto */
         CandidateDto: {
@@ -3803,6 +4027,14 @@ export interface components {
             /** Lights */
             lights: components["schemas"]["LightSettings"][];
         };
+        /** LinkRequest */
+        LinkRequest: {
+            /**
+             * Endpoint
+             * @enum {string}
+             */
+            endpoint: "vision" | "calib";
+        };
         /** MappedVictim */
         MappedVictim: {
             /** Cam */
@@ -4064,6 +4296,14 @@ export interface components {
             keys: string[];
             /** Rows */
             rows: number;
+        };
+        /** ModeRequest */
+        ModeRequest: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "json" | "image" | "both";
         };
         /** MutationResult */
         MutationResult: {
@@ -4651,6 +4891,27 @@ export interface components {
              */
             vision_port: number;
         };
+        /**
+         * RobotFrameMeta
+         * @description Per-frame meta of ``robot.vision`` / ``robot.calib`` (the JPEG itself is the robot's, unmodified).
+         */
+        RobotFrameMeta: {
+            /** Board */
+            board?: number[] | null;
+            /** Captured Ms */
+            captured_ms: number;
+            /** Corners */
+            corners?: number[][];
+            /**
+             * Endpoint
+             * @enum {string}
+             */
+            endpoint: "vision" | "calib";
+            /** Found */
+            found?: boolean | null;
+            /** Seq */
+            seq?: number | null;
+        };
         /** RobotPose */
         RobotPose: {
             /** X */
@@ -4670,6 +4931,30 @@ export interface components {
             calib_board?: components["schemas"]["CalibBoard"];
             connection?: components["schemas"]["RobotConnection"];
             streamer?: components["schemas"]["RobotStreamer"];
+        };
+        /**
+         * RobotStatus
+         * @description ``GET /api/robot/status`` and the ``robot.telemetry`` topic.
+         */
+        RobotStatus: {
+            calib?: components["schemas"]["CalibLink"];
+            /**
+             * Configured
+             * @default false
+             */
+            configured: boolean;
+            /**
+             * Host
+             * @default
+             */
+            host: string;
+            /**
+             * Server Time Ms
+             * @default 0
+             */
+            server_time_ms: number;
+            streamer?: components["schemas"]["StreamerStatus"];
+            vision?: components["schemas"]["VisionLink"];
         };
         /**
          * RobotStreamer
@@ -5239,6 +5524,50 @@ export interface components {
              * @enum {string}
              */
             t: "stream.unsub";
+        };
+        /** StreamerResult */
+        StreamerResult: {
+            /**
+             * Log
+             * @default
+             */
+            log: string;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Ok */
+            ok: boolean;
+            /**
+             * Output
+             * @default
+             */
+            output: string;
+            /** Running */
+            running?: boolean | null;
+        };
+        /** StreamerStatus */
+        StreamerStatus: {
+            /**
+             * Busy
+             * @default false
+             */
+            busy: boolean;
+            /**
+             * Log
+             * @default
+             */
+            log: string;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Running */
+            running?: boolean | null;
+            /** Updated Ms */
+            updated_ms?: number | null;
         };
         /** StudioSettings */
         StudioSettings: {
@@ -5867,6 +6196,97 @@ export interface components {
             /** W */
             w: number;
         };
+        /** VisionLink */
+        VisionLink: {
+            /** Age S */
+            age_s?: number | null;
+            /**
+             * Failures
+             * @default 0
+             */
+            failures: number;
+            /**
+             * Frame Error
+             * @default
+             */
+            frame_error: string;
+            /**
+             * Frames
+             * @default 0
+             */
+            frames: number;
+            /**
+             * Host
+             * @default
+             */
+            host: string;
+            /**
+             * Last Error
+             * @default
+             */
+            last_error: string;
+            /** Last Frame Ms */
+            last_frame_ms?: number | null;
+            /** Last Seen Ms */
+            last_seen_ms?: number | null;
+            /**
+             * Polling
+             * @default false
+             */
+            polling: boolean;
+            /**
+             * Port
+             * @default 0
+             */
+            port: number;
+            /** Retry In S */
+            retry_in_s?: number | null;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /**
+             * State
+             * @default disconnected
+             * @enum {string}
+             */
+            state: "connecting" | "connected" | "disconnected";
+            telemetry?: components["schemas"]["VisionTelemetry"] | null;
+        };
+        /**
+         * VisionTelemetry
+         * @description ``/result.json`` of the C++ streamer.
+         */
+        VisionTelemetry: {
+            /**
+             * Cnn
+             * @default
+             */
+            cnn: string;
+            /**
+             * Cog
+             * @default
+             */
+            cog: string;
+            /**
+             * Fps
+             * @default 0
+             */
+            fps: number;
+            /**
+             * Has Victim
+             * @default false
+             */
+            has_victim: boolean;
+            /**
+             * Proc Ms
+             * @default 0
+             */
+            proc_ms: number;
+            /** Seq */
+            seq?: number | null;
+        };
         /** WallPosDoc */
         WallPosDoc: {
             /**
@@ -5929,6 +6349,8 @@ export interface components {
             /** Jobs */
             jobs: components["schemas"]["JobsSnapshot"] | components["schemas"]["JobUpdated"];
             metric: components["schemas"]["MetricEntry"];
+            robot_frame_meta: components["schemas"]["RobotFrameMeta"];
+            robot_status: components["schemas"]["RobotStatus"];
             /** Server */
             server: components["schemas"]["ServerHelloMsg"] | components["schemas"]["StreamOkMsg"] | components["schemas"]["TopicMsg"] | components["schemas"]["EventMsg"] | components["schemas"]["PongMsg"] | components["schemas"]["ErrorMsg"];
             vision_meta: components["schemas"]["VisionFrameMeta"];
@@ -8113,6 +8535,185 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Meta"];
+                };
+            };
+        };
+    };
+    link_connect_api_robot_link_connect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RobotStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_disconnect_api_robot_link_disconnect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RobotStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    robot_status_api_robot_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RobotStatus"];
+                };
+            };
+        };
+    };
+    streamer_mode_api_robot_streamer_mode_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamerResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    streamer_refresh_api_robot_streamer_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamerResult"];
+                };
+            };
+        };
+    };
+    streamer_start_api_robot_streamer_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamerResult"];
+                };
+            };
+        };
+    };
+    streamer_stop_api_robot_streamer_stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamerResult"];
                 };
             };
         };

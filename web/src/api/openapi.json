@@ -738,6 +738,164 @@
         "title": "CalibBoard",
         "type": "object"
       },
+      "CalibLink": {
+        "properties": {
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "failures": {
+            "default": 0,
+            "title": "Failures",
+            "type": "integer"
+          },
+          "frame_error": {
+            "default": "",
+            "title": "Frame Error",
+            "type": "string"
+          },
+          "frames": {
+            "default": 0,
+            "title": "Frames",
+            "type": "integer"
+          },
+          "host": {
+            "default": "",
+            "title": "Host",
+            "type": "string"
+          },
+          "last_error": {
+            "default": "",
+            "title": "Last Error",
+            "type": "string"
+          },
+          "last_frame_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Frame Ms"
+          },
+          "last_seen_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen Ms"
+          },
+          "polling": {
+            "default": false,
+            "title": "Polling",
+            "type": "boolean"
+          },
+          "port": {
+            "default": 0,
+            "title": "Port",
+            "type": "integer"
+          },
+          "retry_in_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry In S"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "state": {
+            "default": "disconnected",
+            "enum": [
+              "connecting",
+              "connected",
+              "disconnected"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "telemetry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalibTelemetry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "CalibLink",
+        "type": "object"
+      },
+      "CalibTelemetry": {
+        "description": "``/status`` of the Pi calibration server.",
+        "properties": {
+          "cpu_load_1m": {
+            "default": 0.0,
+            "title": "Cpu Load 1M",
+            "type": "number"
+          },
+          "cpu_percent": {
+            "default": 0.0,
+            "title": "Cpu Percent",
+            "type": "number"
+          },
+          "cpu_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Temp C"
+          },
+          "error": {
+            "default": "",
+            "title": "Error",
+            "type": "string"
+          },
+          "mem_total_mb": {
+            "default": 0,
+            "title": "Mem Total Mb",
+            "type": "integer"
+          },
+          "mem_used_mb": {
+            "default": 0,
+            "title": "Mem Used Mb",
+            "type": "integer"
+          },
+          "stream_fps": {
+            "default": 0.0,
+            "title": "Stream Fps",
+            "type": "number"
+          }
+        },
+        "title": "CalibTelemetry",
+        "type": "object"
+      },
       "CandidateDto": {
         "properties": {
           "generation": {
@@ -3988,6 +4146,23 @@
         "title": "LightsResult",
         "type": "object"
       },
+      "LinkRequest": {
+        "properties": {
+          "endpoint": {
+            "enum": [
+              "vision",
+              "calib"
+            ],
+            "title": "Endpoint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint"
+        ],
+        "title": "LinkRequest",
+        "type": "object"
+      },
       "MappedVictim": {
         "properties": {
           "cam": {
@@ -4571,6 +4746,24 @@
           "events"
         ],
         "title": "MetricsInfo",
+        "type": "object"
+      },
+      "ModeRequest": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "json",
+              "image",
+              "both"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "ModeRequest",
         "type": "object"
       },
       "MutationResult": {
@@ -5798,6 +5991,75 @@
         "title": "RobotConnection",
         "type": "object"
       },
+      "RobotFrameMeta": {
+        "description": "Per-frame meta of ``robot.vision`` / ``robot.calib`` (the JPEG itself is the robot's, unmodified).",
+        "properties": {
+          "board": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board"
+          },
+          "captured_ms": {
+            "title": "Captured Ms",
+            "type": "number"
+          },
+          "corners": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Corners",
+            "type": "array"
+          },
+          "endpoint": {
+            "enum": [
+              "vision",
+              "calib"
+            ],
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "found": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found"
+          },
+          "seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          }
+        },
+        "required": [
+          "endpoint",
+          "captured_ms"
+        ],
+        "title": "RobotFrameMeta",
+        "type": "object"
+      },
       "RobotPose": {
         "properties": {
           "x": {
@@ -5852,6 +6114,37 @@
           }
         },
         "title": "RobotSettings",
+        "type": "object"
+      },
+      "RobotStatus": {
+        "description": "``GET /api/robot/status`` and the ``robot.telemetry`` topic.",
+        "properties": {
+          "calib": {
+            "$ref": "#/components/schemas/CalibLink"
+          },
+          "configured": {
+            "default": false,
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "host": {
+            "default": "",
+            "title": "Host",
+            "type": "string"
+          },
+          "server_time_ms": {
+            "default": 0.0,
+            "title": "Server Time Ms",
+            "type": "number"
+          },
+          "streamer": {
+            "$ref": "#/components/schemas/StreamerStatus"
+          },
+          "vision": {
+            "$ref": "#/components/schemas/VisionLink"
+          }
+        },
+        "title": "RobotStatus",
         "type": "object"
       },
       "RobotStreamer": {
@@ -7038,6 +7331,88 @@
           "sid"
         ],
         "title": "StreamUnsubMsg",
+        "type": "object"
+      },
+      "StreamerResult": {
+        "properties": {
+          "log": {
+            "default": "",
+            "title": "Log",
+            "type": "string"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "output": {
+            "default": "",
+            "title": "Output",
+            "type": "string"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Running"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "StreamerResult",
+        "type": "object"
+      },
+      "StreamerStatus": {
+        "properties": {
+          "busy": {
+            "default": false,
+            "title": "Busy",
+            "type": "boolean"
+          },
+          "log": {
+            "default": "",
+            "title": "Log",
+            "type": "string"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Running"
+          },
+          "updated_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated Ms"
+          }
+        },
+        "title": "StreamerStatus",
         "type": "object"
       },
       "StudioSettings": {
@@ -8496,6 +8871,159 @@
         "title": "VisionFrameMeta",
         "type": "object"
       },
+      "VisionLink": {
+        "properties": {
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "failures": {
+            "default": 0,
+            "title": "Failures",
+            "type": "integer"
+          },
+          "frame_error": {
+            "default": "",
+            "title": "Frame Error",
+            "type": "string"
+          },
+          "frames": {
+            "default": 0,
+            "title": "Frames",
+            "type": "integer"
+          },
+          "host": {
+            "default": "",
+            "title": "Host",
+            "type": "string"
+          },
+          "last_error": {
+            "default": "",
+            "title": "Last Error",
+            "type": "string"
+          },
+          "last_frame_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Frame Ms"
+          },
+          "last_seen_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen Ms"
+          },
+          "polling": {
+            "default": false,
+            "title": "Polling",
+            "type": "boolean"
+          },
+          "port": {
+            "default": 0,
+            "title": "Port",
+            "type": "integer"
+          },
+          "retry_in_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry In S"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "state": {
+            "default": "disconnected",
+            "enum": [
+              "connecting",
+              "connected",
+              "disconnected"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "telemetry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisionTelemetry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "VisionLink",
+        "type": "object"
+      },
+      "VisionTelemetry": {
+        "description": "``/result.json`` of the C++ streamer.",
+        "properties": {
+          "cnn": {
+            "default": "",
+            "title": "Cnn",
+            "type": "string"
+          },
+          "cog": {
+            "default": "",
+            "title": "Cog",
+            "type": "string"
+          },
+          "fps": {
+            "default": 0.0,
+            "title": "Fps",
+            "type": "number"
+          },
+          "has_victim": {
+            "default": false,
+            "title": "Has Victim",
+            "type": "boolean"
+          },
+          "proc_ms": {
+            "default": 0.0,
+            "title": "Proc Ms",
+            "type": "number"
+          },
+          "seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          }
+        },
+        "title": "VisionTelemetry",
+        "type": "object"
+      },
       "WallPosDoc": {
         "additionalProperties": false,
         "properties": {
@@ -8704,6 +9232,12 @@
           "metric": {
             "$ref": "#/components/schemas/MetricEntry"
           },
+          "robot_frame_meta": {
+            "$ref": "#/components/schemas/RobotFrameMeta"
+          },
+          "robot_status": {
+            "$ref": "#/components/schemas/RobotStatus"
+          },
           "server": {
             "discriminator": {
               "mapping": {
@@ -8755,6 +9289,8 @@
           "data_victim_meta",
           "vision_meta",
           "vision_tabs",
+          "robot_status",
+          "robot_frame_meta",
           "jobs",
           "job_detail",
           "job_log",
@@ -11502,6 +12038,195 @@
           }
         },
         "summary": "Meta"
+      }
+    },
+    "/api/robot/link/connect": {
+      "post": {
+        "description": "Start polling one endpoint of the configured robot. 409 when no host is configured.",
+        "operationId": "link_connect_api_robot_link_connect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RobotStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Link Connect"
+      }
+    },
+    "/api/robot/link/disconnect": {
+      "post": {
+        "operationId": "link_disconnect_api_robot_link_disconnect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RobotStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Link Disconnect"
+      }
+    },
+    "/api/robot/status": {
+      "get": {
+        "operationId": "robot_status_api_robot_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RobotStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Robot Status"
+      }
+    },
+    "/api/robot/streamer/mode": {
+      "post": {
+        "operationId": "streamer_mode_api_robot_streamer_mode_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamerResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Streamer Mode"
+      }
+    },
+    "/api/robot/streamer/refresh": {
+      "post": {
+        "description": "Is the remote process running? Also returns the tail of its log.",
+        "operationId": "streamer_refresh_api_robot_streamer_refresh_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamerResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Streamer Refresh"
+      }
+    },
+    "/api/robot/streamer/start": {
+      "post": {
+        "description": "Start ``rcj_vision_stream`` over SSH with the ``robot.streamer`` options on the configured host.",
+        "operationId": "streamer_start_api_robot_streamer_start_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamerResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Streamer Start"
+      }
+    },
+    "/api/robot/streamer/stop": {
+      "post": {
+        "operationId": "streamer_stop_api_robot_streamer_stop_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamerResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Streamer Stop"
       }
     },
     "/api/runs": {

@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from ..jobs import JobInfo
 from .arena import ArenaMap, DetectionMeta
 from .data import VictimFrameMeta, VictimLightingMeta, VictimNoiseMeta, VictimPoseMeta
+from .robot import RobotFrameMeta, RobotStatus
 from .vision import TabList, VisionFrameMeta
 
 # -- client -> server ----------------------------------------------------------------------------
@@ -363,6 +364,8 @@ class WsSchema(BaseModel):
     data_victim_meta: VictimFrameMeta
     vision_meta: VisionFrameMeta
     vision_tabs: TabList
+    robot_status: RobotStatus
+    robot_frame_meta: RobotFrameMeta
     jobs: JobsTopic
     job_detail: JobDetail
     job_log: JobLog
@@ -398,6 +401,8 @@ def ws_schema_example() -> WsSchema:
         ),
         vision_meta=VisionFrameMeta(tab="t1", role="out", seq=0, rev=1, source="sim.left", w=640, h=480, src_w=640, src_h=480),
         vision_tabs=TabList(active="t1", tabs=[]),
+        robot_status=RobotStatus(),
+        robot_frame_meta=RobotFrameMeta(endpoint="vision", captured_ms=0.0),
         jobs=JobsSnapshot(jobs=[]),
         job_detail=JobDetail(),
         job_log=JobLog(id="", lines=[]),

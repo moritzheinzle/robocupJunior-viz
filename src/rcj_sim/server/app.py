@@ -16,6 +16,8 @@ from .. import __version__
 from .engine import ROOT_DIR, Engine
 from .jobs import JobInfo, JobSpec
 from .jobs_api import register_jobs
+from .robot_api import register_robot
+from .robot_service import RobotService
 from .runs import RunStore
 from .runs_api import register_runs
 from .spa import WEB_DIST, register_spa
@@ -65,8 +67,12 @@ def create_app(
     dev: bool = False,
     web_dist: Path | None = None,
     file_roots: list[Path] | None = None,
+    robot_ssh: Any = None,
 ) -> FastAPI:
-    """Build the app around ``engine``. With ``manage_engine`` the app starts/stops it in its lifespan."""
+    """Build the app around ``engine``. With ``manage_engine`` the app starts/stops it in its lifespan.
+
+    ``robot_ssh`` replaces the real ``ssh`` transport of the streamer actions (tests inject a fake).
+    """
 
     # No state dir: settings stay in memory. No runs dir: a throwaway temp dir (never writes into the repo).
     settings = SettingsStore(state_dir / "settings.json" if state_dir else None, engine.topics)
@@ -82,6 +88,7 @@ def create_app(
         return runs.create(r.kind, r.name or spec.title, config=r.config or spec.params, parents=r.parents, inputs=r.inputs)
 
     engine.jobs.run_factory = run_factory
+    robot = RobotService(engine, settings, ssh=robot_ssh)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -90,6 +97,7 @@ def create_app(
         try:
             yield
         finally:
+            robot.close()  # pollers first: they push into the engine's stream hub
             if manage_engine:
                 engine.stop()
             settings.close()
@@ -101,6 +109,7 @@ def create_app(
     app.state.runs_dir = runs_dir
     app.state.settings = settings
     app.state.runs = runs
+    app.state.robot = robot
     # TODO(P0.x): --live-api exposes the legacy HTTP API and --token guards the server; no-ops for now.
     app.state.live_api = live_api
     app.state.token = token
@@ -142,5 +151,6 @@ def create_app(
     register_maze(app, engine, settings, state_dir, allowed_roots)
     register_runs(app, runs, lambda: engine.jobs.io_pool())
     register_eval(app, engine, runs)
+    register_robot(app, robot)
     register_spa(app, web_dist if web_dist is not None else WEB_DIST)
     return app

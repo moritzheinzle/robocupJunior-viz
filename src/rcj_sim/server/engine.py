@@ -26,6 +26,7 @@ from .arena_streams import ARENA_SPECS, STREAM_CAM_L, STREAM_CAM_R, STREAM_MAIN,
 from .data_streams import DATA_SPECS, DataStreams
 from .detection import DetectionService
 from .evolve_service import EvolveService
+from .robot_service import ROBOT_SPECS
 from .jobs import GL_BUDGET_IDLE_S, GL_BUDGET_INTERACTIVE_S, JobManager
 from .streams import StreamHub
 from .topics import TopicBus
@@ -188,7 +189,7 @@ class Engine:
 
         self._wake = threading.Event()
         self.input._wake = self._wake
-        self.hub = StreamHub([*ARENA_SPECS, *DATA_SPECS], wake=self._wake.set, encoders=3)
+        self.hub = StreamHub([*ARENA_SPECS, *DATA_SPECS, *ROBOT_SPECS], wake=self._wake.set, encoders=3)
         self.topics = TopicBus()
         self.arena = ArenaStreams(self.hub, self.topics)
         self.data = DataStreams(self.hub)
