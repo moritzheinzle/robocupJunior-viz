@@ -34,7 +34,7 @@ from ..core.eval_debug import (
     read_json,
 )
 from ..core.eval_diagnosis import VictimDiag, analyze_frame
-from ..core.maze_evaluator import _expected_sub_label
+from ..core.maze_evaluator import _expected_sub_label, is_decoy_victim
 from .engine import Engine
 from .jobs import JobContext, JobInfo, JobSpec
 from .runs import RunStore
@@ -353,7 +353,7 @@ class DebugService:
                 detected=str(e.get("detected", "")), t=float(e.get("sim_time_s", 0.0)),
                 frame=int(np.abs(times - float(e.get("sim_time_s", 0.0))).argmin()) if len(times) else None,
             )
-            for e in res_victims[len(geom.maze.victims):] if e.get("status") == "FALSE_POS"
+            for e in res_victims if e.get("status") == "FALSE_POS"
         ]
         r = b.scene["render"]
         return FrameList(
@@ -514,6 +514,8 @@ class DebugService:
                     d.add(fi, cam, fs)
                 exp = _expected_sub_label(v)
                 d.finish(sub_ok=v.type != "cognitive" or exp in str(ent.get("detected", "")))
+                if is_decoy_victim(v):  # not an expected victim: no stage can lose it
+                    d.stage, d.detail = "n/a", "decoy (not an expected victim)"
                 diags.append(d.to_dict())
             doc = {
                 "version": DIAG_VERSION, "scene_hash": b.scene_hash, "graph_hash": b.meta.get("graph_hash"), "run_id": run_id,

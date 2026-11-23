@@ -79,6 +79,8 @@ class DetectionService:
                 log.exception("detection failed")
             if fresh is not None:
                 self.result, self.result_sig = fresh, self._fut_sig
+                if fut_ctx is not None:  # the frames' camera poses, so the victim is mapped from where they were taken
+                    fresh.cam_poses = {"left": (fut_ctx[3], fut_ctx[4]), "right": (fut_ctx[5], fut_ctx[6])}
                 self.seq += 1
                 if fut_ctx is not None:
                     try:
