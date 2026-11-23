@@ -59,6 +59,8 @@ jobs:
       - name: Fatal lint (ruff)
         run: uvx ruff check --select E9,F63,F7,F82 src/ tests/
       - name: Non-GL unit tests
+        env:
+          PYTHONPATH: src
         run: |
           uv run --no-project --python 3.13 \
             --with pytest --with numpy --with pillow --with fastapi \
