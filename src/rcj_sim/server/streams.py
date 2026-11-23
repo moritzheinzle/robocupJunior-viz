@@ -381,6 +381,36 @@ class StreamHub:
             self._pool.submit(self._encode_job, req.key, seq, q, bgr, sids, w, h, flags, meta, fmt)
         return seq
 
+    def wants_push(self, key: str) -> bool:
+        """Push producers (``robot.*``): True while some subscriber of ``key`` could take a frame now."""
+        with self._lock:
+            st = self._streams.get(key)
+            return bool(st and any(s.available() > 0 for s in st.subs.values()))
+
+    def push_jpeg(self, key: str, jpeg: bytes, w: int, h: int, meta: bytes = b"") -> int:
+        """Push producer: park an already encoded JPEG (no re-encode) in every subscriber's latest-wins slot.
+
+        Returns the frame seq, or 0 when the stream is unknown or has no subscribers. Callable from any thread.
+        """
+        notify: set[Any] = set()
+        with self._lock:
+            st = self._streams.get(key)
+            if st is None or not st.subs:
+                return 0
+            st.seq += 1
+            st.renders += 1
+            flags = FLAG_KEYFRAME | (FLAG_FORCED if st.forced else 0) | (FLAG_META if meta else 0)
+            st.forced = st.keyframe = False
+            for sub in st.subs.values():
+                if sub.slot is not None:
+                    sub.dropped += 1
+                sub.slot = _Ready(st.seq, int(w), int(h), flags, jpeg, meta)
+                notify.add(sub.client)
+            seq = st.seq
+        for c in notify:
+            c.notify()
+        return seq
+
     def renders(self, key: str) -> int:
         st = self._streams.get(key)
         return st.renders if st else 0
