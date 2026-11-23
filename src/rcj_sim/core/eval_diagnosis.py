@@ -85,6 +85,7 @@ def analyze_frame(ev: FrameEval, caps: GraphCaps, gt: Box, victim: Any) -> Frame
     detail = ""
     cand_i, c_score = _best([c.src_bbox for c in ev.candidates], gt)
     roi_i, r_score = _best([r.src_bbox for r in ev.rois], gt)
+    roi_hits = [i for i, r in enumerate(ev.rois) if boxes_match(r.src_bbox, gt)]  # every ROI on the victim (outer and inner contour)
     failed: str | None = None
 
     def stage(name: str, applicable: bool, ok: bool, why: str) -> bool:
@@ -111,7 +112,7 @@ def analyze_frame(ev: FrameEval, caps: GraphCaps, gt: Box, victim: Any) -> Frame
         ok = stage("shape_gate", caps.shape, roi_i is not None, why)
     if ok:
         det_lbl = ev.detection[0] if ev.detection else ""
-        used = caps.crop_index is None or (roi_i is not None and roi_i == min(caps.crop_index, max(0, len(ev.rois) - 1)))
+        used = caps.crop_index is None or min(caps.crop_index, max(0, len(ev.rois) - 1)) in roi_hits
         good = bool(det_lbl) and label_matches(victim, det_lbl) and used
         if not used and roi_i is not None:
             why = f"classifier looks at ROI {caps.crop_index}, the victim is ROI {roi_i}"
@@ -122,7 +123,7 @@ def analyze_frame(ev: FrameEval, caps: GraphCaps, gt: Box, victim: Any) -> Frame
         ok = stage("classifier", caps.classifier, good, why)
     if ok:
         exp = _expected_sub_label(victim)
-        used = caps.ring_index is None or (roi_i is not None and roi_i == min(caps.ring_index, max(0, len(ev.rois) - 1)))
+        used = caps.ring_index is None or min(caps.ring_index, max(0, len(ev.rois) - 1)) in roi_hits
         good = victim.type != "cognitive" or (used and exp in ev.ring_info)
         why = (
             f"ring sampler looks at ROI {caps.ring_index}, the victim is ROI {roi_i}" if not used

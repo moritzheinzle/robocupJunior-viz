@@ -68,6 +68,13 @@ def test_classifier_must_look_at_the_victims_roi() -> None:
     assert fs.failed == "classifier" and fs.roi_idx == 1 and "ROI 0" in fs.detail
 
 
+def test_outer_and_inner_contour_of_one_victim_count_as_the_classified_roi() -> None:
+    inner = (102, 102, 158, 158)  # a tighter contour of the same smiley, listed after the outer one
+    e = ev(cands=(GT, inner), rois=((96, 96, 164, 164), inner), det=("happy", 0.9))
+    fs = analyze_frame(e, FULL, GT, victim("smiley", "happy"))
+    assert fs.roi_idx == 1 and fs.detected  # best IoU is the inner box, but ROI 0 (also on the victim) is what the CNN saw
+
+
 def test_ring_decode_wrong_and_right() -> None:
     v = victim("cognitive")  # rings K,R,Y = -2-1+0 = -3 -> expected "SUM=-3"
     wrong = analyze_frame(ev(det=("cognitive", 0.9), ring="HARMED (2) [BB]"), FULL, GT, v)
