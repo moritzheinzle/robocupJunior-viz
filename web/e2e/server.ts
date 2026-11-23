@@ -17,17 +17,18 @@ export interface RunningServer {
   stop: () => Promise<void>
 }
 
-export async function startServer(opts: { maze?: string; timeoutMs?: number; /** Write run directories before the server scans them. */ seed?: (runsDir: string) => void; } = {}): Promise<RunningServer> {
+export async function startServer(opts: { maze?: string; timeoutMs?: number; /** Write run directories before the server scans them. */ seed?: (runsDir: string) => void; /** Start `e2e/fake_robot_server.py` (fake CM5 + fake ssh/scp, localhost only) instead of the normal server. */ fakeRobot?: boolean } = {}): Promise<RunningServer> {
   if (!existsSync(join(repoRoot, 'web', 'dist', 'index.html'))) {
     throw new Error('web/dist is missing: run `npm --prefix web run build` first')
   }
   const dir = mkdtempSync(join(tmpdir(), 'rcj-e2e-'))
   if (opts.seed) opts.seed(join(dir, 'runs'))
-  const proc: ChildProcess = spawn(
-    'uv',
-    ['run', 'rcj-sim-web', '--port', '0', '--state-dir', join(dir, 'state'), '--runs-dir', join(dir, 'runs'), '--maze', opts.maze ?? 'assets/sample_maze.json'],
-    { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'] },
-  )
+  const common = ['--port', '0', '--state-dir', join(dir, 'state'), '--runs-dir', join(dir, 'runs'), '--maze', opts.maze ?? 'assets/sample_maze.json']
+  const proc: ChildProcess = spawn('uv', opts.fakeRobot ? ['run', 'python', 'web/e2e/fake_robot_server.py', ...common] : ['run', 'rcj-sim-web', ...common], {
+    cwd: repoRoot,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: opts.fakeRobot ? { ...process.env, RCJ_E2E_FAKE_ROBOT: '1' } : process.env,
+  })
   let log = ''
   let exited = false
   proc.on('exit', () => {
