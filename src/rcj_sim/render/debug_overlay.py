@@ -85,13 +85,13 @@ class OverlayRenderer:
         base = np.array([robot.x, robot.y + Y_LIFT, robot.z], dtype=np.float32)
         turning = robot.nav_state == "TURN"
         core = (0.98, 0.58, 0.0) if turning else (0.08, 0.10, 0.16)
-        w = max(0.010, og.screen_width(cam_pos, base, 3.0, vp_h))
+        w = max(0.016, og.screen_width(cam_pos, base, 5.0, vp_h))
         yaw = float(robot.desired_yaw)
         fwd = np.array([math.sin(yaw), 0.0, math.cos(yaw)], dtype=np.float32)
-        for dist, alpha in ((0.145, 0.95), (0.205, 0.65), (0.265, 0.38)):
+        for dist, alpha in ((0.22, 0.95), (0.31, 0.62), (0.40, 0.34)):
             apex = base + fwd * dist
-            parts.append(og.chevron(apex, yaw, 0.048, 0.04, w * 2.6, _rgba((1.0, 1.0, 1.0), alpha * 0.55)))
-            parts.append(og.chevron(apex, yaw, 0.048, 0.04, w, _rgba(core, alpha)))
+            parts.append(og.chevron(apex, yaw, 0.07, 0.055, w * 2.2, _rgba((1.0, 1.0, 1.0), alpha * 0.55)))
+            parts.append(og.chevron(apex, yaw, 0.07, 0.055, w, _rgba(core, alpha)))
         # field of view of the two side cameras, kept very subtle
         for sgn in (1.0, -1.0):
             cyaw = robot.yaw_rad + sgn * math.pi * 0.5
