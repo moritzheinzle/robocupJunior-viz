@@ -3,6 +3,28 @@ from __future__ import annotations
 from pathlib import Path
 
 from rcj_sim.server.cli import build_parser
+from rcj_sim.server.engine import InputState
+
+
+def test_input_state_wasd_and_arrows() -> None:
+    inp = InputState()
+    for key, expected_fwd, expected_turn in (
+        ("w", 1.0, 0.0),
+        ("s", -1.0, 0.0),
+        ("a", 0.0, 1.0),
+        ("d", 0.0, -1.0),
+        ("arrowup", 1.0, 0.0),
+        ("arrowdown", -1.0, 0.0),
+        ("arrowleft", 0.0, 1.0),
+        ("arrowright", 0.0, -1.0),
+    ):
+        inp.set_key(key, True)
+        snap = inp.snapshot()
+        assert snap.keys_held is True
+        assert snap.fwd == expected_fwd
+        assert snap.turn == expected_turn
+        inp.set_key(key, False)
+        assert inp.snapshot().keys_held is False
 
 
 def test_cli_env_defaults(monkeypatch, tmp_path: Path) -> None:

@@ -42,7 +42,7 @@ export function Viewport3D() {
   useHotkey({
     id: 'arena.drive',
     combo: DRIVE_KEYS,
-    scope: 'viewport',
+    scope: 'section:arena',
     description: 'Drive the robot (hold)',
     run: (e) => {
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
@@ -76,7 +76,7 @@ export function Viewport3D() {
             Scroll <b>zoom</b>
           </span>
           <span className={s.keys}>
-            <KeyHint keys={['W', 'A', 'S', 'D']} /> {active ? 'drive' : 'drive (hover)'}
+            <KeyHint keys={['W', 'A', 'S', 'D']} /> drive
           </span>
         </div>
       </StreamCanvas>
