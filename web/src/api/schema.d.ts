@@ -2185,7 +2185,8 @@ export interface paths {
         put?: never;
         /**
          * Start
-         * @description Start the one-flow wizard job (generate -> train -> evaluate on a held-out set).
+         * @description Start the one-flow wizard job (generate -> train -> evaluate on a held-out set). 409 while one is active:
+         *     each parent occupies an io-pool thread while it waits, and its evaluate child needs a free one.
          */
         post: operations["start_api_train_wizard_post"];
         delete?: never;
