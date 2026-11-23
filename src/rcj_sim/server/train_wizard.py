@@ -51,11 +51,11 @@ from .train_api import train_spec
 KIND = "train.wizard"
 EVAL_CONF = 0.55
 HELDOUT_SEED_OFFSET = 7919
-# honest ballpark for the whole flow (generate + train + evaluate); it depends heavily on GPU vs CPU
+# honest ballpark for the whole flow (generate + train + evaluate); only 'small' was measured (CPU, no GPU)
 TIME_ESTIMATE = {
-    WizardSize.small: "about 2-5 min (GPU), up to ~15 min on CPU",
-    WizardSize.medium: "about 8-20 min (GPU), up to ~1 h on CPU",
-    WizardSize.large: "about 30-60 min (GPU), several hours on CPU",
+    WizardSize.small: "about 1-3 min (measured: 1 min on a CPU-only dev machine)",
+    WizardSize.medium: "about 5-15 min (extrapolated, not measured)",
+    WizardSize.large: "about 20-60 min (extrapolated, not measured)",
 }
 STAGES = (("generate", "Generate dataset"), ("heldout", "Generate held-out set"), ("train", "Train"), ("evaluate", "Evaluate"))
 # share of the overall progress bar each stage owns

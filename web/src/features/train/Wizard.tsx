@@ -86,7 +86,7 @@ function SizePicker({ plans, size, onChange, disabled }: { plans: WizardPlan[]; 
       {plan && (
         <>
           <p className={s.muted} data-testid="wizard-estimate">
-            Time: {plan.time_estimate}. Depends on your GPU.
+            Time: {plan.time_estimate}. Depends on your hardware.
           </p>
           <dl className={w.settings} data-testid="wizard-settings">
             <dt>Architecture</dt>
@@ -214,7 +214,7 @@ export function WizardTab() {
         <Button variant="primary" icon={<Sparkles />} onClick={() => void start()} disabled={running || !data} loading={starting} data-testid="wizard-start">
           Generate, train and evaluate
         </Button>
-        {data && <span className={s.dim}>Classes: {data.classes.join(', ')}</span>}
+        {data && <span className={s.dim}>Classes: {data.classes.map((c) => c.replace(/^__|__$/g, '')).join(', ')}</span>}
       </div>
       <div className={s.monitor}>
         {job ? <Status job={job} rows={rows} /> : <EmptyState icon={<Sparkles />} title="One click to a trained model" description="Pick a dataset size. The wizard generates a training set and a separate held-out test set, trains, and evaluates on the held-out set." />}
