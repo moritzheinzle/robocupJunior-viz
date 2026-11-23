@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import math
 import queue
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -307,6 +308,15 @@ class Engine:
             raise RuntimeError("; ".join(errors)) from exc
 
     def _run(self) -> None:
+        winmm = None
+        if sys.platform == "win32":
+            try:
+                import ctypes
+
+                winmm = ctypes.windll.winmm  # type: ignore[attr-defined]
+                winmm.timeBeginPeriod(1)
+            except Exception:  # noqa: BLE001
+                winmm = None
         ctx: moderngl.Context | None = None
         app: AppContext | None = None
         try:
@@ -327,6 +337,11 @@ class Engine:
                 self._ready.set()
             self._loop(app)
         finally:
+            if winmm is not None:
+                try:
+                    winmm.timeEndPeriod(1)
+                except Exception:  # noqa: BLE001
+                    pass
             self._stop.set()
             self.jobs.close_gl()
             self._drain_cmds_with_error()
@@ -376,14 +391,14 @@ class Engine:
     def _loop(self, app: AppContext) -> None:
         prev = time.perf_counter()
         animating = False
+        next_wait = 0.0
         while not self._stop.is_set():
-            # never sleep the idle 0.1 s while GL jobs are pending
-            idle = GL_WORK_TIMEOUT_S if self.jobs.gl_pending() else IDLE_TIMEOUT_S
-            anim_timeout = 1.0 / max(1, int(self.max_fps))
-            self._wake.wait(anim_timeout if animating else idle)
+            if next_wait > 0.0005:
+                self._wake.wait(next_wait)
             self._wake.clear()
             if self._stop.is_set():
                 break
+            tick_start = time.perf_counter()
             # 1. drain commands
             while True:
                 try:
@@ -492,3 +507,8 @@ class Engine:
                 self.evolve.tick()
             except Exception:
                 log.exception("evolve stream tick failed")
+
+            idle = GL_WORK_TIMEOUT_S if self.jobs.gl_pending() else IDLE_TIMEOUT_S
+            anim_timeout = 1.0 / max(1, int(self.max_fps))
+            tick_elapsed = time.perf_counter() - tick_start
+            next_wait = max(0.001, anim_timeout - tick_elapsed) if animating else idle
