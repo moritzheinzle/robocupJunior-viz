@@ -9,6 +9,8 @@ from fastapi.responses import FileResponse
 
 from .engine import ROOT_DIR
 
+# A missing file with one of these suffixes is a 404, never the HTML page (a browser would try to read it as an image or script).
+_ASSET_SUFFIXES = {".ico", ".png", ".svg", ".jpg", ".jpeg", ".webp", ".gif", ".js", ".mjs", ".css", ".map", ".woff", ".woff2", ".ttf", ".txt", ".webmanifest"}
 _PACKAGED = Path(__file__).resolve().parents[1] / "web_dist"  # force-included into the wheel
 WEB_DIST = _PACKAGED if (_PACKAGED / "index.html").is_file() else ROOT_DIR / "web" / "dist"
 
@@ -27,4 +29,6 @@ def register_spa(app: FastAPI, dist: Path) -> None:
         target = (root / path).resolve()
         if path and target.is_file() and target.is_relative_to(root):
             return FileResponse(target)
+        if Path(path).suffix.lower() in _ASSET_SUFFIXES:
+            raise HTTPException(404)
         return FileResponse(index)
