@@ -1,0 +1,124 @@
+.chips {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 0;
+}
+
+.cell {
+  display: inline-flex;
+  align-items: center;
+}
+
+.sep {
+  width: 8px;
+  height: 1px;
+  background: var(--border-strong);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.chip:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+
+.current {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.label {
+  line-height: 1;
+}
+
+/* Status mark: shape carries the state, never colour. */
+.mark {
+  box-sizing: border-box;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* A small solid dot: available, with no run status to report. */
+.always {
+  background: currentColor;
+  transform: scale(0.5);
+}
+
+.none {
+  border: 1px solid var(--text-faint);
+}
+
+.fresh {
+  background: currentColor;
+}
+
+.stale {
+  border: 1.5px dashed currentColor;
+}
+
+.running {
+  border: 1.5px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-top-color: currentColor;
+  animation: pipe-spin 0.7s linear infinite;
+}
+
+.failed {
+  background: var(--danger);
+}
+
+.next {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.next:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* Narrow windows keep room for section actions: marks stay, the tooltip and aria-label name the step. */
+@media (max-width: 1439px) {
+  .chip:not(.current) .label {
+    display: none;
+  }
+}
+
+@keyframes pipe-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .running {
+    animation: none;
+  }
+}

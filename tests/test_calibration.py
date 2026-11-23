@@ -5,7 +5,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from rcj_sim.fisheye_rig import FisheyeParams, calibrate_fisheye_from_checkerboards
+from rcj_sim.render.fisheye_rig import FisheyeParams, calibrate_fisheye_from_checkerboards
 
 
 def _render_synthetic_checkerboard(cols: int, rows: int, sq_px: int, tilt_x: float, tilt_y: float) -> np.ndarray:
@@ -87,14 +87,7 @@ def test_pi_calib_server_and_hub_client_roundtrip(tmp_path: Path) -> None:
     import sys
     import time
 
-    from rcj_sim.pi_calib_hub import (
-        PiCalibState,
-        calibrate_and_apply_pi,
-        capture_pi_frame,
-        push_pi_config,
-        start_pi_stream_polling,
-        stop_pi_stream_polling,
-    )
+    from rcj_sim.hardware.pi_calib_hub import PiCalibState, calibrate_and_apply_pi, capture_pi_frame, push_pi_config, start_pi_stream_polling, stop_pi_stream_polling
 
     in_dir = tmp_path / "demo_boards"
     in_dir.mkdir()

@@ -1,0 +1,23 @@
+.content {
+  z-index: var(--z-popover);
+  min-width: 200px;
+  max-width: 360px;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
+  animation: in var(--dur) var(--ease);
+}
+
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+.content.flush {
+  padding: 0;
+  overflow: hidden;
+}

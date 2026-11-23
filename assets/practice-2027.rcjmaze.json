@@ -156,6 +156,7 @@
             },
             "walls": {
               "E": { "type": "open" },
+              "N": { "type": "solid" },
               "S": { "type": "solid" }
             }
           }
@@ -191,12 +192,36 @@
                     "wall_pos": { "x": 0.5, "y": 0.76 },
                     "cognitive": {
                       "outer_diameter_mm": 50,
-                      "rings": ["green", "yellow", "blue", "red", "yellow"]
+                      "rings": ["green", "yellow", "green", "red", "yellow"]
                     }
                   }
                 ]
               }
             }
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "normal",
+            "surface": "standard",
+            "hazard_zone": true,
+            "topology": "linear"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "normal",
+            "surface": "standard",
+            "hazard_zone": true,
+            "topology": "linear"
+          },
+          {
+            "x": 1,
+            "y": 1,
+            "type": "normal",
+            "surface": "standard",
+            "hazard_zone": true,
+            "topology": "linear"
           }
         ]
       }

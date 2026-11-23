@@ -6,17 +6,12 @@ from pathlib import Path
 
 import moderngl
 
-from rcj_sim.maze_evaluator import (
-    EvalCombo,
-    build_eval_scene,
-    evaluate_combinations,
-    start_eval_session,
-    step_eval_session,
-)
-from rcj_sim.vision_pipeline import build_preset_graph, save_vision_graph
-from rcj_sim.maze_schema import load_maze
-from rcj_sim.mesh_builder import build_alu_posts_mesh, build_walls_mesh
-from rcj_sim.robot_controller import RobotController
+from rcj_sim.core.maze_evaluator import EvalCombo, build_eval_scene, evaluate_combinations, start_eval_session, step_eval_session
+from rcj_sim.vision.presets import build_preset_graph
+from rcj_sim.vision.graph import save_vision_graph
+from rcj_sim.core.maze_schema import load_maze
+from rcj_sim.render.mesh_builder import build_alu_posts_mesh, build_walls_mesh
+from rcj_sim.core.robot_controller import RobotController
 
 
 def test_robot_tof_mapping_and_stats() -> None:
@@ -118,8 +113,8 @@ def test_frontier_explorer_visits_all_and_returns_to_start() -> None:
 
 
 def test_score_victims_matches_smiley_subtypes_and_cognitive() -> None:
-    from rcj_sim.maze_evaluator import _score_victims
-    from rcj_sim.maze_schema import VictimSpec
+    from rcj_sim.core.maze_evaluator import _score_victims
+    from rcj_sim.core.maze_schema import VictimSpec
 
     gts = [
         VictimSpec(id="v1", col=1, row=0, wall_side="north", type="smiley", subtype="happy"),

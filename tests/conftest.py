@@ -1,6 +1,8 @@
 """Shared session-scoped headless GLFW + ModernGL context for tests."""
 
 from __future__ import annotations
+from pathlib import Path
+
 import glfw
 import moderngl
 import pytest
@@ -20,3 +22,20 @@ def gl_ctx() -> moderngl.Context:
     ctx._pytest_win = win  # type: ignore[attr-defined]
     yield ctx
     glfw.terminate()
+
+
+MAZE = Path(__file__).resolve().parents[1] / "assets" / "sample_maze.json"
+
+
+@pytest.fixture(scope="module")
+def engine():
+    """A running server Engine (own EGL/GLFW context, independent of ``gl_ctx``); one per test module."""
+    from rcj_sim.server.engine import Engine
+
+    eng = Engine(MAZE, gl="auto")
+    try:
+        eng.start(timeout=120)
+    except Exception as exc:  # noqa: BLE001
+        pytest.skip(f"no GL backend (EGL or GLFW) usable for the engine: {exc}")
+    yield eng
+    eng.stop()

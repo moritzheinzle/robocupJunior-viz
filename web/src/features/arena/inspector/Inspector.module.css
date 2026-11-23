@@ -1,0 +1,134 @@
+.inspector {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 320px;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.tabs {
+  flex: none;
+  padding: 0 var(--space-1);
+}
+
+.scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--space-1) var(--space-3) var(--space-4);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.statusRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.coverage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.coverageHead {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.stats > * > div:nth-child(2) {
+  font-size: var(--text-xl);
+}
+
+.signal {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.tof {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+.faint {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: var(--leading);
+}
+
+.mazeName {
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fullSelect {
+  width: 100%;
+  min-width: 0;
+}
+
+.path {
+  width: 100%;
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.path:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+
+.tofRow {
+  grid-template-columns: 56px 1fr 32px;
+}
+
+.tofRow > span:first-child {
+  width: auto;
+  white-space: nowrap;
+}
+
+.tofRow > span:last-child {
+  width: auto;
+  text-align: right;
+}
+
+.pose {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre;
+}

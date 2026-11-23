@@ -4,11 +4,11 @@ from __future__ import annotations
 from pathlib import Path
 import numpy as np
 
-from rcj_sim.dataset_exporter import randomize_victim_in_place
-from rcj_sim.maze_generator import GeneratorConfig, generate_rcjmaze_2027, save_rcjmaze_json
-from rcj_sim.maze_schema import SmileyStyle, VictimSpec, load_maze
-from rcj_sim.mesh_builder import build_robot_meshes
-from rcj_sim.textures import generate_victim_pbr
+from rcj_sim.dataset.pose_sampler import randomize_victim_in_place
+from rcj_sim.core.maze_generator import GeneratorConfig, generate_rcjmaze_2027, save_rcjmaze_json
+from rcj_sim.core.maze_schema import SmileyStyle, VictimSpec, load_maze
+from rcj_sim.render.mesh_builder import build_robot_meshes
+from rcj_sim.render.textures import generate_victim_pbr
 
 
 def test_maze_generator_produces_valid_maze(tmp_path: Path) -> None:
@@ -69,7 +69,7 @@ def test_step_robot_bounds_and_outward_winding() -> None:
 
 
 def test_victim_signal_stand_blink_consensus_and_new_tile_rearm() -> None:
-    from rcj_sim.robot_controller import VictimSignalConfig, VictimSignalController
+    from rcj_sim.core.robot_controller import VictimSignalConfig, VictimSignalController
 
     cfg = VictimSignalConfig(enabled=True, window_frames=5, min_same_frames=3, blink_duration_s=5.0, blink_hz=2.0)
     vs = VictimSignalController(cfg)
@@ -130,8 +130,8 @@ def test_victim_signal_stand_blink_consensus_and_new_tile_rearm() -> None:
 
 
 def test_7_tof_sensor_layout(tmp_path: Path) -> None:
-    from rcj_sim.mesh_builder import build_walls_mesh
-    from rcj_sim.robot_controller import RobotController
+    from rcj_sim.render.mesh_builder import build_walls_mesh
+    from rcj_sim.core.robot_controller import RobotController
 
     out_p = tmp_path / "tof_maze.rcjmaze.json"
     save_rcjmaze_json(generate_rcjmaze_2027(GeneratorConfig(width=4, height=4, seed=42)), out_p)
