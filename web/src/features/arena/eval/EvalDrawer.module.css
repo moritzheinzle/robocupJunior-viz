@@ -185,6 +185,30 @@
   padding: 0 var(--space-2);
 }
 
+/* the pipeline name stays readable while the metric columns scroll */
+.results th:first-child,
+.results td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--bg);
+}
+
+.results th:first-child,
+.results tr[aria-selected='true'] td:first-child {
+  background: var(--surface);
+}
+
+@media (max-width: 1439px) {
+  .body {
+    grid-template-columns: 244px minmax(0, 1fr) 300px;
+  }
+}
+
 /* breakdown */
 .breakdown {
   display: flex;
