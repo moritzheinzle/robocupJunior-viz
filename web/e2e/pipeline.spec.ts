@@ -58,6 +58,14 @@ test('a new dataset updates the chips live: train turns stale and the next-step 
   await expect(page).toHaveURL(/\/train/)
 })
 
+test('a failed runs request reads as unavailable, never as "no runs yet"', async ({ page }) => {
+  await page.route('**/api/runs/page*', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"boom"}' }))
+  await page.goto(u('/arena'))
+  await expect(chip(page, 'train')).toHaveAttribute('data-status', 'unknown')
+  await expect(chip(page, 'train')).toHaveAttribute('aria-label', 'Train: status unavailable')
+  await expect(page.getByTestId('pipe-next')).toHaveCount(0)
+})
+
 test('palette lists pipeline commands and navigates', async ({ page }) => {
   await page.goto(u('/arena'))
   await page.keyboard.press('Control+k')
