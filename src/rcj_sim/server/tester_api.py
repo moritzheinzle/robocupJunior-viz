@@ -27,6 +27,27 @@ from .tester import BadInput, ModelNotFound, TesterService, decode_image
 T = TypeVar("T")
 
 
+def eval_spec(svc: TesterService, runs: RunStore, store: DatasetStore, body: EvaluateBody, *, hidden: bool = False):
+    """``(JobSpec, fn)`` of the ``eval.model`` thread job (records an ``eval-model`` run)."""
+    path, train_run = svc.resolve(body.model)
+    ds = store.get(body.dataset)
+    ds_run = latest_dataset_run(runs, body.dataset)
+    parents = [ds_run] if ds_run else []
+    if train_run:
+        parents.append(train_run)
+    config = body.model_dump(mode="json")
+    spec = JobSpec(
+        kind="eval.model",
+        title=f"Evaluate {path.name} on '{body.dataset}'",
+        params=config,
+        executor="thread",
+        run=RunSpec(kind="eval-model", name=f"{path.name} @ {body.dataset}", config=config, parents=parents,
+                    inputs={"dataset": body.dataset, "model": body.model}),
+        hidden=hidden,
+    )
+    return spec, svc.make_eval_job(body.model, ds, body.conf_thresh)
+
+
 def register_tester(app: FastAPI, engine: Engine, runs: RunStore, store: DatasetStore) -> TesterService:
     svc = TesterService(engine.root_dir, runs)
     app.state.tester = svc
@@ -85,22 +106,8 @@ def register_tester(app: FastAPI, engine: Engine, runs: RunStore, store: Dataset
         (``errors.json``: id, true, predicted, confidence)."""
 
         def work() -> JobInfo:
-            path, train_run = svc.resolve(body.model)
-            ds = store.get(body.dataset)
-            ds_run = latest_dataset_run(runs, body.dataset)
-            parents = [ds_run] if ds_run else []
-            if train_run:
-                parents.append(train_run)
-            config = body.model_dump(mode="json")
-            spec = JobSpec(
-                kind="eval.model",
-                title=f"Evaluate {path.name} on '{body.dataset}'",
-                params=config,
-                executor="thread",
-                run=RunSpec(kind="eval-model", name=f"{path.name} @ {body.dataset}", config=config, parents=parents,
-                            inputs={"dataset": body.dataset, "model": body.model}),
-            )
-            return engine.jobs.submit(spec, svc.make_eval_job(body.model, ds, body.conf_thresh))
+            spec, fn = eval_spec(svc, runs, store, body)
+            return engine.jobs.submit(spec, fn)
 
         return await io(work)
 
