@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+# Superseded runs of a pull request are cancelled.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+# One fast job on purpose (about a minute): types, lint and unit tests of the web app.
+# The Python tests, browser tests and performance benchmarks need a GPU or minutes of
+# software rendering, so they run locally before merging (see CLAUDE.md).
+jobs:
+  web:
+    name: Web check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: web
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci --no-audit --no-fund
+      # Same three steps as `npm run check`, in parallel to save time on the 2-core runner.
+      - name: Types, lint and unit tests
+        working-directory: web
+        run: |
+          npx tsc -b & p1=$!
+          npx oxlint & p2=$!
+          npx vitest run & p3=$!
+          fail=0
+          for p in $p1 $p2 $p3; do wait "$p" || fail=1; done
+          exit $fail

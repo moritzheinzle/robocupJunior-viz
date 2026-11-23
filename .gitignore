@@ -28,3 +28,6 @@ runs/
 web/node_modules
 web/dist
 web/test-results
+
+# Local perf output (perf/baseline.json is committed)
+perf/last.json
