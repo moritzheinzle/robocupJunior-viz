@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from rcj_sim.server.app import create_app
 from rcj_sim.server.engine import Engine
 from rcj_sim.server.streams import (
+    CREDITS,
     FLAG_FORCED,
     HEADER_SIZE,
     FrameHeader,
@@ -216,10 +217,10 @@ def test_credits_exhausted_stops_rendering_and_resumes_on_ack(engine: Engine) ->
     with ws_session(engine) as p:
         p.send(t="stream.sub", key=MAIN, w=320, h=200)
         sid = p.text("stream.ok")["sid"]
-        assert p.frame(5.0) is not None  # credit 3 -> 2, never acked
+        assert p.frame(5.0) is not None  # first frame, never acked
         engine.input.set_key("a", True)  # keep the scene changing (turning in place)
-        assert p.frame(5.0) is not None  # credit 2 -> 1
-        assert p.frame(5.0) is not None  # credit 1 -> 0
+        for _ in range(CREDITS - 1):  # spend the remaining credits, never acked
+            assert p.frame(5.0) is not None
         time.sleep(0.3)
         assert p.drain(0.3) == 0  # no credit: nothing is sent
         n = engine.arena.render_counts[MAIN]

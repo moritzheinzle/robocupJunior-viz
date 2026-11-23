@@ -208,14 +208,16 @@ def test_process_terminated_after_grace(mgr: JobManager) -> None:
 
 
 def test_engine_ticks_while_gl_job_runs(engine: Engine) -> None:
-    spec = JobSpec(kind="demo.gl", title="g", params={"steps": 40, "step_ms": 5}, executor="gl")
+    # Each tick runs GL slices for up to GL_BUDGET_IDLE_S, so size the job to need many budgets of work
+    # (40 x 5 ms = 200 ms fit in ~4 ticks once #113 raised the budget to 60 ms).
+    spec = JobSpec(kind="demo.gl", title="g", params={"steps": 100, "step_ms": 5}, executor="gl")
     ticks0 = engine.tick_count
     t0 = time.time()
     info = engine.jobs.submit(spec, demo_gl)
     done = engine.jobs.wait(info.id, 10)
     elapsed = time.time() - t0
     assert done.state == "succeeded"
-    assert engine.tick_count - ticks0 >= 5
+    assert engine.tick_count - ticks0 >= 5  # ~0.5 s of work / 60 ms budget = ~8 ticks
     assert elapsed < 2.0  # not throttled to the 0.1 s idle wait per step
 
 
