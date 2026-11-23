@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import cv2
 import numpy as np
@@ -56,6 +57,43 @@ def eval_find_contours(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
     vis = cv2.cvtColor(m, cv2.COLOR_GRAY2BGR)
     cv2.drawContours(vis, kept, -1, (0, 220, 255), 2)
     return vis
+
+
+def ellipse_gate_reason(c: np.ndarray, p: dict[str, Any]) -> str | None:
+    """Why ``ellipse_filter`` with params ``p`` rejects contour ``c`` (None when it keeps it).
+
+    Mirrors the checks of :func:`eval_ellipse_filter` in the same order (debug view; ``test_eval_debug`` pins both)."""
+    if len(c) < 5:
+        return "fewer than 5 points"
+    area = cv2.contourArea(c)
+    min_a, max_a = float(p.get("min_area", 180)), float(p.get("max_area", 45000))
+    if not (min_a <= area <= max_a):
+        return f"area {area:.0f} outside {min_a:.0f}..{max_a:.0f}"
+    perim = cv2.arcLength(c, True)
+    if perim <= 1e-3:
+        return "zero perimeter"
+    circ = 4.0 * math.pi * area / (perim * perim)
+    min_circ = float(p.get("min_circ", p.get("min_circularity", 0.45)))
+    if circ < min_circ:
+        return f"circularity {circ:.2f} < {min_circ:.2f}"
+    hull_area = cv2.contourArea(cv2.convexHull(c))
+    solidity = area / hull_area if hull_area > 1e-3 else 0.0
+    min_sol = float(p.get("min_solidity", 0.65))
+    if solidity < min_sol:
+        return f"solidity {solidity:.2f} < {min_sol:.2f}"
+    (_cx, _cy), (w, h), _ang = cv2.fitEllipse(c)
+    if w <= 1.0 or h <= 1.0:
+        return "degenerate ellipse"
+    asp = min(w, h) / max(w, h)
+    min_asp, max_asp = float(p.get("min_aspect", 0.55)), float(p.get("max_aspect", 1.80))
+    if not (min_asp <= asp <= max_asp):
+        return f"aspect {asp:.2f} outside {min_asp:.2f}..{max_asp:.2f}"
+    ell_area = math.pi * (w * 0.5) * (h * 0.5)
+    ell_fill = area / ell_area if ell_area > 1e-3 else 0.0
+    min_ef, max_ef = float(p.get("min_ell_fill", 0.70)), float(p.get("max_ell_fill", 1.30))
+    if not (min_ef <= ell_fill <= max_ef):
+        return f"ellipse fill {ell_fill:.2f} outside {min_ef:.2f}..{max_ef:.2f}"
+    return None
 
 
 def _cpp_ellipse_filter(node: VisionNode, ctx: CppEmitContext) -> None:
