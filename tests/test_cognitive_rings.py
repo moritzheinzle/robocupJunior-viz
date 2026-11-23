@@ -1,0 +1,94 @@
+"""Cognitive ring decoding at small sizes and the eval's ring scoring (issue #146)."""
+
+from __future__ import annotations
+
+import itertools
+
+import cv2
+import numpy as np
+import pytest
+
+from rcj_sim.core.maze_schema import VictimSpec
+from rcj_sim.render.textures import generate_victim_pbr
+from rcj_sim.vision.cpp_export import export_graph_to_cpp
+from rcj_sim.vision.graph import VisionGraph
+from rcj_sim.vision.registry import NODE_REGISTRY
+
+COLOURS = {"K": "#212121", "R": "#d32f2f", "Y": "#fbc02d", "G": "#388e3c", "B": "#1976d2"}
+SCORE = {"K": -2, "R": -1, "Y": 0, "G": 1, "B": 2}
+
+
+def _graph(**params: object) -> tuple[VisionGraph, object]:
+    g = VisionGraph()
+    src = g.add_node("source", (0, 0))
+    cog = g.add_node("cognitive_rings", (180, 0))
+    out = g.add_node("output", (360, 0))
+    cog.params["only_when_cognitive"] = False
+    cog.params.update(params)
+    g.add_link(src.outputs[0].id, cog.inputs[0].id)
+    g.add_link(cog.outputs[0].id, out.inputs[0].id)
+    return g, cog
+
+
+def _target(seq: str, size: int) -> np.ndarray:
+    v = VictimSpec(
+        id="t", col=0, row=0, wall_side="north", type="cognitive", subtype="harmed", rings=[COLOURS[c] for c in seq]
+    )
+    big = cv2.cvtColor(generate_victim_pbr(v, size=256).albedo, cv2.COLOR_RGBA2BGR)
+    return cv2.resize(big, (size, size), interpolation=cv2.INTER_AREA)
+
+
+def test_new_params_default_to_the_legacy_sampler() -> None:
+    spec = NODE_REGISTRY["cognitive_rings"]
+    assert spec.default_params["ring_model"] == 0
+    assert spec.params_spec["ring_model"]["type"] == "enum"
+    assert spec.params_spec["ring_count"]["type"] == "int"
+
+
+@pytest.mark.parametrize(("size", "min_ok"), [(64, 1.0), (40, 1.0), (28, 0.98)])
+def test_equal_rings_decode_every_sampled_combination_at_small_size(size: int, min_ok: float) -> None:
+    """Targets are 20-40 px in the sim; adjacent equal rings (GGRYY) and thin rings must still decode.
+
+    At 28 px a ring is 2.5 px wide and the innermost one is sampled from ~1 px, so a rare blue/green centre is lost.
+    """
+    combos = ["".join(c) for c in itertools.product("KRYGB", repeat=5)]
+    picked = [combos[i] for i in np.random.default_rng(146).choice(len(combos), 150, replace=False)]
+    picked += ["KRYBG", "GGRYY", "YBRKG", "YBBRK", "BBBBB", "KKKKK"]  # the #146 reads and the degenerate ends
+    g, cog = _graph(ring_model=1)
+    bad = []
+    for seq in picked:
+        g.evaluate(_target(seq, size))
+        if not cog.last_info.endswith(f"[{seq}]"):
+            bad.append((seq, cog.last_info))
+    assert len(bad) <= (1.0 - min_ok) * len(picked), bad[:5]
+
+
+def test_equal_rings_report_the_sub_state_of_the_decoded_sum() -> None:
+    g, cog = _graph(ring_model=1)
+    g.evaluate(_target("YBRKG", 32))  # 0 + 2 - 1 - 2 + 1 = 0, the unharmed target of #146
+    assert "UNHARMED (0)" in cog.last_info and "[YBRKG]" in cog.last_info
+
+
+def test_cpp_emit_equal_rings_samples_fixed_radii_and_legacy_emit_is_unchanged() -> None:
+    def emit(**params: object) -> str:
+        g = VisionGraph()
+        src = g.add_node("source", (0, 0))
+        cnt = g.add_node("find_contours", (100, 0))
+        cog = g.add_node("cognitive_rings", (200, 0))
+        cog.params.update(params)
+        g.add_link(src.outputs[0].id, cnt.inputs[0].id)
+        g.add_link(src.outputs[0].id, cog.inputs[0].id)
+        g.add_link(cnt.outputs[0].id, cog.inputs[1].id)
+        return export_graph_to_cpp(g)
+
+    fixed = emit(ring_model=1, ring_count=5)
+    assert "std::vector<std::vector<char>> rv_" in fixed
+    assert "cv::medianBlur(hsv_" in fixed  # the Python sampler reads a 3x3 median of the HSV image
+    assert "(1.0f - (k + 0.5f) / 5.0f" in fixed  # ring k centre at t = 1 - (k + 0.5) / n
+    assert "seq_votes" not in fixed
+    assert fixed.count("{") == fixed.count("}")
+    assert "(1.0f - (k + 0.5f) / 4.0f" in emit(ring_model=1, ring_count=4)
+
+    legacy = emit()
+    assert "seq_votes" in legacy and "rv_" not in legacy and "medianBlur(hsv_" not in legacy
+    assert legacy == emit(ring_model=0, ring_count=5)  # ring_count is ignored by the edge sampler
