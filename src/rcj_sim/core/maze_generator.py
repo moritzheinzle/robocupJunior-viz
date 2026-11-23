@@ -407,7 +407,7 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
         slot = next_slot(cfg.smiley_diameter_mm)
         if slot is None:
             break
-        rot =rng.uniform(-cfg.rotation_max_deg, cfg.rotation_max_deg) if cfg.rotation_max_deg > 0 else 0.0
+        rot = rng.uniform(-cfg.rotation_max_deg, cfg.rotation_max_deg) if cfg.rotation_max_deg > 0 else 0.0
         if cfg.allow_color_variance:
             col, bg_col = _random_high_contrast_pair(rng)
             eye_sh = rng.choice(["circle", "oval", "arc", "dot"])
@@ -444,7 +444,7 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
         slot = next_slot(cfg.cog_diameter_mm)
         if slot is None:
             break
-        rings =(
+        rings = (
             list(rng.choice(_COGNITIVE_RING_PRESETS[state]))
             if cfg.allow_color_variance
             else list(_COGNITIVE_RING_PRESETS[state][0])
@@ -475,7 +475,7 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
         slot = next_slot(max(cfg.smiley_diameter_mm, cfg.cog_diameter_mm))
         if slot is None:
             break
-        kind =rng.choice(fake_kinds)
+        kind = rng.choice(fake_kinds)
         if kind in ("cog_invalid", "cog_4ring"):
             cg_obj: dict = {
                 "outer_diameter_mm": int(cfg.cog_diameter_mm),
