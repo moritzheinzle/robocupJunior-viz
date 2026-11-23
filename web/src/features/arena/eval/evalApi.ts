@@ -64,6 +64,13 @@ export const useComboVictims = (runId: string | null, slug: string | null) =>
 /** The running eval job, if any (any client may have started it). */
 export const activeEvalJob = (jobs: readonly JobInfo[]): JobInfo | undefined => jobs.find((j) => j.kind === 'eval' && isActive(j))
 
+/** Palette: cancel the running evaluation, if any. */
+export async function stopActiveEval(): Promise<void> {
+  const job = activeEvalJob((await api.GET('/api/jobs')).data ?? [])
+  if (!job) return void toast.error('No evaluation is running')
+  await stopEval(job.id)
+}
+
 function errText(e: unknown, fallback: string): string {
   const d = (e as { detail?: unknown } | undefined)?.detail
   return typeof d === 'string' ? d : fallback

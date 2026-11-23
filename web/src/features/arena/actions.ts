@@ -53,3 +53,10 @@ export const lensSave = (path: string) => call(api.POST('/api/arena/lens/save', 
 export const replayPlay = () => call(api.POST('/api/arena/replay/play'), 'Replay')
 export const replayPause = () => call(api.POST('/api/arena/replay/pause'), 'Replay')
 export const replaySeek = (idx: number) => call(api.POST('/api/arena/replay/seek', { body: { idx } }), 'Replay seek')
+
+/** Palette: play or pause the loaded recording (no-op without one). */
+export async function toggleReplay(): Promise<void> {
+  const { data } = await api.GET('/api/arena/replay')
+  if (!data?.loaded) return void toast.error('No recorded run loaded')
+  await (data.playing ? replayPause() : replayPlay())
+}
