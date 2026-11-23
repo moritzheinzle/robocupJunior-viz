@@ -1025,6 +1025,7 @@ def iter_build_3d_benchmark_pack(
         sample_victim_render_pose,
     )
     from ..render.fisheye_rig import project_victim_bbox_fisheye
+    from ..render.victim_gt import victim_target_radius_m
     from .gl_interop import read_gl_texture_bgr
 
     from ..dataset.variance import LightingVarianceConfig, NoiseVarianceConfig, RobotPoseRangeConfig
@@ -1058,7 +1059,7 @@ def iter_build_3d_benchmark_pack(
         for _ in range(10):
             sp = sample_victim_render_pose(maze, v, wall_aabbs, pose_range, light_var, noise_var, lighting, rng=rng)
             gt = project_victim_bbox_fisheye(
-                sp.v_pos, sp.r_wall, max(0.015, v.diameter_m * 0.5),
+                sp.v_pos, sp.r_wall, victim_target_radius_m(v),
                 sp.c_pos, sp.c_rot, fisheye, rig.out_width, rig.out_height,
             )
             if gt is not None and (gt[2] - gt[0]) >= 12 and (gt[3] - gt[1]) >= 12:
@@ -1161,34 +1162,14 @@ def build_3d_benchmark_pack(
 
 
 def _victim_world_pos_and_basis(maze: Any, v: Any) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
-    """Return (v_pos, r_wall, n_in, base_y) for a VictimSpec in maze world coordinates."""
+    """Return (v_pos, r_wall, n_in, base_y) for a VictimSpec, exactly where the renderer puts its card."""
+    from ..render.mesh_builder import victim_card_frame
+
+    v_pos, r_wall, n_in, _ = victim_card_frame(maze, v)
     tile = maze.tiles.get((v.col, v.row, v.elevation_level))
     if tile is None:
         tile = next((t for t in maze.tiles.values() if t.col == v.col and t.row == v.row), None)
-    base_y = tile.elevation_m if tile else 0.0
-    s_m = maze.settings.tile_size_m
-    half_t = maze.settings.wall_thickness_m * 0.5
-    cx_t, cz_t = (v.col + 0.5) * s_m, (v.row + 0.5) * s_m
-    mount_y = base_y + (v.mount_y_m if v.mount_y_m is not None else 0.070) + v.offset_xy[1]
-    along = v.offset_xy[0]
-
-    if v.wall_side == "north":
-        v_pos = np.array([cx_t + along, mount_y, v.row * s_m + half_t], dtype=np.float32)
-        n_in = np.array([0.0, 0.0, 1.0], dtype=np.float32)
-        r_wall = np.array([1.0, 0.0, 0.0], dtype=np.float32)
-    elif v.wall_side == "south":
-        v_pos = np.array([cx_t - along, mount_y, (v.row + 1) * s_m - half_t], dtype=np.float32)
-        n_in = np.array([0.0, 0.0, -1.0], dtype=np.float32)
-        r_wall = np.array([-1.0, 0.0, 0.0], dtype=np.float32)
-    elif v.wall_side == "west":
-        v_pos = np.array([v.col * s_m + half_t, mount_y, cz_t - along], dtype=np.float32)
-        n_in = np.array([1.0, 0.0, 0.0], dtype=np.float32)
-        r_wall = np.array([0.0, 0.0, -1.0], dtype=np.float32)
-    else:
-        v_pos = np.array([(v.col + 1) * s_m - half_t, mount_y, cz_t + along], dtype=np.float32)
-        n_in = np.array([-1.0, 0.0, 0.0], dtype=np.float32)
-        r_wall = np.array([0.0, 0.0, 1.0], dtype=np.float32)
-    return v_pos, r_wall, n_in, base_y
+    return v_pos, r_wall, n_in, (tile.elevation_m if tile else 0.0)
 
 
 def iter_build_cached_maze_benchmark(
@@ -1211,6 +1192,7 @@ def iter_build_cached_maze_benchmark(
     from ..core.robot_controller import RobotController
     from ..dataset.pose_sampler import _is_segment_clear_of_walls
     from ..render.fisheye_rig import project_victim_bbox_fisheye
+    from ..render.victim_gt import victim_target_radius_m
     from .gl_interop import read_gl_texture_bgr
 
     robot = RobotController(maze, wall_aabbs)
@@ -1265,7 +1247,7 @@ def iter_build_cached_maze_benchmark(
                     if float(np.dot(to_cam, n_in)) <= 0.02:
                         continue
                     gt = project_victim_bbox_fisheye(
-                        v_pos, r_wall, max(0.015, v.diameter_m * 0.5),
+                        v_pos, r_wall, victim_target_radius_m(v),
                         c_pos, c_rot, fisheye, rig.out_width, rig.out_height,
                     )
                     if gt is None:

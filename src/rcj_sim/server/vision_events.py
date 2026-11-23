@@ -14,6 +14,7 @@ from typing import Any, Literal
 import cv2
 import numpy as np
 
+from ..render.victim_gt import project_victim_gt_box
 from .schemas.vision_events import (
     MissReason,
     VisionBoxDto,
@@ -24,76 +25,10 @@ from .schemas.vision_events import (
     VisionPoseDto,
 )
 
-_WALL_INWARD_NORMAL: dict[str, tuple[float, float]] = {
-    "north": (0.0, 1.0),
-    "south": (0.0, -1.0),
-    "east": (-1.0, 0.0),
-    "west": (1.0, 0.0),
-}
-
-_WALL_OFFSET: dict[str, tuple[float, float]] = {
-    "north": (0.0, -1.0),
-    "south": (0.0, 1.0),
-    "east": (1.0, 0.0),
-    "west": (-1.0, 0.0),
-}
-
-
 def _victim_label(v: Any) -> str:
     if getattr(v, "type", "") == "smiley":
         return str(getattr(v, "subtype", "happy") or "happy")
     return str(getattr(v, "subtype", "cognitive") or "cognitive")
-
-
-def _victim_world_pos(v: Any, maze: Any) -> tuple[np.ndarray, np.ndarray]:
-    """Return (center_world_xyz, inward_wall_normal_xyz) for a VictimSpec."""
-    s = float(maze.settings.tile_size_m)
-    wh = float(maze.settings.wall_height_m)
-    half_wall = float(getattr(maze.settings, "wall_thickness_m", 0.012)) * 0.5
-    tile = maze.tiles.get((int(v.col), int(v.row), int(getattr(v, "elevation_level", 0))))
-    base_y = float(tile.elevation_m) if tile is not None else float(getattr(v, "elevation_level", 0)) * wh
-    mount_y = float(v.mount_y_m) if getattr(v, "mount_y_m", None) is not None else wh * 0.5
-    ox, oy = getattr(v, "offset_xy", (0.0, 0.0))
-    dx, dz = _WALL_OFFSET.get(str(v.wall_side), (0.0, -1.0))
-    nx, nz = _WALL_INWARD_NORMAL.get(str(v.wall_side), (0.0, 1.0))
-    # Tangent along wall
-    tx, tz = -nz, nx
-    dist_from_center = s * 0.5 - half_wall - float(getattr(v, "protrusion_m", 0.0012))
-    cx = (int(v.col) + 0.5) * s + dx * dist_from_center + tx * float(ox)
-    cz = (int(v.row) + 0.5) * s + dz * dist_from_center + tz * float(ox)
-    cy = base_y + mount_y + float(oy)
-    return np.array([cx, cy, cz], dtype=np.float32), np.array([nx, 0.0, nz], dtype=np.float32)
-
-
-def _project_point_fisheye(
-    pt_world: np.ndarray,
-    cam_pos: np.ndarray,
-    cam_rot: np.ndarray,
-    calib: Any,
-    width: int = 640,
-    height: int = 480,
-) -> tuple[float, float] | None:
-    """Project a 3D world point through the Kannala-Brandt fisheye model to pixel (u, v)."""
-    local = cam_rot.T @ (pt_world - cam_pos)
-    lx, ly, lz = float(local[0]), float(local[1]), float(local[2])
-    r_xy = math.hypot(lx, ly)
-    theta = math.atan2(r_xy, lz)
-    theta_max = math.radians(max(60.0, min(200.0, float(calib.fov_deg))) * 0.5)
-    if lz <= 0.0 or theta > theta_max:
-        return None
-    t2 = theta * theta
-    k1, k2, k3, k4 = float(calib.k1), float(calib.k2), float(calib.k3), float(calib.k4)
-    theta_d = theta * (1.0 + t2 * (k1 + t2 * (k2 + t2 * (k3 + t2 * k4))))
-    t2_max = theta_max * theta_max
-    theta_d_max = max(theta_max * (1.0 + t2_max * (k1 + t2_max * (k2 + t2_max * (k3 + t2_max * k4)))), 1e-4)
-    r_norm = theta_d / theta_d_max
-    inv_xy = (r_norm / r_xy) if r_xy > 1e-6 else 0.0
-    px = lx * inv_xy
-    py = ly * inv_xy
-    sensor_aspect = float(width) / max(float(height), 1.0)
-    u = float(calib.cx_norm) + px / (2.0 * sensor_aspect * float(calib.aspect_ratio))
-    v = float(calib.cy_norm) - py / 2.0  # image y is top-down
-    return u * width, v * height
 
 
 def project_victim_to_fisheye(
@@ -105,40 +40,20 @@ def project_victim_to_fisheye(
     width: int = 640,
     height: int = 480,
     max_dist_m: float = 0.55,
+    wall_aabbs: list[Any] | None = None,
 ) -> VisionBoxDto | None:
-    """Return the projected 2D fisheye bounding box of a ground-truth victim, or None if not clearly in view."""
-    v_pos, v_norm = _victim_world_pos(victim, maze)
-    to_cam = cam_pos - v_pos
-    dist = float(np.linalg.norm(to_cam))
-    if dist < 0.04 or dist > max_dist_m:
-        return None
-    if float(np.dot(v_norm, to_cam / dist)) < 0.25:
-        return None
-    cam_fwd = cam_rot[:, 2]
-    if float(np.dot(cam_fwd, -to_cam / dist)) < 0.30:
-        return None
+    """Raw-fisheye box of a victim's visible target (same geometry and projection as the renderer), or None.
 
-    half = 0.5 * float(getattr(victim, "diameter_m", 0.055)) * float(getattr(victim, "scale", 1.0))
-    tang = np.array([-v_norm[2], 0.0, v_norm[0]], dtype=np.float32)
-    up = np.array([0.0, 1.0, 0.0], dtype=np.float32)
-    pts = []
-    for sx in (-1.0, 1.0):
-        for sy in (-1.0, 1.0):
-            corner = v_pos + tang * (sx * half) + up * (sy * half)
-            uv = _project_point_fisheye(corner, cam_pos, cam_rot, calib, width, height)
-            if uv is not None:
-                pts.append(uv)
-    if len(pts) < 3:
+    Shares :func:`project_victim_gt_box` with the 3D exporter; ``wall_aabbs`` enables the wall-occlusion check.
+    """
+    box = project_victim_gt_box(
+        maze, victim, cam_pos, cam_rot, calib, width, height,
+        wall_aabbs=wall_aabbs, max_dist_m=max_dist_m, min_px=10,
+    )
+    if box is None:
         return None
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
-    x0 = max(0.0, min(xs) - 4.0)
-    y0 = max(0.0, min(ys) - 4.0)
-    x1 = min(float(width), max(xs) + 4.0)
-    y1 = min(float(height), max(ys) + 4.0)
-    if (x1 - x0) < 10.0 or (y1 - y0) < 10.0:
-        return None
-    return VisionBoxDto(x0=round(x0, 1), y0=round(y0, 1), x1=round(x1, 1), y1=round(y1, 1), label=_victim_label(victim), conf=1.0)
+    x0, y0, x1, y1 = box
+    return VisionBoxDto(x0=float(x0), y0=float(y0), x1=float(x1), y1=float(y1), label=_victim_label(victim), conf=1.0)
 
 
 def _iou(a: VisionBoxDto, b: VisionBoxDto) -> float:
@@ -237,7 +152,9 @@ class VisionEventRecorder:
             # Find any ground-truth victim clearly visible in this camera
             visible_gt: list[tuple[Any, VisionBoxDto]] = []
             for v in victims:
-                gbox = project_victim_to_fisheye(v, maze, c_pos, c_rot, calib, w, h)
+                gbox = project_victim_to_fisheye(
+                    v, maze, c_pos, c_rot, calib, w, h, wall_aabbs=getattr(robot, "wall_aabbs", None)
+                )
                 if gbox is not None:
                     visible_gt.append((v, gbox))
 

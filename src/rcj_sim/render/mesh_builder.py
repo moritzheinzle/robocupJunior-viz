@@ -541,8 +541,12 @@ def build_alu_posts_mesh(maze: MazeData) -> tuple[MeshData, list[WallAABB]]:
     return MeshData(vertices=np.vstack(all_v), indices=np.concatenate(all_i)), aabbs
 
 
-def build_victim_mesh(maze: MazeData, victim: VictimSpec) -> MeshData:
-    """Build a wall-mounted victim card quad (proud by 1.2 mm of the wall inner face)."""
+def victim_card_frame(maze: MazeData, victim: VictimSpec) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+    """Return ``(center, right, normal, card_half_m)`` of a victim card in world space.
+
+    Single source of truth for where :func:`build_victim_mesh` puts the card; ground-truth projection
+    (``render/victim_gt.py``) uses it too so boxes cannot drift from the rendered geometry.
+    """
     s = maze.settings.tile_size_m
     half_t = maze.settings.wall_thickness_m * 0.5
     tile: TileSpec | None = maze.tiles.get((victim.col, victim.row, victim.elevation_level))
@@ -575,6 +579,12 @@ def build_victim_mesh(maze: MazeData, victim: VictimSpec) -> MeshData:
         center = np.array([(victim.col + 1) * s - eps, mount_y, cz_tile + along_off], dtype=np.float32)
         normal = np.array([-1.0, 0.0, 0.0], dtype=np.float32)
         right = np.array([0.0, 0.0, 1.0], dtype=np.float32)
+    return center, right, normal, float(card_half)
+
+
+def build_victim_mesh(maze: MazeData, victim: VictimSpec) -> MeshData:
+    """Build a wall-mounted victim card quad (proud by 1.2 mm of the wall inner face)."""
+    center, right, normal, card_half = victim_card_frame(maze, victim)
 
     up = np.array([0.0, 1.0, 0.0], dtype=np.float32)
     r_rot = right
