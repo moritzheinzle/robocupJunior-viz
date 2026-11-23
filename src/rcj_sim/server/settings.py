@@ -41,6 +41,7 @@ from .schemas.arena import (
     SignalSettings,
 )
 from .schemas.data import DataSettings
+from .schemas.eval import EvalSettings
 from .schemas.train import TrainSettings
 from .topics import TopicBus
 
@@ -168,6 +169,7 @@ class AppSettings(_Section):
     arena: ArenaSettings = Field(default_factory=ArenaSettings)
     data: DataSettings = Field(default_factory=DataSettings)
     train: TrainSettings = Field(default_factory=TrainSettings)
+    eval: EvalSettings = Field(default_factory=EvalSettings)
     # Later chunks register their sections here (data, train, eval, evolve, vision, ...).
 
 

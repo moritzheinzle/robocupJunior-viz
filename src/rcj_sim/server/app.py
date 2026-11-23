@@ -164,7 +164,7 @@ def create_app(
     register_evolve(app, engine, tabs, allowed_roots)
     register_maze(app, engine, settings, state_dir, allowed_roots)
     register_runs(app, runs, lambda: engine.jobs.io_pool())
-    register_eval(app, engine, runs)
+    register_eval(app, engine, runs, settings, tabs, allowed_roots)
     register_robot(app, robot, engine, runs, tabs)
     register_spa(app, web_dist if web_dist is not None else WEB_DIST)
     return app

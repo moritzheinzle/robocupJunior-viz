@@ -19,6 +19,9 @@
           "data": {
             "$ref": "#/components/schemas/DataSettings"
           },
+          "eval": {
+            "$ref": "#/components/schemas/EvalSettings"
+          },
           "robot": {
             "$ref": "#/components/schemas/RobotSettings"
           },
@@ -1401,6 +1404,21 @@
         "title": "ClassProb",
         "type": "object"
       },
+      "ComboCheck": {
+        "properties": {
+          "ref": {
+            "description": "`file:<path>` or `tab:<id>`",
+            "maxLength": 512,
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "title": "ComboCheck",
+        "type": "object"
+      },
       "CommandResult": {
         "properties": {
           "ok": {
@@ -2005,7 +2023,8 @@
           "kind": {
             "enum": [
               "file",
-              "preset"
+              "preset",
+              "tab"
             ],
             "title": "Kind",
             "type": "string"
@@ -2021,6 +2040,12 @@
           "preset_idx": {
             "title": "Preset Idx",
             "type": "integer"
+          },
+          "removable": {
+            "default": false,
+            "description": "added by the user (file or tab), can be removed from the list",
+            "title": "Removable",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2049,6 +2074,193 @@
         "title": "EvalCombosResponse",
         "type": "object"
       },
+      "EvalMap": {
+        "description": "SLAM map of one eval combo, live (from `GET /api/eval/live`) or final (artifact `combos/<slug>/map.json`).\n\nWall keys are `\"col,row,floor\"`, values the sides `north|south|east|west`. `gt_walls` are the maze's real walls,\n`tof_walls` the walls the robot's ToF sensors discovered.",
+        "properties": {
+          "cols": {
+            "title": "Cols",
+            "type": "integer"
+          },
+          "combo": {
+            "default": "",
+            "title": "Combo",
+            "type": "string"
+          },
+          "coverage_pct": {
+            "default": 0.0,
+            "title": "Coverage Pct",
+            "type": "number"
+          },
+          "final": {
+            "default": false,
+            "title": "Final",
+            "type": "boolean"
+          },
+          "floors": {
+            "default": 1,
+            "title": "Floors",
+            "type": "integer"
+          },
+          "gt_walls": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Gt Walls",
+            "type": "object"
+          },
+          "job_id": {
+            "default": "",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "path": {
+            "description": "robot path [x_m, z_m, floor], thinned",
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Path",
+            "type": "array"
+          },
+          "robot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalMapRobot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "run_id": {
+            "default": "",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sim_time_s": {
+            "default": 0.0,
+            "title": "Sim Time S",
+            "type": "number"
+          },
+          "slug": {
+            "default": "",
+            "title": "Slug",
+            "type": "string"
+          },
+          "tile_size_m": {
+            "title": "Tile Size M",
+            "type": "number"
+          },
+          "tof_walls": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Tof Walls",
+            "type": "object"
+          },
+          "victims_gt": {
+            "items": {
+              "$ref": "#/components/schemas/EvalMapVictim"
+            },
+            "title": "Victims Gt",
+            "type": "array"
+          },
+          "victims_mapped": {
+            "items": {
+              "$ref": "#/components/schemas/EvalMapVictim"
+            },
+            "title": "Victims Mapped",
+            "type": "array"
+          },
+          "visited": {
+            "description": "[col,row,floor] of mapped tiles",
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "title": "Visited",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cols",
+          "rows",
+          "tile_size_m"
+        ],
+        "title": "EvalMap",
+        "type": "object"
+      },
+      "EvalMapRobot": {
+        "properties": {
+          "floor": {
+            "default": 0,
+            "title": "Floor",
+            "type": "integer"
+          },
+          "x": {
+            "description": "world metres",
+            "title": "X",
+            "type": "number"
+          },
+          "yaw_rad": {
+            "default": 0.0,
+            "title": "Yaw Rad",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "z"
+        ],
+        "title": "EvalMapRobot",
+        "type": "object"
+      },
+      "EvalMapVictim": {
+        "properties": {
+          "col": {
+            "title": "Col",
+            "type": "integer"
+          },
+          "floor": {
+            "default": 0,
+            "title": "Floor",
+            "type": "integer"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "col",
+          "row"
+        ],
+        "title": "EvalMapVictim",
+        "type": "object"
+      },
       "EvalRequest": {
         "properties": {
           "cam_hz": {
@@ -2060,7 +2272,7 @@
             "type": "number"
           },
           "combos": {
-            "description": "combo ids from GET /api/eval/combos",
+            "description": "combo ids from GET /api/eval/combos; also `file:<path>` (allowed roots) and `tab:<id>` (snapshot at submit)",
             "items": {
               "type": "string"
             },
@@ -2090,6 +2302,63 @@
           "combos"
         ],
         "title": "EvalRequest",
+        "type": "object"
+      },
+      "EvalSettings": {
+        "description": "``eval``: the Arena evaluation form. ``selected`` null means the server defaults; ``extra_combos`` are the\nuser-added `file:` / `tab:` refs shown beside the discovered combos.",
+        "properties": {
+          "cam_hz": {
+            "default": 12.0,
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "step": 1,
+            "title": "Cam Hz",
+            "type": "number",
+            "unit": "Hz"
+          },
+          "extra_combos": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Extra Combos",
+            "type": "array"
+          },
+          "max_sim_s": {
+            "default": 120.0,
+            "maximum": 600.0,
+            "minimum": 2.0,
+            "step": 1,
+            "title": "Max Sim S",
+            "type": "number",
+            "unit": "s"
+          },
+          "selected": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 96,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected"
+          },
+          "speed": {
+            "default": 0.28,
+            "maximum": 0.6,
+            "minimum": 0.1,
+            "step": 0.02,
+            "title": "Speed",
+            "type": "number",
+            "unit": "m/s"
+          }
+        },
+        "title": "EvalSettings",
         "type": "object"
       },
       "EvaluateBody": {
@@ -11347,6 +11616,72 @@
           }
         },
         "summary": "Eval Combos"
+      }
+    },
+    "/api/eval/combos/check": {
+      "post": {
+        "description": "Validate a `file:<path>` (allowed roots only) or `tab:<id>` reference before it is added to the list.",
+        "operationId": "check_combo_api_eval_combos_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComboCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalComboInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Combo"
+      }
+    },
+    "/api/eval/live": {
+      "get": {
+        "description": "The running evaluation's live SLAM map (refreshed about 2x/s), or null when none runs.",
+        "operationId": "eval_live_api_eval_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EvalMap"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Eval Live Api Eval Live Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Eval Live"
       }
     },
     "/api/evolve": {

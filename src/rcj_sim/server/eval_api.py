@@ -4,30 +4,76 @@ loading a run's replay into the live arena. Results are read through the runs AP
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException
 
 from ..core.app_context import AppContext
 from .arena_api import install_replay
 from .engine import Engine
-from .eval_job import list_combos, make_eval_job, read_replay_npz, resolve_combos, slugify
+from .eval_job import (
+    ComboError,
+    EvalLive,
+    check_ref,
+    combo_info,
+    extra_combo_infos,
+    list_combos,
+    make_eval_job,
+    read_replay_npz,
+    resolve_combos,
+    slugify,
+)
 from .jobs import JobInfo, JobSpec, RunSpec
 from .runs import RunStore
 from .schemas.arena import ReplayStatus
-from .schemas.eval import EvalComboInfo, EvalCombosResponse, EvalRequest, ReplayFromRun
+from .schemas.eval import ComboCheck, EvalComboInfo, EvalCombosResponse, EvalMap, EvalRequest, ReplayFromRun
+from .settings import SettingsStore
+from .vision_tabs import VisionTabs
 
 
-def register_eval(app: FastAPI, engine: Engine, runs: RunStore) -> None:
+def register_eval(
+    app: FastAPI,
+    engine: Engine,
+    runs: RunStore,
+    settings: SettingsStore | None = None,
+    tabs: VisionTabs | None = None,
+    allowed_roots: Callable[[], Iterable[Path]] | None = None,
+) -> None:
+    live = EvalLive()
+    roots = allowed_roots or (lambda: [engine.root_dir / "assets"])
+
     @app.get("/api/eval/combos", response_model=EvalCombosResponse)
     def eval_combos() -> EvalCombosResponse:
-        return EvalCombosResponse(combos=[EvalComboInfo(**c) for c in list_combos(engine.root_dir)])
+        combos = list_combos(engine.root_dir)
+        if settings is not None:
+            refs = settings.get().eval.extra_combos
+            combos += extra_combo_infos(refs, engine.root_dir, roots(), tabs)
+        return EvalCombosResponse(combos=[EvalComboInfo(**c) for c in combos])
+
+    @app.post("/api/eval/combos/check", response_model=EvalComboInfo)
+    def check_combo(body: ComboCheck) -> EvalComboInfo:
+        """Validate a `file:<path>` (allowed roots only) or `tab:<id>` reference before it is added to the list."""
+        try:
+            cid, combo = check_ref(body.ref, engine.root_dir, roots(), tabs)
+        except ComboError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return EvalComboInfo(**combo_info(cid, combo))
+
+    @app.get("/api/eval/live", response_model=EvalMap | None)
+    def eval_live() -> EvalMap | None:
+        """The running evaluation's live SLAM map (refreshed about 2x/s), or null when none runs."""
+        return live.latest()
 
     @app.post("/api/eval", response_model=JobInfo)
     def start_eval(body: EvalRequest) -> JobInfo:
         try:
-            combos = resolve_combos(engine.root_dir, body.combos, body.speed)
+            combos = resolve_combos(engine.root_dir, body.combos, body.speed, tabs=tabs, roots=roots())
         except KeyError as exc:
             raise HTTPException(422, f"unknown combo {exc.args[0]!r}") from None
-        config = {**body.model_dump(), "names": [c.name for c in combos]}
+        except ComboError as exc:
+            raise HTTPException(422, str(exc)) from None
+        config = {**body.model_dump(), "names": [c.name for c in combos], "sources": [{"combo": c.name, **c.source} for c in combos]}
         spec = JobSpec(
             kind="eval",
             title=f"Maze evaluation ({len(combos)} pipeline{'s' if len(combos) != 1 else ''})",
@@ -35,7 +81,7 @@ def register_eval(app: FastAPI, engine: Engine, runs: RunStore) -> None:
             executor="gl",
             run=RunSpec(kind="eval", name="Maze evaluation", config=config),
         )
-        fn = make_eval_job(combos, body.max_sim_s, body.speed, body.cam_hz)
+        fn = make_eval_job(combos, body.max_sim_s, body.speed, body.cam_hz, live)
         return engine.jobs.submit(spec, fn)
 
     @app.post("/api/arena/replay/from-run", response_model=ReplayStatus)
