@@ -46,6 +46,7 @@ test('list: virtualized, pages in on scroll, newest first', async ({ page }) => 
 
 test('filters live in the URL, search is debounced, tag chips filter', async ({ page }) => {
   await page.goto(u('/runs'))
+  await expect(page.getByTestId('runs-list')).toBeVisible() // the screen is a lazy chunk: its hotkeys exist once it mounted
   await page.keyboard.press('/')
   await expect(page.getByRole('textbox', { name: 'Search runs' })).toBeFocused()
   await page.keyboard.type('lr 0.0')
