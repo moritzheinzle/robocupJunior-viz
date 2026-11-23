@@ -346,3 +346,14 @@ def test_events_topic_and_ws_patch(engine: Engine, tmp_path: Path) -> None:
         h.finish("succeeded")
         c.patch("/api/settings", json={"arena": {"show_3d_map": True, "sim_speed": 1}})
         assert wait_for(lambda: engine.arena.view.show_3d_map is True)
+
+
+def test_run_git_sha_independent_of_runs_dir(tmp_path):
+    from rcj_sim.server.app import git_sha
+
+    store = RunStore(tmp_path / "outside_repo" / "runs")  # runs dir not inside any git checkout
+    h = store.create("eval", "g")
+    h.finish("succeeded", {})
+    sha = git_sha()
+    assert sha != "unknown"
+    assert store.get(h.id).git.sha == sha

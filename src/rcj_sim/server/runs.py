@@ -56,7 +56,12 @@ class RunRecord(BaseModel):
     inputs: dict[str, Any] = Field(default_factory=dict)
 
 
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
 def git_info(cwd: Path | None = None) -> GitInfo:
+    """Git sha/dirty flag of the source checkout (not of the runs dir, which may live outside the repo)."""
+    cwd = cwd or REPO_ROOT
     try:
         sha = subprocess.run(
             ["git", "rev-parse", "--short=12", "HEAD"], cwd=cwd, capture_output=True, text=True, timeout=5, check=False
@@ -266,7 +271,7 @@ class RunStore:
     ) -> RunHandle:
         if not kind or any(c not in _ID_CHARS + "._-" for c in kind.lower()):
             raise ValueError(f"bad run kind {kind!r}")
-        git = git_info(self.root.parent)
+        git = git_info()
         now = time.time()
         with self._lock:
             while True:
