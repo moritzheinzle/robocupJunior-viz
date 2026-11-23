@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from .arena import LensSettings
+
 LinkEndpointName = Literal["vision", "calib"]
 LinkState = Literal["connecting", "connected", "disconnected"]
 StreamerMode = Literal["json", "image", "both"]
@@ -118,3 +120,60 @@ class DeployRequest(BaseModel):
         description="Model id as in the tester: a .onnx under models/ (or the runs dir), or `run:<train run id>`. Needed for target `model`.",
     )
     tab: str | None = Field(default=None, description="Vision tab id whose graph is exported and compiled. Needed for target `vision`.")
+
+
+# -- calibration -----------------------------------------------------------------------------------------------------
+
+
+class CalibBoardInfo(BaseModel):
+    cols: int
+    rows: int
+    square_mm: float
+
+
+class CalibSetStatus(BaseModel):
+    """``GET /api/robot/calib/status``: the captured image set of the configured camera."""
+
+    camera: int
+    count: int
+    min_views: int
+    board: CalibBoardInfo | None = Field(default=None, description="The board the captured set was started with.")
+    image_size: list[int] | None = Field(default=None, description="[width, height] of the captured images.")
+    configured_board: CalibBoardInfo
+    board_matches: bool = Field(description="False when the set belongs to another board than `robot.calib_board`: clear it first.")
+    model: Literal["fisheye", "pinhole"]
+    run_active: bool = Field(description="A calibration run is using the set: capture and clear answer 409.")
+
+
+class CalibCaptureRequest(BaseModel):
+    force: bool = Field(default=False, description="Store the frame even when the checkerboard was not detected.")
+
+
+class CalibCaptureResult(BaseModel):
+    file: str
+    count: int
+    found: bool = Field(description="The checkerboard was detected in the stored frame.")
+    image_size: list[int]
+
+
+class CalibClearResult(BaseModel):
+    removed: int
+    count: int = 0
+
+
+class CalibPushResult(BaseModel):
+    ok: bool
+    message: str = ""
+
+
+class CalibApplyRequest(BaseModel):
+    run_id: str = Field(description="Id of a succeeded `calib` run (`JobInfo.run_id` of the run job).")
+
+
+class CalibApplyResult(BaseModel):
+    run_id: str
+    rms_px: float
+    fov_deg: float
+    lens: LensSettings = Field(description="The new `arena.lens`.")
+    rerendered: bool = Field(description="The arena cameras were invalidated and re-render with the new lens.")
+    lens_file_written: bool = Field(default=False, description="Always false: apply never overwrites a lens JSON file.")

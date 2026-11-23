@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import logging
 import subprocess
+import tempfile
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from ..hardware.cm5_transport import PersistentHttpClient, resolve_ssh_host
@@ -55,10 +57,19 @@ class RobotBusy(RuntimeError):
 
 class RobotService:
     def __init__(
-        self, engine: Any, settings: SettingsStore, *, ssh: SshTransport | None = None, scp: Callable[..., Any] | None = None
+        self,
+        engine: Any,
+        settings: SettingsStore,
+        *,
+        ssh: SshTransport | None = None,
+        scp: Callable[..., Any] | None = None,
+        http_factory: Callable[[], Any] | None = None,
+        calib_root: Path | None = None,
     ) -> None:
         self._engine = engine
         self._settings = settings
+        self.http_factory: Callable[[], Any] = http_factory or PersistentHttpClient
+        self._calib_root = calib_root
         self._ssh: SshTransport = ssh or ssh_batch
         self._scp: Callable[..., Any] = scp or scp_stream
         self._injected_ssh = ssh is not None
@@ -74,6 +85,13 @@ class RobotService:
         )
         settings.add_listener(self._on_settings)
         engine.topics.set_provider(TOPIC_TELEMETRY, lambda _name: self.status().model_dump(mode="json"))
+
+    @property
+    def calib_root(self) -> Path:
+        """Where captured calibration images live (``<state-dir>/calib_boards``; a temp dir without a state dir)."""
+        if self._calib_root is None:
+            self._calib_root = Path(tempfile.mkdtemp(prefix="rcj-calib-"))
+        return self._calib_root
 
     # -- lifecycle ---------------------------------------------------------------------------
 
@@ -119,6 +137,11 @@ class RobotService:
         self._engine.hub.push_jpeg(f"robot.{endpoint}", jpeg, w, h, payload)
 
     # -- SSH busy lock (shared by streamer actions and the deploy job) -----------------------------
+
+    @property
+    def ssh_transport(self) -> SshTransport:
+        """The (possibly injected) batch-mode ssh used for short actions."""
+        return self._ssh
 
     @property
     def settings(self) -> SettingsStore:
@@ -196,7 +219,7 @@ class RobotService:
         if self.link.status()["vision"].state != "connected":
             return StreamerResult(ok=True, message=f"Mode saved ({mode}); applies when the streamer starts.")
         host = resolve_ssh_host(validate_host(conn.host, allow_empty=False))
-        client = PersistentHttpClient()
+        client = self.http_factory()
         try:
             body, _ = client.get_bytes(host, conn.vision_port, f"/config?mode={mode}", timeout=MODE_PUSH_TIMEOUT_S)
             return StreamerResult(ok=True, message=f"Mode -> {mode}", output=body.decode("utf-8", "replace").strip())

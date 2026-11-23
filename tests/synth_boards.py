@@ -53,21 +53,23 @@ def render_view(
     return out
 
 
-def poses(n: int, dist: float = 0.34, seed: int = 3) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Varied board poses (tilts up to ~35 deg, shifted around the field of view)."""
+def poses(n: int, dist: float = 0.34, seed: int = 3, spread: float = 0.0) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Varied board poses (tilts up to ~35 deg). ``spread`` (metres) moves the board around the field of view; without it
+    the board stays near the optical axis, which leaves the higher fisheye coefficients poorly determined."""
     rng = np.random.default_rng(seed)
     out = []
     for i in range(n):
         rv = np.array([rng.uniform(-0.55, 0.55), rng.uniform(-0.55, 0.55), rng.uniform(-0.3, 0.3)])
         # board centre ahead of the camera, offset sideways
         tv = np.array([rng.uniform(-0.06, 0.02) - 0.1, rng.uniform(-0.05, 0.03) - 0.07, dist * rng.uniform(0.85, 1.2)])
+        tv[:2] += rng.uniform(-spread, spread, size=2)
         out.append((rv, tv))
     return out
 
 
 def make_set(
     directory, n: int, size=(640, 480), model: str = "fisheye", cols: int = 9, rows: int = 6, square_mm: float = 25.0,
-    k=None, d=None, seed: int = 3, dist: float = 0.34,
+    k=None, d=None, seed: int = 3, dist: float = 0.22, spread: float = 0.2,
 ):
     from pathlib import Path
 
@@ -77,7 +79,15 @@ def make_set(
         k = np.array([[200.0, 0, size[0] / 2 + 6], [0, 200.0, size[1] / 2 - 4], [0, 0, 1]])
     if d is None:
         d = np.array([-0.03, 0.01, -0.004, 0.001]) if model == "fisheye" else np.array([-0.08, 0.03, 0.0005, -0.0004])
-    for i, (rv, tv) in enumerate(poses(n, dist=dist, seed=seed)):
+    saved = 0
+    for rv, tv in poses(4 * n, dist=dist, seed=seed, spread=spread):  # keep the first n views where the whole board is visible
         img = render_view(size, k, d, rv, tv, cols, rows, square_mm * 0.001, model)
-        cv2.imwrite(str(directory / f"board_{i:03d}.png"), img)
+        ok, _ = cv2.findChessboardCorners(img, (cols, rows), cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE)
+        if not ok:
+            continue
+        cv2.imwrite(str(directory / f"board_{saved:03d}.png"), img)
+        saved += 1
+        if saved == n:
+            break
+    assert saved == n, f"only {saved} of {n} detectable views"
     return k, d

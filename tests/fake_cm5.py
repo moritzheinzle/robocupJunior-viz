@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import socket
 import threading
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import cv2
@@ -39,6 +40,8 @@ class FakeCM5:
     def __init__(self, jpeg: bytes | None = None, frame_status: int = 200) -> None:
         self.jpeg = jpeg or make_jpeg()
         self.frame_status = frame_status
+        self.yuv: tuple[int, int, bytes] | None = None  # (w, h, raw I420) served zlib-compressed at /frame.yuv
+        self.posts: list[tuple[str, dict]] = []  # (path, json body) of every POST (/config, /system, ...): recorded, never executed
         self.counts: dict[str, int] = {}
         self.conns: list[socket.socket] = []
         self.seq = 0
@@ -83,6 +86,19 @@ class FakeCM5:
                          "mem_total_mb": 8000, "stream_fps": 14.0}
                     )
                     self._send(200, body.encode(), "application/json")
+                elif path == "/frame.yuv":
+                    if outer.yuv is None:
+                        self._send(404, b"no yuv", "text/plain")
+                    else:
+                        w, h, raw = outer.yuv
+                        body = zlib.compress(raw, 1)
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/octet-stream")
+                        self.send_header("X-Width", str(w))
+                        self.send_header("X-Height", str(h))
+                        self.send_header("Content-Length", str(len(body)))
+                        self.end_headers()
+                        self.wfile.write(body)
                 elif path == "/frame.jpg":
                     if outer.frame_status != 200:
                         self._send(outer.frame_status, b"no frame", "text/plain")
@@ -93,6 +109,20 @@ class FakeCM5:
                 else:
                     self._send(404, b"nope", "text/plain")
 
+        def do_post(self) -> None:  # noqa: ANN001
+            n = int(self.headers.get("Content-Length", "0") or "0")
+            raw = self.rfile.read(n) if n else b"{}"
+            try:
+                body = json.loads(raw.decode())
+            except ValueError:
+                body = {}
+            path = self.path.split("?", 1)[0]
+            with outer.lock:
+                outer.counts["POST " + path] = outer.counts.get("POST " + path, 0) + 1
+                outer.posts.append((path, body))
+            self._send(200, b'{"ok":true}', "application/json")
+
+        Handler.do_POST = do_post  # type: ignore[attr-defined]
         self.last_config = ""
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.httpd.daemon_threads = True

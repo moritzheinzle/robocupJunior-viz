@@ -69,10 +69,12 @@ def create_app(
     file_roots: list[Path] | None = None,
     robot_ssh: Any = None,
     robot_scp: Any = None,
+    robot_http: Any = None,
 ) -> FastAPI:
     """Build the app around ``engine``. With ``manage_engine`` the app starts/stops it in its lifespan.
 
-    ``robot_ssh`` replaces the real ``ssh`` transport of the streamer actions and ``robot_scp`` the ``scp`` transport of the deploy job (tests inject fakes).
+    ``robot_ssh`` replaces the real ``ssh`` transport of the streamer actions and ``robot_scp`` the ``scp`` transport of the deploy job, ``robot_http`` the HTTP client factory used for calibration capture/push and
+    the power action (tests inject fakes).
     """
 
     # No state dir: settings stay in memory. No runs dir: a throwaway temp dir (never writes into the repo).
@@ -89,7 +91,8 @@ def create_app(
         return runs.create(r.kind, r.name or spec.title, config=r.config or spec.params, parents=r.parents, inputs=r.inputs)
 
     engine.jobs.run_factory = run_factory
-    robot = RobotService(engine, settings, ssh=robot_ssh, scp=robot_scp)
+    calib_root = state_dir / "calib_boards" if state_dir else None  # None: a throwaway temp dir
+    robot = RobotService(engine, settings, ssh=robot_ssh, scp=robot_scp, http_factory=robot_http, calib_root=calib_root)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
