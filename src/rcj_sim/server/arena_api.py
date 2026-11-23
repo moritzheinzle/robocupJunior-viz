@@ -15,6 +15,7 @@ from typing import Any, TypeVar
 
 import numpy as np
 from fastapi import Body, FastAPI, HTTPException
+from fastapi.responses import Response
 
 from ..core.app_context import AppContext
 from ..core.robot_controller import ReplayFrame
@@ -39,7 +40,15 @@ from .schemas.arena import (
     SimSpeedRequest,
 )
 from .schemas.ws import ArenaState
+from .schemas.vision_events import (
+    VisionEventsResponse,
+    VisionExportRequest,
+    VisionExportResult,
+    VisionRecordRequest,
+    VisionRecordStatus,
+)
 from .settings import SettingsError, SettingsStore
+from .vision_events import export_events_to_dataset
 
 T = TypeVar("T")
 CALL_TIMEOUT_S = 15.0
@@ -68,7 +77,11 @@ def install_replay(engine: Engine, a: AppContext, frames: list[ReplayFrame], pla
 
 
 def register_arena(
-    app: FastAPI, engine: Engine, settings: SettingsStore, file_roots: Callable[[], list[Path]]
+    app: FastAPI,
+    engine: Engine,
+    settings: SettingsStore,
+    file_roots: Callable[[], list[Path]],
+    runs: Any = None,
 ) -> None:
     def call(fn: Callable[[AppContext], T]) -> T:
         try:
@@ -312,4 +325,53 @@ def register_arena(
             return replay_status(a)
 
         return call(f)
+
+    # -- vision events & hard-example mining ---------------------------------------------------
+
+    @app.get("/api/arena/vision-events", response_model=VisionEventsResponse)
+    def list_arena_vision_events() -> VisionEventsResponse:
+        rec = engine.detection.events
+        recording, run_id = rec.status()
+        return VisionEventsResponse(recording=recording, run_id=run_id, events=rec.list_events())
+
+    @app.post("/api/arena/vision-events/record", response_model=VisionRecordStatus)
+    def toggle_arena_vision_record(body: VisionRecordRequest) -> VisionRecordStatus:
+        rec = engine.detection.events
+        if body.on:
+            recording, cur_id = rec.status()
+            if recording and cur_id:
+                return VisionRecordStatus(recording=True, run_id=cur_id)
+            if runs is None:
+                raise HTTPException(503, "RunStore unavailable")
+            r = runs.create(kind="eval", name=(body.name or "Arena Vision Capture").strip())
+            rec.start_recording(r.id, runs.run_dir(r.id))
+            return VisionRecordStatus(recording=True, run_id=r.id)
+        prev_id = rec.stop_recording()
+        if prev_id and runs is not None:
+            try:
+                runs.finish(prev_id, "succeeded", summary={"vision_events": True})
+            except Exception:
+                pass
+        return VisionRecordStatus(recording=False, run_id=prev_id)
+
+    @app.get("/api/arena/vision-events/{event_id}/image")
+    def get_arena_vision_event_image(event_id: str) -> Response:
+        jpeg = engine.detection.events.get_image(event_id)
+        if jpeg is None:
+            raise HTTPException(404, "Vision event image not found")
+        return Response(content=jpeg, media_type="image/jpeg")
+
+    @app.post("/api/arena/vision-events/export", response_model=VisionExportResult)
+    def export_arena_vision_events(body: VisionExportRequest) -> VisionExportResult:
+        try:
+            return export_events_to_dataset(
+                datasets_root=engine.root_dir / "datasets",
+                dataset_name=body.dataset_name,
+                items=body.items,
+                recorder=engine.detection.events,
+                run_dir_resolver=(runs.run_dir if runs is not None else (lambda rid: engine.root_dir / "runs" / rid)),
+                target_size=body.target_size,
+            )
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 

@@ -15,6 +15,8 @@ from pydantic import BaseModel, ConfigDict, field_validator
 from . import runs_query as rq
 from .runs import RunRecord, RunStore
 from .schemas.common import DeleteResult, RunMetricsResponse
+from .schemas.vision_events import VisionEventsResponse
+from .vision_events import load_run_vision_events
 from .schemas.runs import (
     ArtifactInfo,
     CompareMetrics,
@@ -214,3 +216,19 @@ def register_runs(app: FastAPI, store: RunStore, io_pool: Callable[[], Executor]
             p, media_type=rq.media_type(path), headers=headers, filename=name if rq.is_active_content(path) else None,
             content_disposition_type="attachment",
         )
+
+    @app.get("/api/runs/{run_id}/vision-events", response_model=VisionEventsResponse)
+    async def run_vision_events(run_id: str) -> VisionEventsResponse:
+        _get(run_id)
+        rdir = store.run_dir(run_id)
+        events = await io(lambda: load_run_vision_events(rdir))
+        return VisionEventsResponse(recording=False, run_id=run_id, events=events)
+
+    @app.get("/api/runs/{run_id}/vision-events/{event_id}/image", response_class=FileResponse)
+    async def run_vision_event_image(run_id: str, event_id: str) -> FileResponse:
+        _get(run_id)
+        safe_id = "".join(c for c in event_id if c.isalnum() or c in ("-", "_"))
+        img_path = store.run_dir(run_id) / "vision_events" / f"{safe_id}.jpg"
+        if not img_path.is_file():
+            raise HTTPException(404, "no such vision event image")
+        return FileResponse(img_path, media_type="image/jpeg")
