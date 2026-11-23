@@ -12,7 +12,7 @@ function walk(dir: string, out: string[] = []): string[] {
   for (const f of readdirSync(dir)) {
     const p = join(dir, f)
     if (statSync(p).isDirectory()) walk(p, out)
-    else if (/\.tsx$/.test(f) && !/\.test\./.test(f)) out.push(p)
+    else if (f.endsWith('.tsx') && !f.includes('.test.')) out.push(p)
   }
   return out
 }
