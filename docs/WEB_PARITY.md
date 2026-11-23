@@ -101,7 +101,7 @@ Line numbers: ImGui `path:line` are relative to `src/rcj_sim/ui/`; web `path:lin
 | Lens: FOV, barrel mask, k1-k4 | sim_panel.py:357-366 | LensTab `inspector/LensTab.tsx:30` (web ranges are wider: FOV 60-200) | done | read, schema |
 | Lens: Reset defaults | sim_panel.py:368 | LensTab -> `/api/arena/lens/reset` | done | read, e2e |
 | Lens: Calib JSON path, Load, Save | sim_panel.py:382-395 | LensTab "Calibration file" `LensTab.tsx:42` -> `/api/arena/lens/{load,save}` | done | read |
-| Lens: board dir, cols, rows, square, "Calibrate from Checkerboards" (offline folder) | sim_panel.py:396-436 | Robot > Calibrate works on frames captured from the CM5 only | gap (G5) | read |
+| Lens: board dir, cols, rows, square, "Calibrate from Checkerboards" (offline folder) | sim_panel.py:396-436 | Robot > Calibrate works on frames captured from the CM5 only | done (G5): Robot > Calibrate > From folder (#84) | read |
 | Lens: CM5 live checkerboard calib (detect, capture, force, clear, auto, calibrate & apply) | robot_imgui.py:179-205 | Robot > Calibrate `features/robot/Calibrate.tsx:85` | done | read, e2e `robot.spec.ts` |
 | Edit tab (embedded maze editor) | sim_panel.py:440 | Maze section | changed | read |
 | API tab | sim_panel.py:446-473 | none | cut (UI) | see Global |
@@ -267,7 +267,7 @@ Most important first. Size: S < 60 lines, M < 250, L more.
 | G2 | ~~Vision sources: CM5, external API cams and Live dual cams.~~ **Done (#81).** `cm5` is the ImGui "CM5 Cam Left" (raw frame of the Calibration server, `calib` endpoint), `cm5.stream` the annotated frame of the Vision streamer. `external.left/right/dual` read `LiveRunState` (only with `--live-api`), `sim.dual` is the ImGui "Live Dual Cams". Dual sources run the graph per camera and show left \| right. Choosing a source never connects the robot or starts the Live API; a source that is not live (unavailable or no frame for 3 s) says why and what to do, is veiled in the preview and is not evaluated. | done | none |
 | G3 | ~~Eval has no live/final SLAM map with ground-truth vs ToF walls per tile.~~ **Done (#83).** | done | none |
 | G4 | No auto-apply of 2D edits to 3D (ImGui default: live sync on). | S | Debounced "Auto-apply" switch in the Maze status bar calling `applyToArena`. Needs an owner decision: each apply rebuilds the scene |
-| G5 | Offline fisheye calibration from a folder of checkerboard images (Lens tab). | M | Job calling `calibrate_fisheye_from_checkerboards`, button in Calibrate tab. Recommend skipping unless the folder workflow is still used |
+| G5 | **Done (#84).** Offline fisheye calibration from a folder of checkerboard images (Lens tab). | M | Job calling `calibrate_fisheye_from_checkerboards`, button in Calibrate tab. Recommend skipping unless the folder workflow is still used |
 | G6 | ~~Eval: add a pipeline file or the active Vision tab as a combo (#36, also its "active vision graph" combo item).~~ **Done (#83).** | done | none |
 | G7 | Maze editor: grid resize and editable stairs (#36). | L | Own issue |
 | G8 | Maze: checkpoint is only the silver surface, no separate marker (#36). | M | Revisit with the rules; asset format change |

@@ -5,7 +5,7 @@ import { getPath, useSettings } from '../../api/queries/settings'
 import { Badge, Button, Card, ConfirmDialog, Dialog, Progress, Select, Switch } from '../../ds'
 import { isActive, useJobs, type JobInfo } from '../jobs/jobs'
 import { StreamCanvas } from '../stream/StreamCanvas'
-import { applyCalibration, cancelJob, captureFrame, clearSet, refreshCalibStatus, runCalibration, useCalibArtifact, useCalibStatus, useRobotStatus, useRunsOfKind, type Result } from './api'
+import { applyCalibration, cancelJob, captureFrame, clearSet, refreshCalibStatus, runCalibration, useCalibArtifact, useCalibFolders, useCalibStatus, useRobotStatus, useRunsOfKind, type Result } from './api'
 import { StateBadge } from './ConnectionCard'
 import { RobotField } from './fields'
 import { asCalibMeta, calibResult, formatLens, lensFromArtifact, lensRows, linkView, shouldAutoCapture, type CalibResult, type Lens } from './model'
@@ -21,8 +21,8 @@ function useCalibJob(): JobInfo | null {
 }
 
 /** Start a calibration run (also used by the palette command). Returns the inline error, or '' when started. */
-export async function startCalibRun(): Promise<string> {
-  const r = await runCalibration()
+export async function startCalibRun(folder?: string): Promise<string> {
+  const r = await runCalibration(folder)
   if (!r.ok) return `${r.status === 0 ? '' : `${r.status}: `}${r.message}`
   useRobot.getState().setCalibJob(r.data.id)
   return ''
@@ -189,11 +189,14 @@ function RunCard() {
   const jobState = job?.state
   useEffect(() => void refreshCalibStatus(), [jobState])
   const ok = (set?.count ?? 0) >= (set?.min_views ?? 3) && set?.board_matches !== false && !set?.run_active
-  const go = async () => {
+  const go = async (folder?: string) => {
     setBusy(true)
-    setErr(await startCalibRun())
+    setErr(await startCalibRun(folder))
     setBusy(false)
   }
+  const { data: folders = [] } = useCalibFolders()
+  const [folder, setFolder] = useState('')
+  const chosen = folder || folders[0]?.path || ''
   return (
     <Card className={s.card} data-testid="calib-run">
       <header className={s.cardHead}>
@@ -217,6 +220,15 @@ function RunCard() {
         )}
         {!ok && !active && <span className={s.dim}>{set?.board_matches === false ? 'Clear the set first.' : `Capture at least ${set?.min_views ?? 3} images.`}</span>}
       </div>
+      {folders.length > 0 && (
+        <div className={s.row} data-testid="calib-folder">
+          <Select size="sm" aria-label="Image folder" value={chosen} options={folders.map((f) => ({ value: f.path, label: `${f.path} (${f.count})` }))} onChange={setFolder} />
+          <Button size="sm" disabled={active || !chosen || set?.run_active} onClick={() => void go(chosen)} data-testid="calib-folder-btn">
+            From folder
+          </Button>
+        </div>
+      )}
+      {folders.length > 0 && <div className={s.dim}>Offline: calibrates saved images with the board and lens model set above. No robot needed.</div>}
       {active && <Progress value={job.progress} label="Calibration progress" />}
       {active && <div className={s.dim}>{job.progress_text}</div>}
       {err && (
