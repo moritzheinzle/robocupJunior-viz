@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from rcj_sim.server.app import create_app
 from rcj_sim.server.engine import Engine
 from rcj_sim.server.eval_job import graph_hash
+from rcj_sim.server.jobs import GL_BUDGET_IDLE_S
 from rcj_sim.server.settings import AppSettings, SettingsStore, load_settings
 from rcj_sim.vision.graph import VisionGraph
 from test_server_eval import wait_for  # noqa: F401
@@ -205,7 +206,11 @@ def test_live_map_during_run(parity) -> None:
     assert all(m["final"] is False and m["job_id"] == job["id"] for m in lives)
     assert lives[-1]["sim_time_s"] > lives[0]["sim_time_s"] and lives[-1]["robot"] is not None
     assert len(lives[-1]["visited"]) >= len(lives[0]["visited"])
-    assert info["ticks_per_s"] >= 20.0, f"engine only ticked {info['ticks_per_s']:.1f}/s during the run"
+    # A saturating GL job (the eval) takes up to GL_BUDGET_IDLE_S per tick, so ~1/budget ticks/s is the ceiling
+    # (#113 doubled the budget to 60 ms; the old fixed 20/s assumed 30 ms). Not starved means clearly above
+    # the 10/s idle wait the loop falls back to without GL work.
+    min_tps = 0.75 / GL_BUDGET_IDLE_S
+    assert info["ticks_per_s"] >= min_tps, f"engine only ticked {info['ticks_per_s']:.1f}/s (< {min_tps:.1f}) during the run"
 
 
 def test_live_map_cleared_after_run(parity) -> None:

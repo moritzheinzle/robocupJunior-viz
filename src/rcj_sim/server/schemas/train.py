@@ -44,7 +44,7 @@ class TrainSettings(_Dto):
     patience: int = Field(0, ge=0, le=50, json_schema_extra=_ui(1, "epochs"))  # early stop, 0 = off
     augment: bool = True
     real_cam_aug: bool = True  # skew/tilt/blur/gamma, only with ``augment``
-    out_onnx: str = Field("models/smiley_32x32.onnx", min_length=1, max_length=256)
+    out_onnx: str = Field("models/smiley_64x64.onnx", min_length=1, max_length=256)
     auto_name: bool = False  # ignore ``out_onnx``: models/<arch>_<size>x<size>_<preprocess>.onnx
 
 

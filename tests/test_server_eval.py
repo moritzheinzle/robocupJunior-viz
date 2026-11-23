@@ -70,7 +70,7 @@ def test_validation(client: TestClient) -> None:
 
 def test_eval_creates_run_with_metrics_and_artifacts(finished) -> None:
     client, job = finished
-    assert job["run_id"] and job["resources"] == []  # no live scene lock needed
+    assert job["run_id"] and job["resources"] == ["scene"]  # serialized against maze loads
     run = client.get(f"/api/runs/{job['run_id']}").json()
     assert run["kind"] == "eval" and run["status"] == "succeeded"
     assert run["config"]["max_sim_s"] == 6.0 and run["summary"]["combos"] == 2
@@ -174,3 +174,26 @@ def test_arena_stream_keeps_rendering_during_eval(client: TestClient, engine: En
     assert fps >= 20.0, f"arena.main only {fps:.1f} fps during the eval"
     assert tps >= 20.0
     assert max(lat) < 2.0
+
+
+def _wait_terminal(client: TestClient, job_id: str) -> dict:
+    assert wait_for(lambda: client.get(f"/api/jobs/{job_id}").json()["state"] in ("succeeded", "failed", "cancelled"))
+    return client.get(f"/api/jobs/{job_id}").json()
+
+
+def test_eval_after_maze_load_runs_on_new_maze(client: TestClient, engine: Engine) -> None:
+    """eval holds 'scene': started right after maze.load it queues behind it and sees the new maze (no 409)."""
+    practice = "assets/practice-2027.rcjmaze.json"
+    old = client.get("/api/maze").json()["path"]
+    try:
+        load = client.post("/api/maze/load", json={"path": practice}).json()
+        job = client.post("/api/eval", json={**BODY, "max_sim_s": 2.0, "combos": COMBOS[:1]})
+        assert job.status_code == 200 and "scene" in job.json()["resources"]
+        done = _wait_terminal(client, job.json()["id"])
+        assert done["state"] == "succeeded", done
+        assert client.get(f"/api/jobs/{load['id']}").json()["state"] == "succeeded"
+        inputs = client.get(f"/api/runs/{done['run_id']}").json()["inputs"]
+        assert (inputs["cols"], inputs["rows"]) == (8, 4)
+    finally:
+        r = client.post("/api/maze/load", json={"path": old})
+        _wait_terminal(client, r.json()["id"])

@@ -2559,7 +2559,7 @@
             "type": "array"
           },
           "max_sim_s": {
-            "default": 45.0,
+            "default": 120.0,
             "description": "simulated seconds per combo",
             "maximum": 600.0,
             "minimum": 2.0,
@@ -9429,7 +9429,7 @@
             "type": "number"
           },
           "out_onnx": {
-            "default": "models/smiley_32x32.onnx",
+            "default": "models/smiley_64x64.onnx",
             "maxLength": 256,
             "minLength": 1,
             "title": "Out Onnx",

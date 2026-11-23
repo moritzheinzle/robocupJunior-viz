@@ -270,6 +270,13 @@ class AsyncPBOReader:
             self._pbos.clear()
 
 
+def _drain_gl_errors() -> None:
+    """Clear stale GL errors left by moderngl calls so PyOpenGL's per-call glGetError check does not blame them on us."""
+    for _ in range(32):
+        if gl.glGetError() == gl.GL_NO_ERROR:
+            break
+
+
 class _SingleFisheyeCam:
     def __init__(
         self, ctx: moderngl.Context, cube_size: int, out_width: int, out_height: int
@@ -280,6 +287,7 @@ class _SingleFisheyeCam:
         self.cubemap = ctx.texture_cube((cube_size, cube_size), 4)
         self.cubemap.filter = (moderngl.LINEAR, moderngl.LINEAR)
         self.cube_depth = ctx.depth_renderbuffer((cube_size, cube_size))
+        _drain_gl_errors()
         fbo_ids = gl.glGenFramebuffers(6)
         self.cube_fbos: list[moderngl.Framebuffer] = []
         for i in range(6):
@@ -319,6 +327,7 @@ class _SingleFisheyeCam:
             return
         self.hdr_cubemap = ctx.texture_cube((self.cube_size, self.cube_size), 4, dtype="f2")
         self.hdr_cubemap.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        _drain_gl_errors()
         fbo_ids = gl.glGenFramebuffers(6)
         self.hdr_cube_fbos = []
         for i in range(6):
