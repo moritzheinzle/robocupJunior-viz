@@ -52,7 +52,7 @@ function Config({ busy }: { busy: boolean }) {
         ))}
       </Section>
       <Section title="Run" card>
-        <NumberField label="Sim time per cell" size="sm" unit="s" min={2} max={600} step={1} value={sel.maxSimS} onChange={(v) => sel.set({ maxSimS: v })} />
+        <NumberField label="Sim time" size="sm" unit="s" min={2} max={600} step={1} value={sel.maxSimS} onChange={(v) => sel.set({ maxSimS: v })} />
         <p className={s.dim} data-testid="bench-cells">
           {n} cell{n === 1 ? '' : 's'} = {pipelines.length} pipelines x {mazeSel.length} mazes x {sel.lighting.length} lighting
         </p>
