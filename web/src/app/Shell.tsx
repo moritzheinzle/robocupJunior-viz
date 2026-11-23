@@ -3,6 +3,7 @@ import { Redirect, Route, Switch, useLocation } from 'wouter'
 import { Arena } from '../features/arena/Arena'
 import { Data, DataCommands } from '../features/data/Data'
 import { Maze } from '../features/maze/Maze'
+import { PipelineCommands } from '../features/pipeline/PipelineCommands'
 import { Runs, RunsCommands } from '../features/runs/Runs'
 import { TrainCommands, TrainScreen } from '../features/train/TrainScreen'
 import { Vision, VisionCommands } from '../features/vision/Vision'
@@ -47,6 +48,7 @@ export function Shell() {
       <TrainCommands />
       <VisionCommands />
       <RunsCommands />
+      <PipelineCommands />
       <Palette />
       <HelpDialog />
       <SettingsDialog />
