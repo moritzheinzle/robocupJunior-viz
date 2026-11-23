@@ -1,8 +1,8 @@
-import { Keyboard, Moon, PanelLeft, PanelRight, Play, Search, Settings } from 'lucide-react'
+import { Keyboard, LayoutPanelLeft, Moon, PanelLeft, PanelRight, Play, Search, Settings } from 'lucide-react'
 import { navigate } from 'wouter/use-browser-location'
 import { isDevServer } from '../api/queries/meta'
 import { startDemoJob } from '../api/queries/jobs'
-import { toggleTheme } from '../ds'
+import { resetSplitSizes, toggleTheme } from '../ds'
 import { registerCommands, type Command } from '../lib/commands'
 import { isEditableTarget, registerHotkey } from '../lib/hotkeys'
 import { SECTIONS } from './routes'
@@ -60,6 +60,18 @@ export function registerAppCommands(): () => void {
       hotkey: ']',
       icon: <PanelRight />,
       run: () => ui().toggleRightPanel(),
+    },
+    {
+      id: 'layout.reset',
+      title: 'Reset panel layout',
+      group: 'General',
+      icon: <LayoutPanelLeft />,
+      keywords: ['panels', 'split', 'sizes', 'dock'],
+      run: () => {
+        resetSplitSizes()
+        useUi.setState({ leftPanel: true, rightPanel: true })
+        location.reload()
+      },
     },
     {
       id: 'dev.demoJob',

@@ -121,3 +121,14 @@ export function SplitPane({
     </div>
   )
 }
+
+/** Forget every persisted pane size (the "Reset layout" command). Returns how many keys were removed. */
+export function resetSplitSizes(): number {
+  try {
+    const keys = Object.keys(localStorage).filter((k) => k.startsWith('rcj.split.'))
+    keys.forEach((k) => localStorage.removeItem(k))
+    return keys.length
+  } catch {
+    return 0
+  }
+}
