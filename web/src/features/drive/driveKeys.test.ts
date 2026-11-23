@@ -33,11 +33,21 @@ afterEach(() => {
 })
 
 describe('drive keys', () => {
-  it('does nothing while drive mode is off', () => {
+  it('does nothing for WASD while drive mode is off', () => {
     const e = key('keydown', 'w')
     key('keyup', 'w')
     expect(sent).toEqual([])
     expect(e.defaultPrevented).toBe(false)
+  })
+
+  it('always steers with arrow keys even when drive mode is off', () => {
+    const e = key('keydown', 'ArrowUp')
+    expect(e.defaultPrevented).toBe(true)
+    key('keyup', 'ArrowUp')
+    expect(sent).toEqual([
+      { t: 'input.key', k: 'arrowup', down: true },
+      { t: 'input.key', k: 'arrowup', down: false },
+    ])
   })
 
   it('steers while on, consumes the key and releases on keyup', () => {

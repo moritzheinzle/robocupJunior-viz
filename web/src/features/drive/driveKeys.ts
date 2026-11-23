@@ -3,14 +3,14 @@ import { useConnection } from '../../ws/socket'
 import { sendInput } from '../../ws/input'
 import { useDrive } from './driveStore'
 
-const DRIVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'])
+const ARROW_KEYS = new Set(['arrowup', 'arrowdown', 'arrowleft', 'arrowright'])
+const WASD_KEYS = new Set(['w', 'a', 's', 'd'])
 const norm = (e: KeyboardEvent) => e.key.toLowerCase()
 
 /**
- * Global drive mode key handling. While drive mode is on, plain WASD / arrows steer in every section and are consumed
- * before any section shortcut (capture phase). Nothing steers while typing or while a dialog / the palette is open.
- * Releases are always sent, so the robot never keeps driving. The server keeps held keys in a set, so a key sent twice
- * (e.g. together with the Arena's hover driving) is harmless.
+ * Global drive mode key handling. Arrow keys always steer in every section without needing a toggle first;
+ * plain WASD steers in every section while drive mode is on (and in Arena via section scope). Nothing steers
+ * while typing or while a dialog / the palette is open. Releases are always sent, so the robot never keeps driving.
  */
 export function installDriveKeys(): () => void {
   const held = new Set<string>()
@@ -21,9 +21,12 @@ export function installDriveKeys(): () => void {
     sendInput({ t: 'input.blur' })
   }
   const down = (e: KeyboardEvent) => {
-    if (!useDrive.getState().on || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
     const k = norm(e)
-    if (!DRIVE_KEYS.has(k) || isEditableTarget(e.target) || activeScopes().includes('dialog')) return
+    const isArrow = ARROW_KEYS.has(k)
+    const isWasd = WASD_KEYS.has(k)
+    if (!isArrow && !(isWasd && useDrive.getState().on)) return
+    if (isEditableTarget(e.target) || activeScopes().includes('dialog')) return
     e.preventDefault()
     e.stopImmediatePropagation()
     held.add(k)
