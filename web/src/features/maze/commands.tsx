@@ -1,7 +1,10 @@
-import { Box, Redo2, Save, ShieldCheck, Sparkles, Undo2, Maximize } from 'lucide-react'
+import { Box, FilePlus, FolderOpen, Redo2, Save, ShieldCheck, Sparkles, Undo2, Maximize } from 'lucide-react'
+import { useEffect } from 'react'
+import { navigate } from 'wouter/use-browser-location'
 import { registerCommand, registerCommands, type Command } from '../../lib/commands'
 import { isEditableTarget } from '../../lib/hotkeys'
-import { applyToArena, defaultSavePath, saveMaze, validateNow } from './actions'
+import { useMazeList } from './api'
+import { applyToArena, defaultSavePath, guardDiscard, newBlankMaze, openMazeFile, saveMaze, validateNow } from './actions'
 import { levelList } from './edit'
 import { TOOLS } from './Toolbar'
 import { SURFACES } from './ToolOptions'
@@ -26,6 +29,35 @@ function stepLevel(dir: 1 | -1): void {
   const i = levels.indexOf(st().level)
   const next = levels[Math.min(levels.length - 1, Math.max(0, i + dir))]
   if (next !== st().level) st().setLevel(next)
+}
+
+/** Commands that work from every section (mounted once in the shell): generate, open a maze, new blank maze. Each switches to the Maze section first. */
+export function MazeCommands(): null {
+  const { data } = useMazeList(true)
+  const key = (data?.mazes ?? []).map((m) => m.path).join('\u0000')
+  useEffect(() => {
+    const go = () => navigate('/maze')
+    const offs = [
+      registerCommand({ id: 'maze.generate', title: 'Generate maze…', group: 'Maze', hotkey: 'G', hotkeyScope: 'section:maze', icon: <Sparkles />, run: () => (go(), useMazeUi.getState().setGeneratorOpen(true)) }),
+      registerCommand({ id: 'maze.open', title: 'Open maze…', group: 'Maze', icon: <FolderOpen />, run: () => (go(), useMazeUi.getState().setOpenMenu(true)) }),
+      registerCommand({ id: 'maze.new', title: 'New blank maze', group: 'Maze', icon: <FilePlus />, run: () => (go(), newBlankMaze()) }),
+      ...(data?.mazes ?? [])
+        .filter((m) => !m.error)
+        .map((m) =>
+          registerCommand({
+            id: `maze.open.${m.path}`,
+            title: `Open maze: ${m.name}`,
+            group: 'Maze',
+            icon: <FolderOpen />,
+            keywords: ['load', 'maze', m.path],
+            run: () => (go(), guardDiscard(`Opening ${m.name}`, () => void openMazeFile(m.path))),
+          }),
+        ),
+    ]
+    return () => offs.forEach((o) => o())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return null
 }
 
 /** Maze section commands + hotkeys (scope `section:maze`); also listed in the palette under "Maze". */
@@ -53,7 +85,6 @@ export function registerMazeCommands(): () => void {
   const offs = [
     registerCommands(tools),
     registerCommands(surfaces),
-    registerCommand({ id: 'maze.generate', title: 'Generate maze…', ...section, when: undefined, hotkey: 'G', icon: <Sparkles />, run: () => useMazeUi.getState().setGeneratorOpen(true) }),
     registerCommand({ id: 'maze.undo', title: 'Undo', ...section, hotkey: 'Mod+Z', icon: <Undo2 />, when: canEdit, run: () => st().undo() }),
     registerCommand({ id: 'maze.redo', title: 'Redo', ...section, hotkey: ['Mod+Shift+Z', 'Mod+Y'], icon: <Redo2 />, when: canEdit, run: () => st().redo() }),
     registerCommand({ id: 'maze.validate', title: 'Validate maze', ...section, hotkey: 'Shift+V', icon: <ShieldCheck />, run: () => void validateNow() }),

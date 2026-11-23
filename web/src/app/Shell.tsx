@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { Redirect, Route, Switch, useLocation } from 'wouter'
-import { Arena } from '../features/arena/Arena'
+import { Arena, ArenaCommands } from '../features/arena/Arena'
 import { Data, DataCommands } from '../features/data/Data'
+import { MazeCommands } from '../features/maze/commands'
 import { Maze } from '../features/maze/Maze'
 import { PipelineCommands } from '../features/pipeline/PipelineCommands'
 import { RobotCommands, RobotScreen } from '../features/robot/Robot'
@@ -45,6 +46,8 @@ export function Shell() {
         </main>
         <StatusBar />
       </div>
+      <ArenaCommands />
+      <MazeCommands />
       <DataCommands />
       <TrainCommands />
       <VisionCommands />
