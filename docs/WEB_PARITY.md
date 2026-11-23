@@ -206,7 +206,7 @@ Line numbers: ImGui `path:line` are relative to `src/rcj_sim/ui/`; web `path:lin
 | ImGui control | Source | Web home | Status | Verified |
 |---|---|---|---|---|
 | Prototype tabs: switch, close, + Tab, Clone | vision_ui.py:580-600 | `vision/TabsBar.tsx:22` (rename too; `Shift+N`), palette "Duplicate tab" | done | read, e2e `vision.spec.ts` |
-| Source combo (victim view, live dual, left, right, CM5 left, external right, external dual) | vision_ui.py:28-36, 446 | Source select `vision/Toolbar.tsx:46` (Sim left/right, Studio capture, Dataset sample, CM5 listed but unavailable) | gap (G2) | read |
+| Source combo (victim view, live dual, left, right, CM5 left, external right, external dual) | vision_ui.py:28-36, 446 | Source select `vision/Toolbar.tsx:46`: Sim left/right/dual, Studio capture, Dataset sample, CM5 camera (raw left, Calibration server) and CM5 vision streamer frame, External left/right/dual (Live API); state, reason and next step under the preview | done (#81) | read, e2e `vision-sources.spec.ts` |
 | "Next Victim (N)" | vision_ui.py:454 | `Toolbar.tsx:23` + `N` (new) | done | read, e2e |
 | Show Raw (dual) | vision_ui.py:458 | Previews "Both" `vision/Previews.tsx:50` | changed | read |
 | Inspect Node toggle | vision_ui.py:469 | `I` command, "inspected node" preview | done | read, e2e |
@@ -255,7 +255,7 @@ No ImGui counterpart: this section is new (history, compare, artifacts, lineage,
 | CPU temp, load, RAM, FPS | robot_imgui.py:268-283 | telemetry on `ConnectionCard.tsx` | done | read, e2e |
 | Restart stream | robot_imgui.py:289 | Power card `robot/Power.tsx:133` | done | read, e2e |
 | Reboot / Shutdown with confirm | robot_imgui.py:294-309 | Power dialog with confirm token (kept as decided) | done | read, e2e |
-| "CM5 Cam Left" as a Vision source | robot_imgui.py:314 | listed but unavailable | gap (G2) | read |
+| "CM5 Cam Left" as a Vision source | robot_imgui.py:314 | Vision source "CM5 camera (left, raw)" from the Calibration server link; needs Connect in Robot | done (#81) | read, e2e |
 
 ## Open gaps
 
@@ -264,7 +264,7 @@ Most important first. Size: S < 60 lines, M < 250, L more.
 | id | gap | size | recommendation |
 |---|---|---|---|
 | G1 | ~~Live HTTP API is not reachable with the web server.~~ **Done (#79).** `rcj-sim-web --live-api [--live-api-port 8765]` serves `/api/health` and `/api/run/{pose,tiles,cam/*}` on 127.0.0.1 (off by default, no host option). Handlers only write `LiveRunState`; the engine thread applies the external pose in `step_sim`. A port conflict is logged and the web server keeps running. External cam frames are stored and served on `/api/health` but are not yet a Vision source (see G2). | done | none |
-| G2 | Vision sources: "CM5 cam" is registered as unavailable ("needs the robot connection (chunk G1)", `server/vision_streams.py:190`) although G1 landed. External API cams and "Live dual cams" are missing (the frames already arrive in `engine.live_state`, #79). | M | Feed the `robot.vision` frame into a Vision source, and the Live API cams from `engine.live_state` |
+| G2 | ~~Vision sources: CM5, external API cams and Live dual cams.~~ **Done (#81).** `cm5` is the ImGui "CM5 Cam Left" (raw frame of the Calibration server, `calib` endpoint), `cm5.stream` the annotated frame of the Vision streamer. `external.left/right/dual` read `LiveRunState` (only with `--live-api`), `sim.dual` is the ImGui "Live Dual Cams". Dual sources run the graph per camera and show left \| right. Choosing a source never connects the robot or starts the Live API; a source that is not live (unavailable or no frame for 3 s) says why and what to do, is veiled in the preview and is not evaluated. | done | none |
 | G3 | Eval has no live/final SLAM map with ground-truth vs ToF walls per tile. | M | Add a map pane to the eval drawer reusing `MapView` with the run's `visited/discovered_walls` artifact. Owner decides whether it is worth the space |
 | G4 | No auto-apply of 2D edits to 3D (ImGui default: live sync on). | S | Debounced "Auto-apply" switch in the Maze status bar calling `applyToArena`. Needs an owner decision: each apply rebuilds the scene |
 | G5 | Offline fisheye calibration from a folder of checkerboard images (Lens tab). | M | Job calling `calibrate_fisheye_from_checkerboards`, button in Calibrate tab. Recommend skipping unless the folder workflow is still used |
