@@ -172,10 +172,14 @@ def ssh_run(
     timeout: float = 15.0,
     connect_timeout: int = 5,
     check: bool = False,
+    batch_mode: bool = False,
 ) -> subprocess.CompletedProcess[str]:
-    """Run a command over SSH with standard ConnectTimeout options."""
+    """Run a command over SSH with standard ConnectTimeout options (``batch_mode``: never prompt for a password)."""
+    opts = ["-o", f"ConnectTimeout={int(connect_timeout)}"]
+    if batch_mode:
+        opts += ["-o", "BatchMode=yes"]
     return subprocess.run(
-        ["ssh", "-o", f"ConnectTimeout={int(connect_timeout)}", "--", host.strip(), remote_cmd],
+        ["ssh", *opts, "--", host.strip(), remote_cmd],
         capture_output=True,
         text=True,
         timeout=timeout,

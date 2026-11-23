@@ -5753,6 +5753,7 @@
         "type": "object"
       },
       "RobotConnection": {
+        "description": "The single CM5 host for the whole Robot section. Empty ``host`` = not configured: nothing connects.\n\nValidated: a hostname, SSH alias or IPv4 address (never a leading ``-``, whitespace or shell metacharacters),\na plain user name and plain remote directories (see ``hardware/robot_config.py``).",
         "properties": {
           "calib_dir": {
             "default": "~/rcj-calib",
@@ -5767,7 +5768,7 @@
             "type": "integer"
           },
           "host": {
-            "default": "robobert",
+            "default": "",
             "title": "Host",
             "type": "string"
           },
@@ -5845,9 +5846,59 @@
           },
           "connection": {
             "$ref": "#/components/schemas/RobotConnection"
+          },
+          "streamer": {
+            "$ref": "#/components/schemas/RobotStreamer"
           }
         },
         "title": "RobotSettings",
+        "type": "object"
+      },
+      "RobotStreamer": {
+        "description": "Options of the on-robot ``rcj_vision_stream`` process (applied by ``POST /api/robot/streamer/start``).",
+        "properties": {
+          "cam_idx": {
+            "default": 0,
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Cam Idx",
+            "type": "integer"
+          },
+          "fps": {
+            "default": 30,
+            "maximum": 60.0,
+            "minimum": 5.0,
+            "title": "Fps",
+            "type": "integer",
+            "unit": "fps"
+          },
+          "mode": {
+            "default": "both",
+            "enum": [
+              "json",
+              "image",
+              "both"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "resolution": {
+            "default": "640x480",
+            "enum": [
+              "640x480",
+              "1296x972",
+              "320x240"
+            ],
+            "title": "Resolution",
+            "type": "string"
+          },
+          "use_v4l2": {
+            "default": false,
+            "title": "Use V4L2",
+            "type": "boolean"
+          }
+        },
+        "title": "RobotStreamer",
         "type": "object"
       },
       "RoiMode": {
