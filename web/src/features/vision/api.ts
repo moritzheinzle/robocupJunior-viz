@@ -56,7 +56,9 @@ export const sourcesQuery = {
     if (error || !data) throw new Error('failed to load sources')
     return data.sources
   },
-  staleTime: 5_000,
+  staleTime: 1_000,
+  // availability changes without any request of ours (robot connects, frames stop, the Live API gets frames)
+  refetchInterval: 2_000,
 }
 export const useSources = () => useQuery(sourcesQuery)
 

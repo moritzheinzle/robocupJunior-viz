@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Segmented } from '../../ds'
 import { StreamCanvas } from '../stream/StreamCanvas'
-import { useEditor } from './api'
+import { useEditor, useSources } from './api'
 import { asVisionMeta, pushMeta, roiBoxes, useVisionMeta } from './meta'
 import s from './Vision.module.css'
 
@@ -46,19 +46,39 @@ function Stats() {
   )
 }
 
+const DUAL = new Set(['sim.dual', 'external.dual'])
+
+/** Not-live sources must not look live: the last picture is veiled and says why. */
+function SourceVeil({ state, reason }: { state: string; reason: string }) {
+  if (state === 'live') return null
+  return (
+    <div className={s.sourceVeil} data-testid="vision-source-veil" data-state={state}>
+      <strong>{state === 'stale' ? 'Stale' : 'No frame'}</strong>
+      {reason && <span>{reason}</span>}
+    </div>
+  )
+}
+
 /** Source picture and pipeline output (or the inspected node) of the open tab, with ROI boxes drawn client side. */
 export function Previews() {
   const tab = useEditor((e) => e.tab)
   const [which, setWhich] = useState<Which>('out')
+  const { data: sources = [] } = useSources()
   if (!tab) return null
+  const info = sources.find((x) => x.key === tab.source.kind)
+  const state = info?.state ?? (tab.sourceStatus ? 'unavailable' : 'live')
+  const reason = info ? [info.reason, info.next_step].filter(Boolean).join(' ') : tab.sourceStatus
+  const dual = DUAL.has(tab.source.kind) ? ' (left | right)' : ''
   const out = (
     <StreamCanvas key={tab.streamOut} streamKey={tab.streamOut} className={s.preview} fit="contain" overlay={(m, size) => <RoiOverlay meta={m} size={size} />} onFrame={(f) => pushMeta(f.meta)}>
-      <span className={s.previewLabel}>Output</span>
+      <span className={s.previewLabel}>Output{dual}</span>
+      <SourceVeil state={state} reason={reason} />
     </StreamCanvas>
   )
   const src = (
     <StreamCanvas key={tab.streamSrc} streamKey={tab.streamSrc} className={s.preview} fit="contain">
-      <span className={s.previewLabel}>Source</span>
+      <span className={s.previewLabel}>Source{dual}</span>
+      <SourceVeil state={state} reason={reason} />
     </StreamCanvas>
   )
   return (
@@ -80,9 +100,9 @@ export function Previews() {
         {out}
         {which === 'both' && src}
       </div>
-      {tab.sourceStatus && (
-        <p className={s.note} data-testid="vision-source-status">
-          Source unavailable: {tab.sourceStatus}
+      {state !== 'live' && (
+        <p className={s.note} data-testid="vision-source-status" data-state={state}>
+          Source {state}: {reason}
         </p>
       )}
     </div>

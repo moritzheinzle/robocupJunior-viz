@@ -13,7 +13,9 @@ function SourcePicker() {
   const { data: datasets = [] } = useDatasets()
   if (!tab) return null
   const kind = tab.source.kind
-  const options = sources.map((o) => ({ value: o.key, label: o.available ? o.label : `${o.label} (${o.reason || 'unavailable'})`, disabled: !o.available }))
+  // Every source can be picked: choosing one never connects the robot or starts the Live API. The state is in the label and the
+  // reason with the next step is under the preview.
+  const options = sources.map((o) => ({ value: o.key, label: o.state === 'live' ? o.label : `${o.label} (${o.state})`, disabled: false }))
   if (!options.some((o) => o.value === kind)) options.push({ value: kind, label: kind, disabled: true })
   const set = (src: { kind: string; dataset?: string | null; sample: number }) => void useEditor.getState().setSource(src)
   return (
