@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/parallax-wordmark-dark.svg">
+    <img alt="parallax" src="assets/brand/parallax-wordmark-light.svg" width="320">
+  </picture>
+</p>
+
 # RCJ Rescue Maze 2027 — 3D-Simulator, Vision-Studio & Dual-Fisheye-Plattform
 
 Eine Linux-Simulations- und Vision-Plattform für das **RoboCupJunior Rescue Maze 2027** Regelwerk. Der Simulator rendert die Dual-160°-Fisheye-Kameras eines Raspberry Pi CM5 Roboters (PBR-Beleuchtung, Materialphysik, ToF/PID-Autonavigation). Darauf aufbauend gibt es ein Studio für Labyrinthe, Datensätze, CNN-Training, Vision-Pipelines (OpenCV/ONNX, C++20-Export für den CM5) und die Roboter-Anbindung.

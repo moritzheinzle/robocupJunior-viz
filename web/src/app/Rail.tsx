@@ -13,7 +13,7 @@ export function Rail() {
   return (
     <nav className={s.rail} aria-label="Sections">
       <div className={s.logo} aria-hidden>
-        RCJ
+        <img className={s.logoImg} src="/parallax-icon.svg" alt="" width={26} height={26} draggable={false} />
       </div>
       <div className={s.group}>
         {SECTIONS.map((sec) => (

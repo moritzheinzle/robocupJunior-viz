@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 96" width="420" height="96" fill="none">
+  <rect width="420" height="96" rx="14" fill="#F4F6F5" />
+  
+  <defs>
+    <clipPath id="left-crescent-light">
+      <path d="M 52 24.935 A 26 26 0 1 0 52 71.065 A 26 26 0 0 1 52 24.935 Z" />
+    </clipPath>
+    <clipPath id="right-crescent-light">
+      <path d="M 52 24.935 A 26 26 0 0 1 52 71.065 A 26 26 0 1 0 52 24.935 Z" />
+    </clipPath>
+  </defs>
+
+  <circle cx="40" cy="48" r="26" fill="#10B981" clip-path="url(#left-crescent-light)" />
+  <circle cx="64" cy="48" r="26" fill="#0A1612" clip-path="url(#right-crescent-light)" />
+
+  <text x="114" y="63" fill="#0A1612" font-family="&#39;Space Grotesk&#39;, &#39;Satoshi&#39;, Inter, -apple-system, sans-serif" font-size="44" font-weight="500" letter-spacing="-0.8">b</text>
+  <rect x="143" y="54" width="8.5" height="8.5" fill="#10B981" />
+  <text x="157" y="63" fill="#0A1612" font-family="&#39;Space Grotesk&#39;, &#39;Satoshi&#39;, Inter, -apple-system, sans-serif" font-size="44" font-weight="500" letter-spacing="-0.8">arallax</text>
+</svg>

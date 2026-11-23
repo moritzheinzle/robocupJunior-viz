@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512" fill="none">
+  <rect width="64" height="64" rx="14" fill="#0A1612" />
+  
+  <defs>
+    
+    <clipPath id="left-crescent-icon">
+      <path d="M 32 17 A 17 17 0 1 0 32 47 A 17 17 0 0 1 32 17 Z" />
+    </clipPath>
+    <clipPath id="right-crescent-icon">
+      <path d="M 32 17 A 17 17 0 0 1 32 47 A 17 17 0 1 0 32 17 Z" />
+    </clipPath>
+  </defs>
+
+  <circle cx="24" cy="32" r="17" fill="#10B981" clip-path="url(#left-crescent-icon)" />
+  <circle cx="40" cy="32" r="17" fill="#FFFFFF" clip-path="url(#right-crescent-icon)" />
+</svg>
