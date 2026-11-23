@@ -72,6 +72,18 @@
   font-size: var(--text-sm);
 }
 
+.byPath {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.pathInput {
+  flex: 1;
+  min-width: 0;
+}
+
 .foot {
   display: flex;
   padding: var(--space-1);

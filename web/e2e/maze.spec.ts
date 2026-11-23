@@ -65,8 +65,10 @@ test('maze editor: draw, paint, undo, validate, apply, generate', async ({ page,
   await expect(page.getByTestId('mini-maze')).toBeVisible()
   await page.keyboard.press('Escape')
 
-  // restore the sample maze for the other specs
+  // restore the sample maze for the other specs, by typing its path (the ImGui "Custom Path" import)
   await page.getByTestId('maze-open').click()
-  await page.getByTestId('maze-item').filter({ hasText: 'sample_maze' }).first().click()
+  await page.getByRole('textbox', { name: 'Maze file path' }).fill('assets/sample_maze.json')
+  await page.getByTestId('maze-open-path').click()
   await page.getByRole('button', { name: 'Discard and continue' }).click()
+  await expect(page.getByTestId('maze-status-dirty')).toHaveText('In sync', { timeout: 20_000 })
 })

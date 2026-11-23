@@ -9,6 +9,28 @@ import { selectDirty, selectDoc, selectUnsaved, useMaze } from './store'
 import { useMazeUi } from './ui'
 import s from './MazeActions.module.css'
 
+/** Open a maze by file path (the ImGui "Custom Path" import). The server only reads inside its allowed roots. */
+function OpenByPath({ onOpen }: { onOpen: (path: string) => void }) {
+  const [path, setPath] = useState('')
+  const go = () => path.trim() && onOpen(path.trim())
+  return (
+    <div className={s.byPath}>
+      <input
+        className={cx(s.input, s.pathInput)}
+        aria-label="Maze file path"
+        placeholder="Open a file by path…"
+        value={path}
+        spellCheck={false}
+        onChange={(e) => setPath(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && go()}
+      />
+      <Button size="sm" disabled={!path.trim()} onClick={go} data-testid="maze-open-path">
+        Open
+      </Button>
+    </div>
+  )
+}
+
 function OpenPopover() {
   const open = useMazeUi((u) => u.openMenu)
   const setOpen = useMazeUi((u) => u.setOpenMenu)
@@ -58,6 +80,12 @@ function OpenPopover() {
           </button>
         ))}
       </div>
+      <OpenByPath
+        onOpen={(p) => {
+          setOpen(false)
+          guardDiscard(`Opening ${p}`, () => void openMazeFile(p))
+        }}
+      />
       <div className={s.foot}>
         <Button
           size="sm"
