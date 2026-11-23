@@ -3546,7 +3546,7 @@ export interface components {
             /**
              * Max Sim S
              * @description simulated seconds per combo
-             * @default 45
+             * @default 120
              */
             max_sim_s: number;
             /**
@@ -6880,7 +6880,7 @@ export interface components {
             lr: number;
             /**
              * Out Onnx
-             * @default models/smiley_32x32.onnx
+             * @default models/smiley_64x64.onnx
              */
             out_onnx: string;
             /**

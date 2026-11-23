@@ -672,6 +672,7 @@ def train_cnn(cfg: TrainConfig, emit: Emit, cancel_evt: Any, run_dir: Path | Non
                     "params": param_count, "onnx_kb": res.onnx_kb, "best_val_acc": best_val_acc,
                     "f1": {r["class"]: r["f1"] for r in res.per_class}})
     log(f"Exported {out_onnx} (val acc {res.accuracy * 100:.1f}%, {res.ms_per_roi:.2f} ms/ROI, {res.onnx_kb:.1f} KB)")
+    emit("progress", {"frac": 1.0, "text": f"Done: val acc {res.accuracy * 100:.1f}%, {res.onnx_kb:.0f} KB"})
     if run_dir is not None:
         _write_train_artifacts(Path(run_dir) / "artifacts", out_onnx, res)
     return res

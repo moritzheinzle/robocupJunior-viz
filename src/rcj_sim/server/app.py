@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import subprocess
 import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -20,7 +19,7 @@ from .jobs_api import register_jobs
 from .live_api_service import DEFAULT_LIVE_API_PORT, LiveApiService
 from .robot_api import register_robot
 from .robot_service import RobotService
-from .runs import RunStore
+from .runs import RunStore, git_info
 from .runs_api import register_runs
 from .spa import WEB_DIST, register_spa
 from .schemas.meta import BackendStats, GlInfo, Meta
@@ -45,18 +44,7 @@ from .ws import register_ws
 
 @lru_cache(maxsize=1)
 def git_sha() -> str:
-    try:
-        out = subprocess.run(
-            ["git", "rev-parse", "--short=12", "HEAD"],
-            cwd=ROOT_DIR,
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
-        return out.stdout.strip() or "unknown"
-    except Exception:  # noqa: BLE001
-        return "unknown"
+    return git_info().sha
 
 
 def create_app(

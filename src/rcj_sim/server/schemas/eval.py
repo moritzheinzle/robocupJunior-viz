@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from .arena import _Dto, _ui
 
 MAX_REF_LEN = 512
+DEFAULT_MAX_SIM_S = 120.0  # shared by EvalRequest and EvalSettings
 COMBO_REF_PREFIXES = ("file:", "tab:")
 
 
@@ -33,7 +34,7 @@ class EvalRequest(BaseModel):
         max_length=64,
         description="combo ids from GET /api/eval/combos; also `file:<path>` (allowed roots) and `tab:<id>` (snapshot at submit)",
     )
-    max_sim_s: float = Field(45.0, ge=2.0, le=600.0, description="simulated seconds per combo")
+    max_sim_s: float = Field(DEFAULT_MAX_SIM_S, ge=2.0, le=600.0, description="simulated seconds per combo")
     speed: float = Field(0.28, ge=0.1, le=0.6, description="robot target speed, m/s")
     cam_hz: float = Field(12.0, ge=1.0, le=120.0, description="camera/vision rate during the run")
 
@@ -60,7 +61,7 @@ class EvalSettings(_Dto):
     user-added `file:` / `tab:` refs shown beside the discovered combos."""
 
     selected: list[str] | None = Field(None, max_length=96)
-    max_sim_s: float = Field(120.0, ge=2.0, le=600.0, json_schema_extra=_ui(1, "s"))
+    max_sim_s: float = Field(DEFAULT_MAX_SIM_S, ge=2.0, le=600.0, json_schema_extra=_ui(1, "s"))
     speed: float = Field(0.28, ge=0.1, le=0.6, json_schema_extra=_ui(0.02, "m/s"))
     cam_hz: float = Field(12.0, ge=1.0, le=120.0, json_schema_extra=_ui(1, "Hz"))
     extra_combos: list[str] = Field(default_factory=list, max_length=32)
