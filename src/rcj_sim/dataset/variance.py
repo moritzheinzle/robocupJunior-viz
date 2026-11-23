@@ -1,14 +1,14 @@
-"""Pydantic-free victim-studio / dataset variance configs, shared by the ImGui UI, the web server and the exporters.
+"""Pydantic-free victim-studio / dataset variance configs, shared by the legacy desktop UI, the web server and the exporters.
 
 These used to live in ``ui/state.py``; ``dataset/pose_sampler.py`` and ``dataset/exporter_3d.py`` consume them
-duck-typed. ``ui/state.py`` re-exports them for the old import paths.
+duck-typed.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-CATEGORY_KEYS = ("all", "smiley", "cognitive", "fake")  # index == ImGui ``victim_category_idx``
+CATEGORY_KEYS = ("all", "smiley", "cognitive", "fake")  # index == legacy desktop UI ``victim_category_idx``
 SMILEY_COLOR_MODES = (
     "High-Contrast All",
     "Dark / Charcoal Only",

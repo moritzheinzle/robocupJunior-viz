@@ -171,7 +171,7 @@ def test_generate_presets_roundtrip(client: TestClient) -> None:
     assert client.delete("/api/data/presets/generate/mine").status_code == 200
     assert client.delete("/api/data/presets/generate/mine").status_code == 404
     assert client.post("/api/data/presets/generate/nope/apply").status_code == 404
-    # an old ImGui dump in datasets/presets is understood too
+    # an old legacy desktop UI dump in datasets/presets is understood too
     (root / "datasets" / "presets" / "old.json").write_text(json.dumps({"dataset_gen_mode": 0, "dataset_samples": 33, "dataset_gt_bw": 1}))
     client.post("/api/data/presets/generate/old/apply")
     gg = client.get("/api/settings").json()["data"]["generate"]

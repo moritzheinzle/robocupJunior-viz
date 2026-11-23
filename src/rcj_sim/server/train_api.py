@@ -6,9 +6,9 @@ resource, so torch never starves the engine and cancel is a hard kill after the 
 (``event=epoch``: epoch, train/val loss + acc, lr), one ``event=final`` row (per-class F1, params, latency), a live
 ``detail`` payload (phase, epoch, batch, ETA) on topic ``job:<id>`` and the artifacts ``model.onnx``, ``labels.json``
 (classes, input size, arch, preprocess), ``confusion.json``, ``per_class.json`` and ``bench.json``. The ONNX is also
-written to ``models/`` (the configured ``out_onnx``) so the robot deploy and the old ImGui app find it.
+written to ``models/`` (the configured ``out_onnx``) so the robot deploy and the old legacy desktop UI app find it.
 
-Presets are the ImGui preset files in ``models/presets/*.json`` (same keys, both directions).
+Presets are the legacy desktop UI preset files in ``models/presets/*.json`` (same keys, both directions).
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def preset_path(root: Path, name: str) -> Path:
 
 
 def settings_to_preset(t: TrainSettings) -> dict[str, Any]:
-    """The ImGui preset dict (``cnn_panel._tr_cfg_dict``) for ``t``."""
+    """The legacy desktop UI preset dict for ``t``."""
     keys = [m.key for m in MODEL_REGISTRY]
     return {
         "dataset_dir": f"datasets/{t.dataset}",
@@ -66,7 +66,7 @@ def settings_to_preset(t: TrainSettings) -> dict[str, Any]:
 
 
 def preset_to_patch(d: dict[str, Any]) -> dict[str, Any]:
-    """A ``train`` merge-patch from an ImGui preset dict (unknown keys are dropped)."""
+    """A ``train`` merge-patch from a legacy desktop UI preset dict (unknown keys are dropped)."""
     p: dict[str, Any] = {}
     if "dataset_dir" in d:
         p["dataset"] = Path(str(d["dataset_dir"]).rstrip("/\\")).name
@@ -145,7 +145,7 @@ def register_train(app: FastAPI, engine: Engine, settings: SettingsStore, runs: 
             ]
         )
 
-    # -- presets (models/presets/*.json, ImGui format) --
+    # -- presets (models/presets/*.json, legacy desktop UI format) --
 
     def _presets() -> TrainPresets:
         d = preset_dir(root())

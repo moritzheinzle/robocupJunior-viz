@@ -252,7 +252,7 @@ def register_vision(
 
     @app.post("/api/vision/tabs/{tab_id}/preset/save", response_model=PresetSaved)
     async def save_preset(tab_id: str, body: PresetSave) -> PresetSaved:
-        """Write the tab's graph to ``assets/vision_pipelines/<name>.json`` (the ImGui file format)."""
+        """Write the tab's graph to ``assets/vision_pipelines/<name>.json`` (the legacy desktop UI file format)."""
 
         def work() -> PresetSaved:
             p = resolve(body.name, must_exist=False)

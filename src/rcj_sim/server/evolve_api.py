@@ -350,7 +350,7 @@ def register_evolve(app: FastAPI, engine: Engine, tabs: VisionTabs, allowed_root
 
     @app.post("/api/evolve/{job_id}/candidates/{k}/save", response_model=PresetSaved)
     async def save_candidate(job_id: str, k: str, body: SaveCandidateBody) -> PresetSaved:
-        """Write the graph to ``assets/vision_pipelines/<name>.json`` (the ImGui file format). 409 when the file
+        """Write the graph to ``assets/vision_pipelines/<name>.json`` (the legacy desktop UI file format). 409 when the file
         exists and ``overwrite`` is false."""
         _cid, graph, _ops = need_cand(session(job_id), k)
 

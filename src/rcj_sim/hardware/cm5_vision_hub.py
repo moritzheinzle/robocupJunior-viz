@@ -1,4 +1,4 @@
-"""CM5 C++20 Vision Streamer (rcj_vision_stream) hub state and SSH/HTTP control (ImGui drawing lives in ui/panels/robot_imgui.py)."""
+"""CM5 C++20 Vision Streamer (rcj_vision_stream) hub state and SSH/HTTP control."""
 
 from __future__ import annotations
 

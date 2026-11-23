@@ -86,7 +86,7 @@ class TabList(BaseModel):
 
 
 class TabDetail(TabSummary):
-    graph: dict[str, Any]  # VisionGraph.to_dict(): integer ids and pins, exactly what the ImGui editor saves
+    graph: dict[str, Any]  # VisionGraph.to_dict(): integer ids and pins, exactly what the legacy desktop UI editor saves
     # Displayed value of params that a legacy key overrides (``ellipse_filter.min_circularity`` while ``min_circ`` is
     # set): node id -> {param: value in force}. Empty for graphs without such keys.
     effective_params: dict[str, dict[str, Any]] = Field(default_factory=dict)

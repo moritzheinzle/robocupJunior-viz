@@ -7,10 +7,8 @@ from .cnn_trainer import (
     MODEL_REGISTRY_BY_KEY,
     ModelArchSpec,
     OnnxNetWrapper,
-    TrainState,
     benchmark_onnx_on_arrays,
     build_model,
-    deploy_onnx_to_cm5,
     evaluate_onnx_detailed,
     evaluate_onnx_on_samples,
     export_tiny_cnn_onnx,
@@ -19,7 +17,6 @@ from .cnn_trainer import (
     load_onnx_classifier,
     perturb_image_for_test,
     predict_onnx_sample,
-    start_cnn_training,
 )
 from .curriculum import (
     DIFFICULTY_CURRICULA,
@@ -65,7 +62,6 @@ __all__ = [
     "SYNTH_CLASS_PRESETS",
     "SYNTH_FAKE_SUBTYPES",
     "SYNTH_SMILEY_SUBTYPES",
-    "TrainState",
     "VictimSamplePose",
     "apply_curriculum_artifacts",
     "bbox_iou",
@@ -73,7 +69,6 @@ __all__ = [
     "build_model",
     "build_studio_1wall_maze",
     "collect_solid_walls",
-    "deploy_onnx_to_cm5",
     "evaluate_onnx_detailed",
     "evaluate_onnx_on_samples",
     "export_32x32_dataset",
@@ -95,6 +90,5 @@ __all__ = [
     "release_studio_cache",
     "render_studio_victim_pose",
     "sample_victim_render_pose",
-    "start_cnn_training",
     "victim_label",
 ]

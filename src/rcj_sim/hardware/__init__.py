@@ -1,4 +1,4 @@
-"""CM5 / Raspberry Pi hardware transport, vision streamer hub, and calibration hub (no UI imports; ImGui panels live in ``ui/panels/robot_imgui.py``)."""
+"""CM5 / Raspberry Pi hardware transport, vision streamer hub, and calibration hub (no UI imports)."""
 
 from __future__ import annotations
 

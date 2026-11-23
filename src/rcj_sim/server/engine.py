@@ -182,7 +182,7 @@ class Engine:
         self.input = InputState()
         self.gl_info = GLInfo()
         self.maze_status = ""
-        # Replay playback state (mirrors UIState.replay_* for the ImGui loop).
+        # Replay playback state (mirrors UIState.replay_* for the legacy desktop UI loop).
         self.replay_playing = False
         self.replay_idx = 0
         self.sim_speed = 1.0

@@ -32,7 +32,7 @@ DEBOUNCE_S = 0.5
 TOPIC_TABS = "vision.tabs"
 MAX_TABS = 12
 
-# graph "source" node source_mode (the ImGui Vision Lab codes) <-> tab source kind
+# graph "source" node source_mode (the legacy desktop UI Vision Lab codes) <-> tab source kind
 KIND_TO_MODE = {"studio": 0, "sim.dual": 1, "sim.left": 2, "sim.right": 3, "cm5": 4, "external.right": 5, "external.dual": 6}
 MODE_TO_KIND = {0: "studio", 1: "sim.dual", 2: "sim.left", 3: "sim.right", 4: "cm5", 5: "external.right", 6: "external.dual"}
 
@@ -332,7 +332,7 @@ class VisionTabs:
             return tab
 
     def load_graph(self, tab_id: str, graph: VisionGraph, *, adopt_source: bool) -> Tab:
-        """Replace the graph with an already built/loaded one (no value validation). Like the ImGui Vision Lab, a saved
+        """Replace the graph with an already built/loaded one (no value validation). Like the legacy desktop UI Vision Lab, a saved
         file brings its source along (``adopt_source``) while a built-in preset takes the tab's current source."""
         with self.lock:
             tab = self.get(tab_id)

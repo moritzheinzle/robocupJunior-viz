@@ -1,7 +1,6 @@
 """Save, load, list, and delete Victim View presets as JSON.
 
-Operates on a plain :class:`~rcj_sim.dataset.variance.VictimViewConfig` (no UI state); the ImGui adapter is
-``ui/victim_preset_adapter.py``. ``configs/victim_presets/_last.json`` is ImGui-only.
+Operates on a plain :class:`~rcj_sim.dataset.variance.VictimViewConfig` (no UI state).
 """
 
 from __future__ import annotations
@@ -75,18 +74,16 @@ def apply_victim_view_dict(data: dict[str, Any], cfg: VictimViewConfig) -> None:
         cfg.dataset.update({k: ds_data[k] for k in _DATASET_KEYS if k in ds_data})
 
 
-def save_victim_preset(root_dir: Path, name: str, cfg: VictimViewConfig, *, also_last: bool = False) -> Path:
-    """Write ``configs/victim_presets/<name>.json``. ``also_last`` (ImGui only) mirrors it to ``_last.json``."""
+def save_victim_preset(root_dir: Path, name: str, cfg: VictimViewConfig) -> Path:
+    """Write ``configs/victim_presets/<name>.json``. A name that sanitizes to ``_last`` is stored as ``last``."""
     pdir = _presets_dir(root_dir)
     pdir.mkdir(parents=True, exist_ok=True)
     stem = _sanitize_name(name)
     if stem == "_last":
-        stem = "last"  # ``_last`` is reserved for the ImGui auto-restore file
+        stem = "last"  # ``_last`` is reserved (legacy auto-restore file name)
     out_p = pdir / f"{stem}.json"
     txt = json.dumps(serialize_victim_view(cfg), indent=2)
     out_p.write_text(txt, encoding="utf-8")
-    if also_last:
-        (pdir / "_last.json").write_text(txt, encoding="utf-8")
     return out_p
 
 
@@ -102,13 +99,11 @@ def read_victim_preset(root_dir: Path, name: str) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
-def load_victim_preset(root_dir: Path, name: str, cfg: VictimViewConfig, *, also_last: bool = False) -> bool:
+def load_victim_preset(root_dir: Path, name: str, cfg: VictimViewConfig) -> bool:
     data = read_victim_preset(root_dir, name)
     if data is None:
         return False
     apply_victim_view_dict(data, cfg)
-    if also_last:
-        (_presets_dir(root_dir) / "_last.json").write_text(json.dumps(serialize_victim_view(cfg), indent=2), encoding="utf-8")
     return True
 
 
@@ -120,22 +115,3 @@ def delete_victim_preset(root_dir: Path, name: str) -> bool:
     return False
 
 
-def save_last_victim_preset(root_dir: Path, cfg: VictimViewConfig) -> Path:
-    """ImGui auto-persist of the current state. The web server never calls this."""
-    pdir = _presets_dir(root_dir)
-    pdir.mkdir(parents=True, exist_ok=True)
-    out_p = pdir / "_last.json"
-    out_p.write_text(json.dumps(serialize_victim_view(cfg), indent=2), encoding="utf-8")
-    return out_p
-
-
-def load_last_victim_preset(root_dir: Path, cfg: VictimViewConfig) -> bool:
-    p = _presets_dir(root_dir) / "_last.json"
-    if not p.is_file():
-        return False
-    try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-        apply_victim_view_dict(data, cfg)
-        return True
-    except Exception:
-        return False

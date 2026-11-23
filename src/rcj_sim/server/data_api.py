@@ -2,8 +2,8 @@
 
 Settings live in ``data.studio`` (:class:`schemas.data.StudioSettings`). A capture is an ``engine.call`` (GL on the
 engine thread) that renders one fisheye view, stores it as the ``data.victim`` stream frame and forces a frame out.
-Presets are JSON files in ``configs/victim_presets/`` (named ones only: the ImGui ``_last.json`` is never touched
-by the server) and share the ImGui file format.
+Presets are JSON files in ``configs/victim_presets/`` (named ones only: the legacy desktop UI ``_last.json`` is never touched
+by the server) and share the legacy desktop UI file format.
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ def victim_category(v: Any) -> str:
 
 
 def view_config(s: StudioSettings) -> VictimViewConfig:
-    """The preset payload source for ``data.studio`` (same keys the ImGui presets use)."""
+    """The preset payload source for ``data.studio`` (same keys the legacy desktop UI presets use)."""
     c = studio_config(s)
     return VictimViewConfig(
         pose_range=c.pose_range,

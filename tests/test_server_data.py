@@ -180,7 +180,6 @@ def test_preset_file_roundtrip(tmp_path: Path) -> None:
 def test_capture_victim_view_no_readback(engine: Engine) -> None:
     """Default config, global RNG, no readback."""
     from rcj_sim.dataset.victim_studio import VictimStudioConfig, capture_victim_view
-    from rcj_sim.ui.state import UIState
 
     cfg = VictimStudioConfig()
     cap = engine.call(lambda a: capture_victim_view(a, cfg, read_image=False)).result(30)
