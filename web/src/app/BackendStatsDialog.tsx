@@ -56,7 +56,7 @@ export function BackendStatsDialog() {
             </PropRow>
             <PropRow label="Acceleration">
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)' }}>
-                {data.turbojpeg ? 'TurboJPEG' : 'OpenCV JPEG'} · {data.async_readback ? 'Async PBO' : 'Sync Readback'}
+                {data.h264_encoder ? `H.264 (${data.h264_encoder}) · ` : ''}{data.turbojpeg ? 'TurboJPEG' : 'OpenCV JPEG'} · {data.async_readback ? 'Async PBO' : 'Sync Readback'}
               </span>
             </PropRow>
           </Section>

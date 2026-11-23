@@ -15,6 +15,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ValidationError
 
 from .engine import Engine
+from .h264_encoder import HAVE_H264
 from .schemas.ws import (
     CLIENT_MSG,
     ErrorMsg,
@@ -139,9 +140,10 @@ def _handle(engine: Engine, client: WsClient, msg: Any, settings: SettingsStore 
     if isinstance(msg, InputBase) and msg.seq is not None:
         client.input_seq = msg.seq
     if isinstance(msg, HelloMsg):
+        client.wants_h264 = bool(msg.caps.get("h264")) and HAVE_H264
         client.send_json(
             ServerHelloMsg(
-                version=PROTOCOL_VERSION, server="rcj-sim-web", streams=hub.keys, caps={"jpeg": True, "h264": False}
+                version=PROTOCOL_VERSION, server="rcj-sim-web", streams=hub.keys, caps={"jpeg": True, "h264": HAVE_H264}
             )
         )
     elif isinstance(msg, PingMsg):

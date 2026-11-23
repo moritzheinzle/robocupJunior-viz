@@ -2406,6 +2406,8 @@ export interface components {
             gl_backend: string;
             /** Gl Renderer */
             gl_renderer: string;
+            /** H264 Encoder */
+            h264_encoder?: string | null;
             /** Jobs Active */
             jobs_active: number;
             /** Jobs Total */

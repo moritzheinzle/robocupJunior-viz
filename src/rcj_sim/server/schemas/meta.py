@@ -47,6 +47,7 @@ class BackendStats(BaseModel):
     encodes: int
     cache_hits: int
     turbojpeg: bool
+    h264_encoder: str | None = None
     async_readback: bool
     subscribers: int
 
