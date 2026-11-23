@@ -887,6 +887,14 @@ def maze_data_to_rcjmaze_2027(maze: MazeData) -> dict:
                 c_obj["obstacles"] = obs_list
             cells.append(c_obj)
 
+        # Grid positions without a tile are holes: export them as void, otherwise the loader fills them with
+        # normal tiles.
+        occupied = {(t.col, t.row) for t in lvl_tiles}
+        for row in range(oy, oy + fh):
+            for col in range(ox, ox + fw):
+                if (col, row) not in occupied:
+                    cells.append({"x": col - ox, "y": row - oy, "type": "void"})
+
         floor_obj: dict = {
             "level": lvl,
             "name": "Ground Floor" if lvl == 0 else f"Upper Layer {lvl}",
