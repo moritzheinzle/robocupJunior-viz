@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from pathlib import Path
 
 import moderngl
@@ -32,6 +34,7 @@ def test_robot_tof_mapping_and_stats() -> None:
     assert stats["wall_accuracy_pct"] >= 85.0
 
 
+@pytest.mark.gpu_timing
 def test_evaluate_combinations_headless_mapping_and_victims(gl_ctx: moderngl.Context) -> None:
     maze = load_maze(Path("assets/practice-2027.rcjmaze.json"))
     renderer, rig, w_aabbs = build_eval_scene(gl_ctx, maze)
