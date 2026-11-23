@@ -3,6 +3,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
 import math
+from typing import Any, Literal
 import moderngl
 import numpy as np
 from ..core.math3d import kelvin_to_rgb, mat4_identity, mat4_look_at, mat4_ortho, mat4_perspective, mat4_scale, mat4_translate, to_gl
@@ -87,6 +88,20 @@ class OverheadLight:
     kelvin: float = 5200.0
 
 
+QualityPreset = Literal["fast", "high", "ultra_rt", "custom"]
+
+_FLOOR_TYPE_ID = {"white": 0, "black": 1, "silver": 2, "blue": 3, "red": 4, "ramp": 5}
+
+
+@dataclass(frozen=True)
+class RenderQualityFlags:
+    rt_reflections: bool
+    rt_soft_shadows_gi: bool
+    hdr_bloom: bool
+    material_detail: bool
+    shadow_taps: int
+
+
 @dataclass
 class LightingSettings:
     overhead_lights: list[OverheadLight] = field(default_factory=lambda: [OverheadLight()])
@@ -101,6 +116,54 @@ class LightingSettings:
     led_falloff: float = 1.0
     led_cone_deg: float = 140.0
     raytraced_fx: bool = True
+    arena_quality: QualityPreset = "ultra_rt"
+    fisheye_quality: QualityPreset = "high"
+    rt_reflections: bool = True
+    rt_soft_shadows_gi: bool = True
+    hdr_bloom: bool = True
+    bloom_intensity: float = 0.28
+    material_detail: bool = True
+
+
+def resolve_render_flags(
+    lighting: LightingSettings,
+    target: Literal["arena", "fisheye"] = "arena",
+) -> RenderQualityFlags:
+    """Resolve effective per-target raytracing, bloom, material, and shadow tap settings."""
+    preset = lighting.arena_quality if target == "arena" else lighting.fisheye_quality
+    rt_master = bool(lighting.raytraced_fx)
+    if preset == "fast":
+        return RenderQualityFlags(
+            rt_reflections=False,
+            rt_soft_shadows_gi=False,
+            hdr_bloom=False,
+            material_detail=False,
+            shadow_taps=4 if target == "arena" else 3,
+        )
+    if preset == "high":
+        return RenderQualityFlags(
+            rt_reflections=rt_master,
+            rt_soft_shadows_gi=False,
+            hdr_bloom=(bool(lighting.hdr_bloom) and target == "arena"),
+            material_detail=True,
+            shadow_taps=8 if target == "arena" else 5,
+        )
+    if preset == "ultra_rt":
+        return RenderQualityFlags(
+            rt_reflections=rt_master,
+            rt_soft_shadows_gi=rt_master,
+            hdr_bloom=bool(lighting.hdr_bloom),
+            material_detail=True,
+            shadow_taps=16 if target == "arena" else 5,
+        )
+    # "custom"
+    return RenderQualityFlags(
+        rt_reflections=rt_master and bool(lighting.rt_reflections),
+        rt_soft_shadows_gi=rt_master and bool(lighting.rt_soft_shadows_gi),
+        hdr_bloom=bool(lighting.hdr_bloom),
+        material_detail=bool(lighting.material_detail),
+        shadow_taps=16 if target == "arena" else 5,
+    )
 
 
 @dataclass
@@ -213,6 +276,16 @@ class PBRRenderer:
             prog["u_normal_map"].value = 2
             prog["u_shadow_map"].value = 3
             prog["u_led_shadow_map"].value = (4, 5)
+            if "u_maze_grid" in prog:
+                prog["u_maze_grid"].value = 6
+
+        # Default 1x1 maze grid texture (replaced by set_maze_grid() on scene upload)
+        self.maze_grid_tex = ctx.texture((1, 1), 4, b"\x00\x00\x00\x00")
+        self.maze_grid_tex.filter = (moderngl.NEAREST, moderngl.NEAREST)
+        self._maze_dims: tuple[int, int] = (0, 0)
+        self._maze_tile_size: float = 0.30
+        self._maze_wall_h: float = 0.15
+        self._post: PostProcessor | None = None
 
         # Unit box VAO for visible overhead softbox diffuser fixtures
         self._fixture_vbo, self._fixture_vao = self._build_unit_box_vao()
@@ -470,6 +543,73 @@ class PBRRenderer:
                 pass
         self.led_shadow_fbo.clear()
         self.led_shadow_tex.clear()
+        try:
+            self.maze_grid_tex.release()
+        except Exception:
+            pass
+        if self._post is not None:
+            self._post.release()
+            self._post = None
+
+    def post_process_hdr(
+        self,
+        hdr_tex: moderngl.Texture,
+        dst_fbo: moderngl.Framebuffer,
+        vp_w: int,
+        vp_h: int,
+        bloom_intensity: float,
+    ) -> None:
+        """Apply quarter-res separable HDR bloom + ACES tone mapping into dst_fbo."""
+        if self._post is None:
+            self._post = PostProcessor(self.ctx)
+        self._post.process(hdr_tex, dst_fbo, vp_w, vp_h, bloom_intensity)
+
+    def set_maze_grid(self, maze: Any) -> None:
+        """Upload a compact (cols, rows, 4) uint8 maze-grid texture for GLSL DDA raytracing."""
+        cols = int(getattr(maze, "cols", 0))
+        rows = int(getattr(maze, "rows", 0))
+        if cols <= 0 or rows <= 0:
+            return
+        grid = np.zeros((rows, cols, 4), dtype=np.uint8)
+        for tile in maze.tiles.values():
+            c, r = int(tile.col), int(tile.row)
+            if 0 <= c < cols and 0 <= r < rows:
+                walls = tile.walls
+                wmask = (
+                    (1 if walls.get("north") else 0)
+                    | (2 if walls.get("east") else 0)
+                    | (4 if walls.get("south") else 0)
+                    | (8 if walls.get("west") else 0)
+                )
+                grid[r, c, 0] = wmask
+                grid[r, c, 1] = _FLOOR_TYPE_ID.get(tile.floor, 0)
+                grid[r, c, 3] = 255
+        # Encode victim color-bleed hint into B channel
+        for v in getattr(maze, "victims", ()):
+            c, r = int(v.col), int(v.row)
+            if 0 <= c < cols and 0 <= r < rows:
+                if getattr(v, "type", "") == "smiley":
+                    grid[r, c, 2] = 1
+                else:
+                    rings = getattr(v, "rings", ())
+                    ring0 = str(rings[0]).lower() if rings else ""
+                    if "d32f2f" in ring0 or "red" in ring0:
+                        grid[r, c, 2] = 2
+                    elif "fbc02d" in ring0 or "yellow" in ring0:
+                        grid[r, c, 2] = 3
+                    elif "388e3c" in ring0 or "green" in ring0:
+                        grid[r, c, 2] = 4
+                    else:
+                        grid[r, c, 2] = 1
+        try:
+            self.maze_grid_tex.release()
+        except Exception:
+            pass
+        self.maze_grid_tex = self.ctx.texture((cols, rows), 4, grid.tobytes())
+        self.maze_grid_tex.filter = (moderngl.NEAREST, moderngl.NEAREST)
+        self._maze_dims = (cols, rows)
+        self._maze_tile_size = float(maze.settings.tile_size_m)
+        self._maze_wall_h = float(maze.settings.wall_height_m)
 
     def _diffuser_pos(self, light: OverheadLight) -> np.ndarray:
         return np.array(
@@ -520,6 +660,13 @@ class PBRRenderer:
             float(lighting.led_falloff),
             float(lighting.led_cone_deg),
             bool(lighting.raytraced_fx),
+            lighting.arena_quality,
+            lighting.fisheye_quality,
+            bool(lighting.rt_reflections),
+            bool(lighting.rt_soft_shadows_gi),
+            bool(lighting.hdr_bloom),
+            float(lighting.bloom_intensity),
+            bool(lighting.material_detail),
         )
 
     def _update_diffuser_vp(self, lighting: LightingSettings) -> None:
@@ -696,28 +843,45 @@ class PBRRenderer:
         led_dir: tuple[np.ndarray, np.ndarray],
         lighting: LightingSettings,
         include_robot: bool = True,
-        shadow_taps: int = 16,
+        shadow_taps: int | None = None,
+        render_target: Literal["arena", "fisheye"] = "arena",
+        hdr_output: bool = False,
     ) -> None:
         fbo.use()
         self.ctx.viewport = viewport
         self.ctx.enable(moderngl.DEPTH_TEST)
         self.ctx.enable(moderngl.CULL_FACE)
-        self.ctx.clear(0.06, 0.07, 0.08, 1.0, depth=1.0)
+        if hdr_output:
+            self.ctx.clear(0.005, 0.006, 0.008, 1.0, depth=1.0)
+        else:
+            self.ctx.clear(0.06, 0.07, 0.08, 1.0, depth=1.0)
 
         self._sync_lighting_uniforms(lighting, led_pos, led_dir)
+        flags = resolve_render_flags(lighting, render_target)
 
         vp_bytes = to_gl(vp_matrix)
         cam_tuple = (float(cam_pos[0]), float(cam_pos[1]), float(cam_pos[2]))
-        taps_i = int(shadow_taps)
+        taps_i = int(shadow_taps if shadow_taps is not None else flags.shadow_taps)
 
         self.shadow_tex.use(location=3)
         self.led_shadow_tex[0].use(location=4)
         self.led_shadow_tex[1].use(location=5)
+        self.maze_grid_tex.use(location=6)
+
+        for prog in (self.pbr_prog, self.pbr_inst_prog):
+            prog["u_vp"].write(vp_bytes)
+            prog["u_cam_pos"].value = cam_tuple
+            prog["u_shadow_taps"].value = taps_i
+            if "u_maze_dims" in prog:
+                prog["u_maze_dims"].value = self._maze_dims
+                prog["u_maze_tile_size"].value = self._maze_tile_size
+                prog["u_maze_wall_h"].value = self._maze_wall_h
+                prog["u_rt_reflections"].value = 1 if flags.rt_reflections else 0
+                prog["u_rt_soft_shadows_gi"].value = 1 if flags.rt_soft_shadows_gi else 0
+                prog["u_material_detail"].value = 1 if flags.material_detail else 0
+                prog["u_hdr_mode"].value = 1 if hdr_output else 0
 
         p = self.pbr_prog
-        p["u_vp"].write(vp_bytes)
-        p["u_cam_pos"].value = cam_tuple
-        p["u_shadow_taps"].value = taps_i
 
         for item in self.static_items:
             p["u_model"].write(item.model_bytes)
@@ -742,9 +906,6 @@ class PBRRenderer:
 
         if self.instanced_static_items:
             pi = self.pbr_inst_prog
-            pi["u_vp"].write(vp_bytes)
-            pi["u_cam_pos"].value = cam_tuple
-            pi["u_shadow_taps"].value = taps_i
             for inst_item in self.instanced_static_items:
                 pi["u_model"].write(inst_item.model_bytes)
                 pi["u_normal_mat"].write(inst_item.normal_mat_bytes)
@@ -770,7 +931,120 @@ class PBRRenderer:
                     float(self._d_col[idx, 2]),
                 )
                 self.diffuser_prog["u_emissive_strength"].value = float(light.intensity) * 0.45
+                if "u_hdr_mode" in self.diffuser_prog:
+                    self.diffuser_prog["u_hdr_mode"].value = 1 if hdr_output else 0
                 self._fixture_vao.render()
+
+
+class PostProcessor:
+    """Quarter-res separable HDR bloom + ACES tone-mapping post-processor."""
+
+    def __init__(self, ctx: moderngl.Context) -> None:
+        self.ctx = ctx
+        vert = load_shader("fullscreen.vert")
+        self.extract_prog = ctx.program(vertex_shader=vert, fragment_shader=load_shader("bloom_extract.frag"))
+        self.blur_prog = ctx.program(vertex_shader=vert, fragment_shader=load_shader("bloom_blur.frag"))
+        self.comp_prog = ctx.program(vertex_shader=vert, fragment_shader=load_shader("bloom_composite.frag"))
+
+        quad = np.array(
+            [
+                -1.0, -1.0, 0.0, 0.0,
+                 1.0, -1.0, 1.0, 0.0,
+                 1.0,  1.0, 1.0, 1.0,
+                -1.0, -1.0, 0.0, 0.0,
+                 1.0,  1.0, 1.0, 1.0,
+                -1.0,  1.0, 0.0, 1.0,
+            ],
+            dtype=np.float32,
+        )
+        self.vbo = ctx.buffer(quad.tobytes())
+        self.vaos = {
+            "extract": ctx.vertex_array(self.extract_prog, [(self.vbo, "2f 2f", "in_pos", "in_uv")]),
+            "blur": ctx.vertex_array(self.blur_prog, [(self.vbo, "2f 2f", "in_pos", "in_uv")]),
+            "comp": ctx.vertex_array(self.comp_prog, [(self.vbo, "2f 2f", "in_pos", "in_uv")]),
+        }
+        self._size: tuple[int, int] = (0, 0)
+        self._tex: list[moderngl.Texture] = []
+        self._fbos: list[moderngl.Framebuffer] = []
+
+    def _ensure_targets(self, bw: int, bh: int) -> None:
+        if self._size == (bw, bh) and len(self._fbos) == 2:
+            return
+        self._release_targets()
+        for _ in range(2):
+            tex = self.ctx.texture((bw, bh), 4, dtype="f2")
+            tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
+            tex.repeat_x = False
+            tex.repeat_y = False
+            fbo = self.ctx.framebuffer(color_attachments=[tex])
+            self._tex.append(tex)
+            self._fbos.append(fbo)
+        self._size = (bw, bh)
+
+    def _release_targets(self) -> None:
+        for obj in (*self._fbos, *self._tex):
+            try:
+                obj.release()
+            except Exception:
+                pass
+        self._fbos.clear()
+        self._tex.clear()
+        self._size = (0, 0)
+
+    def process(
+        self,
+        hdr_tex: moderngl.Texture,
+        dst_fbo: moderngl.Framebuffer,
+        vp_w: int,
+        vp_h: int,
+        bloom_intensity: float,
+    ) -> None:
+        bw = max(vp_w // 4, 16)
+        bh = max(vp_h // 4, 16)
+        self._ensure_targets(bw, bh)
+        self.ctx.disable(moderngl.DEPTH_TEST)
+        self.ctx.disable(moderngl.CULL_FACE)
+
+        # 1. Extract bright HDR peaks (> 1.05) into ping[0]
+        self._fbos[0].use()
+        self.ctx.viewport = (0, 0, bw, bh)
+        hdr_tex.use(location=0)
+        self.extract_prog["u_scene"].value = 0
+        self.extract_prog["u_threshold"].value = 1.05
+        self.extract_prog["u_soft_knee"].value = 0.5
+        self.vaos["extract"].render()
+
+        # 2. Separable 2-pass Gaussian blur (H then V)
+        self.blur_prog["u_tex"].value = 0
+        for _ in range(2):
+            self._fbos[1].use()
+            self._tex[0].use(location=0)
+            self.blur_prog["u_texel_dir"].value = (1.0 / bw, 0.0)
+            self.vaos["blur"].render()
+
+            self._fbos[0].use()
+            self._tex[1].use(location=0)
+            self.blur_prog["u_texel_dir"].value = (0.0, 1.0 / bh)
+            self.vaos["blur"].render()
+
+        # 3. Composite HDR scene + bloom -> ACES tone map into dst_fbo
+        dst_fbo.use()
+        self.ctx.viewport = (0, 0, vp_w, vp_h)
+        hdr_tex.use(location=0)
+        self._tex[0].use(location=1)
+        self.comp_prog["u_scene"].value = 0
+        self.comp_prog["u_bloom"].value = 1
+        self.comp_prog["u_bloom_intensity"].value = float(bloom_intensity)
+        self.vaos["comp"].render()
+
+    def release(self) -> None:
+        self._release_targets()
+        for obj in (*self.vaos.values(), self.vbo, self.extract_prog, self.blur_prog, self.comp_prog):
+            try:
+                obj.release()
+            except Exception:
+                pass
+        self.vaos.clear()
 
 
 class DebugLinesRenderer:

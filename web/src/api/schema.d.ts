@@ -4588,6 +4588,17 @@ export interface components {
         /** LightingSettings */
         LightingSettings: {
             /**
+             * Arena Quality
+             * @default ultra_rt
+             * @enum {string}
+             */
+            arena_quality: "fast" | "high" | "ultra_rt" | "custom";
+            /**
+             * Bloom Intensity
+             * @default 0.28
+             */
+            bloom_intensity: number;
+            /**
              * Bounce Intensity
              * @default 0.55
              */
@@ -4597,6 +4608,17 @@ export interface components {
              * @default 1.15
              */
             exposure: number;
+            /**
+             * Fisheye Quality
+             * @default high
+             * @enum {string}
+             */
+            fisheye_quality: "fast" | "high" | "ultra_rt" | "custom";
+            /**
+             * Hdr Bloom
+             * @default true
+             */
+            hdr_bloom: boolean;
             /**
              * Led Cone Deg
              * @default 140
@@ -4620,10 +4642,25 @@ export interface components {
             /** Lights */
             lights?: components["schemas"]["LightSettings"][];
             /**
+             * Material Detail
+             * @default true
+             */
+            material_detail: boolean;
+            /**
              * Raytraced Fx
              * @default true
              */
             raytraced_fx: boolean;
+            /**
+             * Rt Reflections
+             * @default true
+             */
+            rt_reflections: boolean;
+            /**
+             * Rt Soft Shadows Gi
+             * @default true
+             */
+            rt_soft_shadows_gi: boolean;
             /**
              * Shadow Softness
              * @default 1.6

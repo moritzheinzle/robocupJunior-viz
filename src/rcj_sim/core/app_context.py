@@ -151,6 +151,13 @@ class RenderResources:
     pi_stream_tex: moderngl.Texture | None = None
     cm5_vis_tex: moderngl.Texture | None = None
 
+    msaa_hdr_color: moderngl.Renderbuffer | None = None
+    msaa_hdr_depth: moderngl.Renderbuffer | None = None
+    msaa_hdr_fbo: moderngl.Framebuffer | None = None
+    msaa_hdr_tex: moderngl.Texture | None = None
+    msaa_hdr_resolve_fbo: moderngl.Framebuffer | None = None
+    msaa_hdr_samples: int = 0
+
     # Cache keys & runtime counters (previously stored in globals())
     last_sim_sig: Any = None
     last_vp_sig: Any = None
@@ -205,7 +212,47 @@ class RenderResources:
             self.msaa_samples = samples
         return self.msaa_fbo, self.msaa_resolve_fbo, self.msaa_resolve_tex  # type: ignore[return-value]
 
+    def ensure_hdr_msaa_sim_fbo(
+        self, ctx: moderngl.Context, vp_w: int, vp_h: int, samples: int = 4
+    ) -> tuple[moderngl.Framebuffer, moderngl.Framebuffer, moderngl.Texture]:
+        """Return ``(hdr_msaa_fbo, hdr_resolve_fbo, hdr_resolve_tex)`` with RGBA16F color for HDR bloom."""
+        if (
+            self.msaa_hdr_tex is None
+            or self.msaa_hdr_tex.size != (vp_w, vp_h)
+            or self.msaa_hdr_samples != samples
+        ):
+            self._release_hdr_msaa()
+            self.msaa_hdr_tex = ctx.texture((vp_w, vp_h), 4, dtype="f2")
+            self.msaa_hdr_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
+            self.msaa_hdr_tex.repeat_x = False
+            self.msaa_hdr_tex.repeat_y = False
+            self.msaa_hdr_resolve_fbo = ctx.framebuffer(color_attachments=[self.msaa_hdr_tex])
+            self.msaa_hdr_color = ctx.renderbuffer((vp_w, vp_h), 4, samples=samples, dtype="f2")
+            self.msaa_hdr_depth = ctx.depth_renderbuffer((vp_w, vp_h), samples=samples)
+            self.msaa_hdr_fbo = ctx.framebuffer(
+                color_attachments=[self.msaa_hdr_color], depth_attachment=self.msaa_hdr_depth
+            )
+            self.msaa_hdr_samples = samples
+        return self.msaa_hdr_fbo, self.msaa_hdr_resolve_fbo, self.msaa_hdr_tex  # type: ignore[return-value]
+
+    def _release_hdr_msaa(self) -> None:
+        for obj in (
+            self.msaa_hdr_fbo,
+            self.msaa_hdr_resolve_fbo,
+            self.msaa_hdr_color,
+            self.msaa_hdr_depth,
+            self.msaa_hdr_tex,
+        ):
+            if obj is not None:
+                try:
+                    obj.release()
+                except Exception:
+                    pass
+        self.msaa_hdr_fbo = self.msaa_hdr_resolve_fbo = self.msaa_hdr_color = self.msaa_hdr_depth = self.msaa_hdr_tex = None
+        self.msaa_hdr_samples = 0
+
     def _release_msaa(self) -> None:
+        self._release_hdr_msaa()
         for obj in (self.msaa_fbo, self.msaa_resolve_fbo, self.msaa_color, self.msaa_depth, self.msaa_resolve_tex):
             if obj is not None:
                 try:
@@ -456,6 +503,7 @@ class AppContext:
         r.maze_center = extent * 0.5
 
         self.maze = new_maze
+        r.set_maze_grid(new_maze)
         r.invalidate_shadow_cache()
         self.resources.last_sim_sig = None
         self.resources.last_vp_sig = None

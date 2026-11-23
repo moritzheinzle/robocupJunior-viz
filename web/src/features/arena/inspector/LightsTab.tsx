@@ -63,7 +63,10 @@ export function LightsTab() {
 
       <Section title="Scene light">
         <SettingField path="arena.lighting.show_fixtures" label="Show fixtures" />
-        <SettingField path="arena.lighting.raytraced_fx" label="Raytraced FX" />
+        <SettingField path="arena.lighting.arena_quality" label="Arena quality" />
+        <SettingField path="arena.lighting.fisheye_quality" label="Fisheye quality" />
+        <SettingField path="arena.lighting.hdr_bloom" label="HDR bloom" />
+        <SettingField path="arena.lighting.bloom_intensity" label="Bloom" />
         <SettingField path="arena.lighting.exposure" label="Exposure" />
       </Section>
 
@@ -73,6 +76,10 @@ export function LightsTab() {
       </Section>
 
       <Section title="Advanced" collapsible defaultOpen={false}>
+        <SettingField path="arena.lighting.raytraced_fx" label="Raytraced FX" />
+        <SettingField path="arena.lighting.rt_reflections" label="RT reflections" />
+        <SettingField path="arena.lighting.rt_soft_shadows_gi" label="RT shadows & GI" />
+        <SettingField path="arena.lighting.material_detail" label="Material detail" />
         <SettingField path="arena.lighting.shadow_softness" label="Shadow soft" />
         <SettingField path="arena.lighting.bounce_intensity" label="Floor bounce" />
         <SettingField path="arena.lighting.surface_noise" label="Surface noise" />

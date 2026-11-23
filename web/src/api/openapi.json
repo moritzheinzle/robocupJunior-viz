@@ -4798,6 +4798,25 @@
       },
       "LightingSettings": {
         "properties": {
+          "arena_quality": {
+            "default": "ultra_rt",
+            "enum": [
+              "fast",
+              "high",
+              "ultra_rt",
+              "custom"
+            ],
+            "title": "Arena Quality",
+            "type": "string"
+          },
+          "bloom_intensity": {
+            "default": 0.28,
+            "maximum": 1.5,
+            "minimum": 0.0,
+            "step": 0.02,
+            "title": "Bloom Intensity",
+            "type": "number"
+          },
           "bounce_intensity": {
             "default": 0.55,
             "maximum": 1.5,
@@ -4813,6 +4832,22 @@
             "step": 0.05,
             "title": "Exposure",
             "type": "number"
+          },
+          "fisheye_quality": {
+            "default": "high",
+            "enum": [
+              "fast",
+              "high",
+              "ultra_rt",
+              "custom"
+            ],
+            "title": "Fisheye Quality",
+            "type": "string"
+          },
+          "hdr_bloom": {
+            "default": true,
+            "title": "Hdr Bloom",
+            "type": "boolean"
           },
           "led_cone_deg": {
             "default": 140.0,
@@ -4856,9 +4891,24 @@
             "title": "Lights",
             "type": "array"
           },
+          "material_detail": {
+            "default": true,
+            "title": "Material Detail",
+            "type": "boolean"
+          },
           "raytraced_fx": {
             "default": true,
             "title": "Raytraced Fx",
+            "type": "boolean"
+          },
+          "rt_reflections": {
+            "default": true,
+            "title": "Rt Reflections",
+            "type": "boolean"
+          },
+          "rt_soft_shadows_gi": {
+            "default": true,
+            "title": "Rt Soft Shadows Gi",
             "type": "boolean"
           },
           "shadow_softness": {
