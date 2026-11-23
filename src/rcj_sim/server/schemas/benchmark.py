@@ -26,7 +26,7 @@ class BenchmarkOptions(BaseModel):
     max_lighting: int
 
 
-class BenchmarkRequest(BaseModel):
+class MatrixBenchmarkRequest(BaseModel):
     pipelines: list[str] = Field(
         min_length=1, max_length=MAX_PIPELINES, description="combo ids / refs as in POST /api/eval (each with its configured model)"
     )

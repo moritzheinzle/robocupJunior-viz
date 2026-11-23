@@ -35,7 +35,7 @@ from .runs import RunStore
 from .schemas.benchmark import (
     MAX_CELLS,
     BenchmarkOptions,
-    BenchmarkRequest,
+    MatrixBenchmarkRequest,
     BenchmarkResult,
     LightingPresetInfo,
     MAX_LIGHTING,
@@ -57,7 +57,7 @@ def validate_matrix(n_pipelines: int, n_mazes: int, n_lighting: int) -> int:
     return cells
 
 
-def make_benchmark_job(combos: list[EvalCombo], mazes: list[tuple[str, MazeData]], lighting_ids: list[str], req: BenchmarkRequest):
+def make_benchmark_job(combos: list[EvalCombo], mazes: list[tuple[str, MazeData]], lighting_ids: list[str], req: MatrixBenchmarkRequest):
     def benchmark_job(ctx: JobContext, app: Any):
         run = ctx.run
         sessions = len(mazes) * len(lighting_ids)
@@ -150,7 +150,7 @@ def register_benchmark(
         )
 
     @app.post("/api/benchmark", response_model=JobInfo)
-    def start(body: BenchmarkRequest) -> JobInfo:
+    def start(body: MatrixBenchmarkRequest) -> JobInfo:
         lighting = list(dict.fromkeys(body.lighting))
         for lid in lighting:
             if lid not in LIGHTING_PRESETS:

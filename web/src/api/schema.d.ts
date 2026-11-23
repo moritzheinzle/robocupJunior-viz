@@ -2827,7 +2827,7 @@ export interface components {
              * @default 0
              */
             bytes: number;
-            config: components["schemas"]["BenchmarkRequest-Output"];
+            config: components["schemas"]["BenchmarkRequest"];
             /**
              * Created
              * @default 0
@@ -2909,7 +2909,7 @@ export interface components {
          * @description ``POST /api/evolve/benchmarks``. ``maze_sim_s`` only applies to ``maze``. The 3D modes use the live maze,
          *     lighting and lens: those are part of the cache key.
          */
-        "BenchmarkRequest-Output": {
+        BenchmarkRequest: {
             /**
              * Force
              * @default false
@@ -5489,6 +5489,40 @@ export interface components {
              * @default
              */
             sub_label: string;
+        };
+        /** MatrixBenchmarkRequest */
+        MatrixBenchmarkRequest: {
+            /**
+             * Cam Hz
+             * @default 12
+             */
+            cam_hz: number;
+            /**
+             * Lighting
+             * @description preset ids from GET /api/benchmark/options
+             */
+            lighting: string[];
+            /**
+             * Max Sim S
+             * @description simulated seconds per cell
+             * @default 120
+             */
+            max_sim_s: number;
+            /**
+             * Mazes
+             * @description maze paths from GET /api/mazes; loaded privately
+             */
+            mazes: string[];
+            /**
+             * Pipelines
+             * @description combo ids / refs as in POST /api/eval (each with its configured model)
+             */
+            pipelines: string[];
+            /**
+             * Speed
+             * @default 0.28
+             */
+            speed: number;
         };
         /** MazeApplyResponse */
         MazeApplyResponse: {
@@ -8144,74 +8178,6 @@ export interface components {
             vision_meta: components["schemas"]["VisionFrameMeta"];
             vision_tabs: components["schemas"]["TabList"];
         };
-        /** BenchmarkRequest */
-        rcj_sim__server__schemas__benchmark__BenchmarkRequest: {
-            /**
-             * Cam Hz
-             * @default 12
-             */
-            cam_hz: number;
-            /**
-             * Lighting
-             * @description preset ids from GET /api/benchmark/options
-             */
-            lighting: string[];
-            /**
-             * Max Sim S
-             * @description simulated seconds per cell
-             * @default 120
-             */
-            max_sim_s: number;
-            /**
-             * Mazes
-             * @description maze paths from GET /api/mazes; loaded privately
-             */
-            mazes: string[];
-            /**
-             * Pipelines
-             * @description combo ids / refs as in POST /api/eval (each with its configured model)
-             */
-            pipelines: string[];
-            /**
-             * Speed
-             * @default 0.28
-             */
-            speed: number;
-        };
-        /**
-         * BenchmarkRequest
-         * @description ``POST /api/evolve/benchmarks``. ``maze_sim_s`` only applies to ``maze``. The 3D modes use the live maze,
-         *     lighting and lens: those are part of the cache key.
-         */
-        rcj_sim__server__schemas__evolve__BenchmarkRequest: {
-            /**
-             * Force
-             * @default false
-             */
-            force: boolean;
-            /**
-             * Holdout Frac
-             * @default 0.2
-             */
-            holdout_frac: number;
-            /**
-             * Maze Sim S
-             * @default 25
-             */
-            maze_sim_s: number;
-            /** @default synthetic */
-            mode: components["schemas"]["BenchmarkMode"];
-            /**
-             * Num Samples
-             * @default 24
-             */
-            num_samples: number;
-            /**
-             * Seed
-             * @default 42
-             */
-            seed: number;
-        };
     };
     responses: never;
     parameters: never;
@@ -9016,7 +8982,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["rcj_sim__server__schemas__benchmark__BenchmarkRequest"];
+                "application/json": components["schemas"]["MatrixBenchmarkRequest"];
             };
         };
         responses: {
@@ -9864,7 +9830,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["rcj_sim__server__schemas__evolve__BenchmarkRequest"];
+                "application/json": components["schemas"]["BenchmarkRequest"];
             };
         };
         responses: {
