@@ -48,6 +48,9 @@ export function DriveTab() {
           <Stat label="Victims mapped" value={v ? `${v.mapped}` : '–'} unit={v ? `/ ${v.total}` : undefined} />
           <Stat label="Reported" value={v?.reported ?? '–'} />
         </div>
+        <div className={s.pose} data-testid="pose-line">
+          {st ? `x ${st.pose.x.toFixed(2)}  z ${st.pose.z.toFixed(2)}  yaw ${st.pose.yaw_deg.toFixed(1)}°` : 'pose –'}
+        </div>
         <div className={s.signal}>
           <Zap size={12} />
           <span>
