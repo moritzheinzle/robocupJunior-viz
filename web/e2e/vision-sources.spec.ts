@@ -48,7 +48,7 @@ test('a connected CM5 camera is live, then shows stale when its frames stop', as
   await pick(page, /CM5 camera/)
   await expect(page.getByTestId('vision-source-veil')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.getByTestId('vision-stats')).toContainText('ms')
-  expect((await info(server.url)).cm5_counts['/frame.jpg']).toBeGreaterThan(0)
+  await expect.poll(async () => (await info(server.url)).cm5_counts['/frame.jpg'] ?? 0, { timeout: 15_000 }).toBeGreaterThan(0)
   await fake(server.url, 'frames', { status: 404 })
   await expect(page.getByTestId('vision-source-veil').first()).toContainText('Stale', { timeout: 15_000 })
   await expect(page.getByTestId('vision-source-status')).toContainText('No new frame')
