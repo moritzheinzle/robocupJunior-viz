@@ -156,7 +156,7 @@ def iter_export_32x32_dataset(
                 lbl = victim_label(v, group_unknown=group_unknown)
                 rendered_subtype = v.subtype
                 gt_box = project_victim_bbox_fisheye(
-                    sp.v_pos, sp.r_wall, max(0.015, v.diameter_m * 0.5),
+                    sp.v_pos, sp.r_wall, max(0.015, v.diameter_m * 0.5 * float(getattr(v, "scale", 1.0))),
                     sp.c_pos, sp.c_rot, fisheye, rig.out_width, rig.out_height,
                 )
             else:
@@ -168,7 +168,7 @@ def iter_export_32x32_dataset(
                         maze, cand_v, wall_aabbs, eff_pose_range, light_var, noise_var, base_lighting, rng=rng
                     )
                     cand_gt = project_victim_bbox_fisheye(
-                        cand_sp.v_pos, cand_sp.r_wall, max(0.015, cand_v.diameter_m * 0.5),
+                        cand_sp.v_pos, cand_sp.r_wall, max(0.015, cand_v.diameter_m * 0.5 * float(getattr(cand_v, "scale", 1.0))),
                         cand_sp.c_pos, cand_sp.c_rot, fisheye, rig.out_width, rig.out_height,
                     )
                     if cand_gt is None or (cand_gt[2] - cand_gt[0]) < 10 or (cand_gt[3] - cand_gt[1]) < 10:

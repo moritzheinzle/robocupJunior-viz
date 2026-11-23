@@ -155,7 +155,7 @@ def capture_victim_view(
                 app.maze, v, wall_aabbs, cfg.pose_range, cfg.light_var, cfg.noise_var, app.lighting, rng=rng
             )
             gt = project_victim_bbox_fisheye(
-                cand_sp.v_pos, cand_sp.r_wall, max(0.015, v.diameter_m * 0.5),
+                cand_sp.v_pos, cand_sp.r_wall, max(0.015, v.diameter_m * 0.5 * float(getattr(v, "scale", 1.0))),
                 cand_sp.c_pos, cand_sp.c_rot, app.fisheye, app.rig.out_width, app.rig.out_height,
             )
             if gt is not None and (gt[2] - gt[0]) >= 10 and (gt[3] - gt[1]) >= 10:
@@ -198,7 +198,7 @@ def capture_victim_view(
 
     fw, fh = app.rig.out_width, app.rig.out_height
     bbox = project_victim_bbox_fisheye(
-        sp.v_pos, sp.r_wall, max(0.015, v.diameter_m * 0.5), sp.c_pos, sp.c_rot, app.fisheye, fw, fh
+        sp.v_pos, sp.r_wall, max(0.015, v.diameter_m * 0.5 * float(getattr(v, "scale", 1.0))), sp.c_pos, sp.c_rot, app.fisheye, fw, fh
     )
     cat = CATEGORY_KEYS[max(0, min(cfg.category_idx, len(CATEGORY_KEYS) - 1))]
     return CaptureResult(
