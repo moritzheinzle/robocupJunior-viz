@@ -77,14 +77,23 @@ class RobotService:
         self._lock = threading.Lock()
         self._ssh_lock = threading.Lock()
         self._streamer = StreamerStatus()
+        # In-process consumers of the frames (the Vision CM5 sources): they get each JPEG after it was pushed unchanged
+        # to ``robot.<endpoint>``, and their demand (a Vision subscriber) counts as wanting frames. Neither connects.
+        self._frame_listeners: list[Callable[[str, bytes, int, int, dict[str, Any]], None]] = []
+        self._frame_demand: list[Callable[[str], bool]] = []
         self.link = RobotLink(
             lambda: self._cfg,
-            frames_wanted=lambda ep: self._engine.hub.wants_push(f"robot.{ep}"),
+            frames_wanted=self._frames_wanted,
             on_frame=self._on_frame,
             on_status=self._publish,
         )
         settings.add_listener(self._on_settings)
         engine.topics.set_provider(TOPIC_TELEMETRY, lambda _name: self.status().model_dump(mode="json"))
+
+    @property
+    def configured(self) -> bool:
+        """A robot host is saved in the settings (nothing is contacted until an endpoint is connected)."""
+        return bool(self._cfg.host)
 
     @property
     def calib_root(self) -> Path:
@@ -132,9 +141,25 @@ class RobotService:
         except Exception:  # noqa: BLE001
             logging.getLogger(__name__).exception("publishing robot status failed")
 
+    def add_frame_listener(self, fn: Callable[[str, bytes, int, int, dict[str, Any]], None]) -> None:
+        self._frame_listeners.append(fn)
+
+    def add_frame_demand(self, fn: Callable[[str], bool]) -> None:
+        self._frame_demand.append(fn)
+
+    def _frames_wanted(self, endpoint: str) -> bool:
+        if self._engine.hub.wants_push(f"robot.{endpoint}"):
+            return True
+        return any(d(endpoint) for d in self._frame_demand)
+
     def _on_frame(self, endpoint: str, jpeg: bytes, w: int, h: int, meta: dict[str, Any]) -> None:
         payload = RobotFrameMeta(**meta).model_dump_json().encode()
         self._engine.hub.push_jpeg(f"robot.{endpoint}", jpeg, w, h, payload)
+        for fn in self._frame_listeners:
+            try:
+                fn(endpoint, jpeg, w, h, meta)
+            except Exception:  # noqa: BLE001 - a consumer must never break the poller
+                logging.getLogger(__name__).exception("frame listener failed")
 
     # -- SSH busy lock (shared by streamer actions and the deploy job) -----------------------------
 

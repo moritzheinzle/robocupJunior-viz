@@ -199,7 +199,8 @@ class Engine:
         self.data = DataStreams(self.hub)
         self.detection = DetectionService()
         self.arena.detection = self.detection
-        self.vision = VisionStreams(self.hub, self.arena, self.data, self.detection, self._wake.set)
+        self.vision = VisionStreams(self.hub, self.arena, self.data, self.detection, self._wake.set,
+                                    live_state=lambda: self.live_state)
         # Latest ``(app, force) -> None`` that applies the arena settings (set by ``arena_apply.install_arena_settings``).
         self.arena_apply: Callable[..., None] | None = None
         self._arena_applied: tuple | None = None

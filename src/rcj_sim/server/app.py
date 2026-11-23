@@ -96,6 +96,7 @@ def create_app(
     calib_root = state_dir / "calib_boards" if state_dir else None  # None: a throwaway temp dir
     robot = RobotService(engine, settings, ssh=robot_ssh, scp=robot_scp, http_factory=robot_http, calib_root=calib_root)
 
+    engine.vision.attach_robot(robot)  # the CM5 Vision sources; selecting one never connects the robot
     live = LiveApiService(engine, port=live_api_port) if live_api else None
 
     @asynccontextmanager

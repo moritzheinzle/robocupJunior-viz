@@ -1922,7 +1922,7 @@ export interface paths {
         };
         /**
          * Sources
-         * @description Frame sources a tab can use; unavailable ones (e.g. the CM5 camera before chunk G1) say why.
+         * @description Frame sources a tab can use; not-live ones (robot or Live API not connected, stale) say why and what to do.
          */
         get: operations["sources_api_vision_sources_get"];
         put?: never;
@@ -5777,6 +5777,8 @@ export interface components {
         };
         /** SourceInfo */
         SourceInfo: {
+            /** Age S */
+            age_s?: number | null;
             /** Available */
             available: boolean;
             /** Key */
@@ -5784,10 +5786,21 @@ export interface components {
             /** Label */
             label: string;
             /**
+             * Next Step
+             * @default
+             */
+            next_step: string;
+            /**
              * Reason
              * @default
              */
             reason: string;
+            /**
+             * State
+             * @default live
+             * @enum {string}
+             */
+            state: "live" | "stale" | "unavailable";
         };
         /** SourceList */
         SourceList: {

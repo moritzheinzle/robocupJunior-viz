@@ -57,8 +57,11 @@ class TabSource(BaseModel):
 class SourceInfo(BaseModel):
     key: str
     label: str
-    available: bool
-    reason: str = ""  # why it is unavailable
+    available: bool  # delivering a fresh frame right now (state "live")
+    state: Literal["live", "stale", "unavailable"] = "live"  # stale: the newest frame is older than 3 s
+    reason: str = ""  # why it is not live
+    next_step: str = ""  # what the user can do about it
+    age_s: float | None = None  # age of the newest frame of a live/stale source
 
 
 class SourceList(BaseModel):

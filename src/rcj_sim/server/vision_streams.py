@@ -25,11 +25,16 @@ import numpy as np
 from ..core.app_context import AppContext
 from ..vision.graph import VisionGraph
 from ..vision.preview_service import (
+    STALE_S,
     PreviewResult,
     SourceFrame,
     SourceRegistry,
+    SourceStatus,
     UnavailableSource,
     evaluate_preview,
+    dual_src,
+    evaluate_preview_dual,
+    source_status,
 )
 from .arena_streams import ArenaStreams
 from .data_streams import DataStreams
@@ -41,6 +46,12 @@ from .vision_tabs import Tab, VisionTabs
 log = logging.getLogger(__name__)
 
 VISION_QUALITIES = (90, 85, 75, 65)
+# (source key, label, RobotLink endpoint, how Robot names that endpoint)
+CM5_ENDPOINTS = (
+    ("cm5", "CM5 camera (left, raw)", "calib", "Calibration server"),
+    ("cm5.stream", "CM5 vision streamer frame", "vision", "Vision streamer"),
+)
+CM5_SOURCES = tuple((k, l) for k, l, _e, _n in CM5_ENDPOINTS)
 
 
 # -- concrete sources ----------------------------------------------------------------------------------------------
@@ -63,6 +74,213 @@ class SimCamSource:
     def grab(self, params: dict[str, Any], app: AppContext) -> SourceFrame | None:
         sig = self.signature(params, app)
         return SourceFrame(self.arena.read_cam(app, self.side), sig, self.label)
+
+
+class SimDualSource:
+    """ImGui "Live Dual Cams (Left & Right)": both sim fisheye cameras. The graph runs on each camera separately and
+    the preview shows them side by side (``Previews`` "Both" shows the two raw cameras)."""
+
+    key = "sim.dual"
+    label = "Sim dual cameras"
+
+    def __init__(self, arena: ArenaStreams) -> None:
+        self.arena = arena
+
+    def unavailable(self) -> str | None:
+        return None
+
+    def signature(self, params: dict[str, Any], app: AppContext) -> Hashable | None:  # noqa: ARG002
+        return ("sim", "dual", self.arena.scene_sig(app))
+
+    def grab(self, params: dict[str, Any], app: AppContext) -> SourceFrame | None:
+        sig = self.signature(params, app)
+        return SourceFrame(self.arena.read_cam(app, "left"), sig, "Sim left | right", right=self.arena.read_cam(app, "right"))
+
+
+class ExternalSource:
+    """Camera frames POSTed to the Live API (``--live-api``): ``left``, ``right`` or ``dual`` (both, side by side).
+
+    Reads :class:`~rcj_sim.core.live_api.LiveRunState` under its lock and shares the stored arrays (the handlers replace
+    them, never write into them), so there is no copy. It never starts the Live API; without one it is unavailable.
+    A side whose newest frame is older than ``STALE_S`` makes the source stale, and a stale source is never evaluated."""
+
+    def __init__(self, live_state: Callable[[], Any], side: str, clock: Callable[[], float] = time.monotonic,
+                 stale_s: float = STALE_S) -> None:
+        self.live_state, self.side, self._clock, self.stale_s = live_state, side, clock, stale_s
+        self.key = f"external.{side}"
+        self.label = {"left": "External left camera (API)", "right": "External right camera (API)",
+                      "dual": "External dual cameras (API)"}[side]
+
+    def _sides(self) -> tuple[str, ...]:
+        return ("left", "right") if self.side == "dual" else (self.side,)
+
+    def _cams(self) -> list[tuple[str, np.ndarray | None, int, float]] | None:
+        state = self.live_state()
+        if state is None:
+            return None
+        left, right = state.snapshot_cams()
+        by = {"left": left, "right": right}
+        return [(n, *by[n]) for n in self._sides()]
+
+    def status(self) -> SourceStatus:
+        cams = self._cams()
+        if cams is None:
+            return SourceStatus("unavailable", "The Live API is off.", "Start the server with --live-api.")
+        missing = [n for n, img, _seq, _t in cams if img is None]
+        if missing:
+            return SourceStatus("unavailable", f"No {' / '.join(missing)} camera frame received yet.",
+                                f"POST JPEGs to /api/run/cam/{missing[0]} on the Live API.")
+        now = self._clock()
+        age = now - min(t for _n, _i, _s, t in cams)
+        if age > self.stale_s:
+            old = [n for n, _i, _s, t in cams if now - t > self.stale_s]
+            return SourceStatus("stale", f"The {' / '.join(old)} camera sent no frame for {age:.1f} s.",
+                                "Check the sender of the external camera frames.", age)
+        return SourceStatus("live", age_s=age)
+
+    def unavailable(self) -> str | None:
+        st = self.status()
+        return None if st.state == "live" else st.text
+
+    def _sig(self, cams: list[tuple[str, np.ndarray | None, int, float]] | None) -> Hashable | None:
+        if not cams or any(img is None for _n, img, _s, _t in cams):
+            return None
+        return ("external", self.side, *(seq for _n, _i, seq, _t in cams))
+
+    def signature(self, params: dict[str, Any], app: Any) -> Hashable | None:  # noqa: ARG002
+        return self._sig(self._cams())
+
+    def grab(self, params: dict[str, Any], app: Any) -> SourceFrame | None:  # noqa: ARG002
+        cams = self._cams()
+        sig = self._sig(cams)
+        if sig is None or cams is None:
+            return None
+        imgs = [img for _n, img, _s, _t in cams]
+        if self.side == "dual":
+            return SourceFrame(imgs[0], sig, "External left | right", right=imgs[1])  # type: ignore[arg-type]
+        return SourceFrame(imgs[0], sig, self.label)  # type: ignore[arg-type]
+
+
+class Cm5Source:
+    """A frame of the robot, fed by :class:`~rcj_sim.hardware.robot_link.RobotLink` (``RobotService`` forwards each JPEG
+    to :meth:`on_frame` after it was pushed, unchanged, to ``robot.<endpoint>``).
+
+    * ``cm5`` is the ImGui "CM5 Cam Left": the raw frame of the Pi calibration server (``calib`` endpoint).
+    * ``cm5.stream`` is the frame of the C++ vision streamer (``vision`` endpoint), which the streamer annotates.
+
+    Selecting it never connects: with the endpoint not polling it is unavailable and says to connect it in Robot.
+    The poller downloads frames only while ``RobotService`` counts a Vision subscriber as wanting them (``demand``), and
+    skips an unchanged ``seq``, so the newest JPEG is *held* here (a reference, no copy) and a late subscriber still gets
+    it. Decoding runs on a private thread (never the engine thread) and only while somebody subscribed.
+    """
+
+    def __init__(self, key: str, label: str, endpoint: str, endpoint_label: str, link_status: Callable[[], Any],
+                 demand: Callable[[str], bool], wake: Callable[[], None] = lambda: None,
+                 clock: Callable[[], float] = time.monotonic, stale_s: float = STALE_S,
+                 configured: Callable[[], bool] = lambda: True) -> None:
+        self._configured = configured
+        self.key, self.label, self.endpoint, self.endpoint_label = key, label, endpoint, endpoint_label
+        self._link_status, self._demand, self._wake, self._clock, self.stale_s = link_status, demand, wake, clock, stale_s
+        self._lock = threading.Lock()
+        self._held: tuple[int, bytes, float] | None = None  # (counter, jpeg, arrival)
+        self._decoded: tuple[int, np.ndarray] | None = None
+        self._counter = 0
+        self._decoding = False
+        self._pool = ThreadPoolExecutor(1, thread_name_prefix=f"vision-{key}")
+        self.decodes = 0
+
+    def close(self) -> None:
+        self._pool.shutdown(wait=False, cancel_futures=True)
+
+    # -- feed (RobotLink poller thread) ---------------------------------------------------------------------
+
+    def on_frame(self, endpoint: str, jpeg: bytes, w: int, h: int, meta: dict[str, Any]) -> None:  # noqa: ARG002
+        if endpoint != self.endpoint:
+            return
+        with self._lock:
+            self._counter += 1
+            self._held = (self._counter, jpeg, self._clock())
+        if self._demand(self.key):
+            self._kick()
+
+    def _kick(self) -> None:
+        with self._lock:
+            if self._decoding or self._held is None or (self._decoded and self._decoded[0] == self._held[0]):
+                return
+            self._decoding = True
+        try:
+            self._pool.submit(self._decode)
+        except RuntimeError:  # closed
+            with self._lock:
+                self._decoding = False
+
+    def _decode(self) -> None:
+        try:
+            with self._lock:
+                held = self._held
+            if held is None:
+                return
+            bgr = cv2.imdecode(np.frombuffer(held[1], dtype=np.uint8), cv2.IMREAD_COLOR)
+            self.decodes += 1
+            if bgr is not None:
+                with self._lock:
+                    self._decoded = (held[0], bgr)
+                self._wake()
+        except Exception:  # noqa: BLE001 - an undecodable frame: no new frame
+            log.exception("%s frame decode failed", self.key)
+        finally:
+            with self._lock:
+                self._decoding = False
+            self._kick()  # a newer frame arrived while decoding
+
+    # -- source protocol ----------------------------------------------------------------------------------
+
+    def _fresh(self) -> tuple[SourceStatus, tuple[int, bytes, float] | None]:
+        snap = self._link_status()
+        name = self.endpoint_label
+        if not self._configured():
+            return SourceStatus("unavailable", "No robot host is set.", f"Set it in Robot > Connection, then connect the {name}."), None
+        if not snap.polling:
+            with self._lock:
+                self._held = self._decoded = None  # nothing from a closed link may look live
+            return SourceStatus("unavailable", f"The {name} is not connected.", "Connect it in Robot."), None
+        with self._lock:
+            held = self._held
+        if held is None or snap.last_frame_at is None:  # last_frame_at is reset on (re)connect and on a host change
+            if snap.state == "connected":
+                err = f" ({snap.frame_error})" if snap.frame_error else ""
+                why = f"Connected, but no frame has arrived yet{err}."
+            else:
+                err = f" ({snap.last_error})" if snap.last_error else ""
+                why = f"The {name} is not answering{err}."
+            return SourceStatus("unavailable", why, f"Wait a moment, or check the {name} in Robot."), None
+        age = self._clock() - held[2]
+        if age > self.stale_s:
+            return SourceStatus("stale", f"No new frame for {age:.1f} s.", f"Check the {name} in Robot.", age), held
+        return SourceStatus("live", age_s=age), held
+
+    def status(self) -> SourceStatus:
+        return self._fresh()[0]
+
+    def unavailable(self) -> str | None:
+        st = self.status()
+        return None if st.state == "live" else st.text
+
+    def signature(self, params: dict[str, Any], app: Any) -> Hashable | None:  # noqa: ARG002
+        st, held = self._fresh()
+        if st.state != "live" or held is None:
+            return None
+        with self._lock:
+            dec = self._decoded
+        if dec is None or dec[0] != held[0]:
+            self._kick()  # a late subscriber: decode the frame already held
+            return None
+        return (self.key, dec[0])
+
+    def grab(self, params: dict[str, Any], app: Any) -> SourceFrame | None:  # noqa: ARG002
+        with self._lock:
+            dec = self._decoded
+        return SourceFrame(dec[1], (self.key, dec[0]), self.label) if dec is not None else None
 
 
 class StudioSource:
@@ -177,7 +395,8 @@ class _TabState:
 
 
 class VisionStreams:
-    def __init__(self, hub: StreamHub, arena: ArenaStreams, data: DataStreams, detection: Any, wake: Any) -> None:
+    def __init__(self, hub: StreamHub, arena: ArenaStreams, data: DataStreams, detection: Any, wake: Any,
+                 live_state: Callable[[], Any] = lambda: None) -> None:
         self.hub = hub
         self.arena = arena
         self.detection = detection
@@ -186,8 +405,12 @@ class VisionStreams:
         self.sources = SourceRegistry()
         self.sources.register(SimCamSource(arena, "left"))
         self.sources.register(SimCamSource(arena, "right"))
+        self.sources.register(SimDualSource(arena))
         self.sources.register(StudioSource(data))
-        self.sources.register(UnavailableSource("cm5", "CM5 camera", "needs the robot connection (chunk G1)"))
+        for side in ("left", "right", "dual"):
+            self.sources.register(ExternalSource(live_state, side))
+        for key, label in CM5_SOURCES:
+            self.sources.register(UnavailableSource(key, label, "The robot link is not set up in this server."))
         self._state: dict[str, _TabState] = {}
         self._pool = ThreadPoolExecutor(1, thread_name_prefix="vision")
         self.evals = 0
@@ -204,6 +427,37 @@ class VisionStreams:
         self.tabs = tabs
         tabs.add_listener(self._on_tab_event)
 
+    def attach_robot(self, robot: Any) -> None:
+        """Make the CM5 sources real. ``robot`` is the :class:`~rcj_sim.server.robot_service.RobotService`: its link
+        status feeds them, its frames are forwarded to them, and Vision subscribers count as wanting frames. Nothing
+        here connects: the user connects an endpoint in Robot."""
+        for key, label, endpoint, endpoint_label in CM5_ENDPOINTS:
+            old = self.sources.get(key)
+            if isinstance(old, Cm5Source):
+                old.close()
+            src = Cm5Source(key, label, endpoint, endpoint_label, lambda ep=endpoint: robot.link.status()[ep],
+                            self.wants_source, self._wake, configured=lambda: robot.configured)
+            self.sources.register(src)
+            robot.add_frame_listener(src.on_frame)
+        robot.add_frame_demand(self.wants_endpoint)
+
+    def wants_source(self, key: str) -> bool:
+        """True while a tab on source ``key`` has a Vision subscriber that could take a frame now (any thread)."""
+        tabs = self.tabs
+        if tabs is None:
+            return False
+        try:
+            for tid in tabs.ids():
+                tab = tabs.get(tid)
+                if tab.source.kind == key and any(self.hub.wants_push(k) for k in tab.stream_keys()):
+                    return True
+        except KeyError:
+            pass
+        return False
+
+    def wants_endpoint(self, endpoint: str) -> bool:
+        return any(self.wants_source(key) for key, _l, ep, _el in CM5_ENDPOINTS if ep == endpoint)
+
     def _close_dataset_source(self) -> None:
         source = self.sources.get(DatasetSource.key)
         if isinstance(source, DatasetSource):
@@ -211,6 +465,10 @@ class VisionStreams:
 
     def close(self) -> None:
         self._close_dataset_source()
+        for key, *_ in CM5_ENDPOINTS:
+            src = self.sources.get(key)
+            if isinstance(src, Cm5Source):
+                src.close()
         self._pool.shutdown(wait=False, cancel_futures=True)
 
     # -- tab events (any thread) ---------------------------------------------------------------------------
@@ -276,8 +534,8 @@ class VisionStreams:
             return
         source = self.sources.get(tab.source.kind)
         params = tab.source.model_dump()
-        if source is None or source.unavailable() is not None:
-            return
+        if source is None or source_status(source).state != "live":
+            return  # unavailable or stale: nothing is evaluated, a frame already shown must not pass for live
         sig = source.signature(params, app)
         if sig is None:
             return
@@ -312,15 +570,19 @@ class VisionStreams:
                 tab = tabs.get(tab_id)
                 rev, inspect = tab.rev, tab.inspect_node
                 if out_key in reqs:
-                    result = evaluate_preview(tab.graph, frame.bgr, inspect_node_id=inspect, calib=calib)
+                    if frame.right is not None:
+                        result = evaluate_preview_dual(tab.graph, frame.bgr, frame.right, inspect_node_id=inspect, calib=calib)
+                    else:
+                        result = evaluate_preview(tab.graph, frame.bgr, inspect_node_id=inspect, calib=calib)
             self.evals += 1
             if st is not None:
                 st.seq += 1
             seq = st.seq if st is not None else 0
-            sh, sw = frame.bgr.shape[:2]
+            src_img = result.src if result is not None else (dual_src(frame.bgr, frame.right) if frame.right is not None else frame.bgr)
+            sh, sw = src_img.shape[:2]
             for key, req in reqs.items():
                 role = "src" if key == src_key else "out"
-                img = frame.bgr if role == "src" else result.right  # type: ignore[union-attr]
+                img = src_img if role == "src" else result.right  # type: ignore[union-attr]
                 meta = self._meta(tab_id, role, seq, rev, source_key, frame, img, sw, sh, inspect, result)
                 self.hub.submit_frame(req, np.ascontiguousarray(img), meta=meta.model_dump_json().encode())
                 self.frames += 1
