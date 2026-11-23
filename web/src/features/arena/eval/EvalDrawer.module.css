@@ -37,7 +37,7 @@
 .body {
   display: grid;
   flex: 1;
-  grid-template-columns: 232px minmax(0, 1fr) 372px;
+  grid-template-columns: 284px minmax(0, 1fr) 340px;
   min-height: 0;
 }
 
@@ -176,6 +176,13 @@
 
 .results > div:first-child {
   flex: 1;
+  min-width: 0;
+}
+
+/* tighter cells so the 8 result columns fit next to the 3-column drawer at 1600 px; the wrapper still scrolls */
+.results th,
+.results td {
+  padding: 0 var(--space-2);
 }
 
 /* breakdown */

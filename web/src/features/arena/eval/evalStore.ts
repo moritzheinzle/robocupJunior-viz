@@ -16,7 +16,7 @@ interface EvalUi extends EvalConfig {
 }
 
 const KEY = 'rcj.arena.eval'
-const DEFAULTS: EvalConfig = { selected: null, maxSimS: 45, speed: 0.28, camHz: 12 }
+const DEFAULTS: EvalConfig = { selected: null, maxSimS: 120, speed: 0.28, camHz: 12 }
 
 function load(): Partial<EvalUi> {
   try {
