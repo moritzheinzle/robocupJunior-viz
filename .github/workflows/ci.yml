@@ -64,7 +64,8 @@ jobs:
         run: |
           uv run --no-project --python 3.13 \
             --with pytest --with numpy --with pillow --with fastapi \
-            --with httpx --with pydantic --with moderngl --with PyOpenGL --with opencv-python-headless \
+            --with httpx --with pydantic --with moderngl --with PyOpenGL \
+            --with openexr --with cascadio --with opencv-python-headless \
             pytest -q --noconftest \
               tests/test_overlay_geometry.py \
               tests/test_maze_and_robot.py \
