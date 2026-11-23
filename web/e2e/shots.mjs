@@ -2,7 +2,7 @@
 // Writes <section>[-<action>]-<theme>@2x.png (1600x1000 at DPR 2).
 // A section may carry an action suffix: arena+auto (auto-explore running), arena+tray (jobs tray open), arena+palette (Ctrl+K),
 // train/tester: train/train+trun, +tdone, train/tester+tpred, +teval (see trainAction). arena+help (?), arena+eval (eval drawer with results), arena+nocams (camera strip hidden). `--paths /arena,/__ds+x` takes raw URL paths instead.
-// Without --url it starts `rcj-sim-web --port 0` on the sample maze (needs `npm run build` first); `__ds`-only runs use `vite preview`.
+// Without --url it starts `rcj-sim --no-browser --port 0` on the sample maze (needs `npm run build` first); `__ds`-only runs use `vite preview`.
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'node:net'
