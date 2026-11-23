@@ -12,14 +12,17 @@ export const repoRoot = resolve(here, '..', '..')
 
 export interface RunningServer {
   url: string
+  /** The throwaway runs dir (seeded before start when `seed` is given). */
+  runsDir: string
   stop: () => Promise<void>
 }
 
-export async function startServer(opts: { maze?: string; timeoutMs?: number } = {}): Promise<RunningServer> {
+export async function startServer(opts: { maze?: string; timeoutMs?: number; /** Write run directories before the server scans them. */ seed?: (runsDir: string) => void; } = {}): Promise<RunningServer> {
   if (!existsSync(join(repoRoot, 'web', 'dist', 'index.html'))) {
     throw new Error('web/dist is missing: run `npm --prefix web run build` first')
   }
   const dir = mkdtempSync(join(tmpdir(), 'rcj-e2e-'))
+  if (opts.seed) opts.seed(join(dir, 'runs'))
   const proc: ChildProcess = spawn(
     'uv',
     ['run', 'rcj-sim-web', '--port', '0', '--state-dir', join(dir, 'state'), '--runs-dir', join(dir, 'runs'), '--maze', opts.maze ?? 'assets/sample_maze.json'],
@@ -63,6 +66,7 @@ export async function startServer(opts: { maze?: string; timeoutMs?: number } = 
   }
   return {
     url,
+    runsDir: join(dir, 'runs'),
     stop: async () => {
       if (!exited) {
         proc.kill('SIGINT')

@@ -9,8 +9,9 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
-import { startServer } from './server.ts'
+import { repoRoot, startServer } from './server.ts'
 import { buildBenchmark, endEvolutions, startEvolution, waitDetail } from './evolve-fixture.ts'
+import { IDS, seedRuns } from './runs-fixture.ts'
 import { cleanup as cleanupTrain, ensureDataset, startTinyTraining, trainToCompletion, waitJob } from './train-fixture.ts'
 
 const args = process.argv.slice(2)
@@ -53,7 +54,7 @@ if (!url) {
       await new Promise((r) => setTimeout(r, 100))
     }
   } else {
-    const server = await startServer()
+    const server = await startServer({ seed: specs.some((s) => s.startsWith('/runs')) ? seedRuns : undefined })
     stop = server.stop
     url = server.url
   }
@@ -223,6 +224,62 @@ async function dataAction(page, a) {
   }
 }
 
+// Runs actions (the server is seeded with e2e/runs-fixture.ts): `rsel` ticks four runs, `rsearch` types a search, `rnone` an empty result,
+// `rpal` the palette, `rcmp`/`rcmpall`/`rmix` open compare (four trainings / with all settings / mixed kinds and a downsampled series),
+// `rpreview` opens JSON and image previews, `redit` provokes a 422, `rdel`/`rdeps` the delete dialogs, `rrun` a training in flight
+// (cancelled afterwards), `rfresh` scrolls the list and starts a new run, `rgone` deletes the open run elsewhere.
+const runsAct = async (page, a, baseUrl) => {
+  const to = (path) => page.goto(new URL(path, baseUrl).toString(), { waitUntil: 'networkidle' })
+  if (a === 'rsel') for (let i = 0; i < 4; i++) await page.getByRole('checkbox').nth(i).check()
+  else if (a === 'rsearch') {
+    await page.keyboard.press('/')
+    await page.keyboard.type('lr 0.0')
+    await page.waitForTimeout(700)
+  } else if (a === 'rnone') {
+    await page.keyboard.press('/')
+    await page.keyboard.type('zzz-nothing')
+    await page.waitForTimeout(700)
+  } else if (a === 'rpal') {
+    await page.keyboard.press('Control+k')
+    await page.keyboard.type('runs')
+  } else if (a === 'rcmp' || a === 'rcmpall') await to(`/runs/compare?ids=${IDS.a},${IDS.b},${IDS.c},${IDS.d}${a === 'rcmpall' ? '&diff=all' : ''}`)
+  else if (a === 'rmix') await to(`/runs/compare?ids=${IDS.evolve},${IDS.long},${IDS.a}`)
+  else if (a === 'rpreview') {
+    await page.getByRole('button', { name: 'Preview confusion.json' }).click()
+    await page.getByRole('button', { name: 'Preview report.txt' }).click()
+    await page.getByRole('button', { name: 'Preview preview.png' }).click()
+    await page.getByTestId('artifact-image').waitFor()
+  } else if (a === 'redit') {
+    await page.getByRole('textbox', { name: 'Add tag' }).fill('x'.repeat(41))
+    await page.getByRole('textbox', { name: 'Add tag' }).press('Enter')
+    await page.getByTestId('run-save').click()
+    await page.getByTestId('run-edit-error').waitFor()
+  } else if (a === 'rdel' || a === 'rdeps') {
+    await page.getByTestId('run-delete').click()
+    if (a === 'rdeps') {
+      await page.getByTestId('run-delete-confirm').click()
+      await page.getByTestId('run-dependents').waitFor()
+    }
+  } else if (a === 'rrun') {
+    const job = await startTinyTraining(baseUrl, 80)
+    shotsCleanup.push(async () => { await fetch(`${baseUrl}/api/jobs/${job.id}/cancel`, { method: 'POST' }); await waitJob(baseUrl, job.id).catch(() => {}) })
+    trainUsed = true
+    await to('/runs')
+    await page.getByTestId('run-row').first().click()
+    await page.waitForFunction(() => Number(document.querySelector('[data-testid=chart-loss]')?.dataset.points) >= 3, undefined, { timeout: 120000 })
+  } else if (a === 'rfresh') {
+    await page.locator('#runs-list').evaluate((el) => (el.scrollTop = 400))
+    await fetch(`${baseUrl}/api/settings`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: { generate: { mode: 'fast2d', out_dir: 'datasets/shots_runs_live', samples: 40, size: 32, append: false } } }) })
+    const job = await (await fetch(`${baseUrl}/api/data/generate`, { method: 'POST' })).json()
+    await waitJob(baseUrl, job.id)
+    await page.getByTestId('runs-fresh').waitFor()
+  } else if (a === 'rgone') {
+    await fetch(`${baseUrl}/api/runs/${IDS.failed}`, { method: 'DELETE' })
+    await page.getByTestId('run-gone').waitFor()
+  }
+  await page.waitForTimeout(600)
+}
+
 const browser = await chromium.launch()
 try {
   for (const theme of themes) {
@@ -274,6 +331,8 @@ try {
           await trainAction(page, a, url)
         } else if (['eview', 'ebuilt', 'erun', 'epause', 'epartial', 'ereplace', 'esel'].includes(a)) {
           await evolveAction(page, a, url)
+        } else if (a.startsWith('r') && /^r(sel|search|none|pal|cmp|cmpall|mix|preview|edit|del|deps|run|fresh|gone)$/.test(a)) {
+          await runsAct(page, a, url)
         } else if (['dcap', 'drun', 'ddone'].includes(a)) {
           await dataAction(page, a)
         } else if (['vsel', 'vadd', 'vpresets', 'vsrc', 'vboth'].includes(a)) {
@@ -312,6 +371,7 @@ try {
   for (const f of shotsCleanup) await f()
   if (evolveUsed) await endEvolutions(url).catch(() => {})
   if (trainUsed) cleanupTrain()
+  if (specs.some((s) => s.startsWith('/runs'))) (await import('node:fs')).rmSync(join(repoRoot, 'datasets', 'shots_runs_live'), { recursive: true, force: true })
   await browser.close()
   await stop()
 }
