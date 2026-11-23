@@ -1,7 +1,66 @@
 # `rcj-maze-sim` Full Application Audit
 
+
 **Date:** 2026-11-20  
 **Scope:** Full repository (`17,842` LOC across 24 Python modules in `src/rcj_sim/`, 3 CM5 C++/shell files in `cm5/`, `scripts/`, and 8 test files in `tests/`).
+
+
+> **Status update (2026-11-23, docs X2 / #90).** Re-checked against `ui-rework` (3209e33) and the final web-only layout. File paths in the original text below are historical: modules moved into `core/`, `render/`, `vision/`, `dataset/`, `hardware/`, and the ImGui files (`main.py` loop, `ui/`, `ui_overlay.py`, `vision_ui.py`, `file_browser.py`, `dataset_explorer` UI parts) are gone with X1/#89. Entries are marked **fixed** (code read, behaviour no longer present), **removed with ImGui** (only affected ImGui code), **open** (still true), or **unverified** (could not be confirmed quickly; treat as open). "Read" means verified by reading the code, not by a regression test.
+
+| # | Entry | Status | Evidence |
+|---|---|---|---|
+| 1 | Maze export `NameError` (`cfg`) | fixed | `maze_data_to_rcjmaze_2027` now takes `maze.settings`; the `cfg` use sits in the generator where `cfg` exists (`core/maze_generator.py`) |
+| 2 | Alu posts fallback `NameError` | fixed (read) | `_collect_alu_post_instances` is restructured around `has_glb`; the copy-pasted ramp block is gone (`render/mesh_builder.py`) |
+| 3 | `cam_y` `UnboundLocalError` | fixed | `cam_y` is assigned before the retry loops (`dataset/pose_sampler.py`) |
+| 4 | 64x64 fake patch 32x32 | fixed | `generate_grayscale_fake_patch(size, rng)` (`dataset/exporter_3d.py`) |
+| 5 | `fitEllipse` crash | fixed | C++ guards `size() >= 5` and catches `cv::Exception`; Python nodes check `len(c) >= 5` and catch `cv2.error` (`vision/nodes/cognitive.py`) |
+| 6 | 64x64 downscaled to 32x32 on load | fixed | `dataset/explorer.py` keeps native size |
+| 7 | 5-class Fast 2D only 4 rings | fixed (read) | `cog_idx` counter is passed as `combo_idx` (`dataset/synth_2d.py`) |
+| 8 | CM5 `--w/--h`, `--v4l2` ignored | fixed | hub sends `--width/--height`, the C++ parser also accepts `--w/--h`, `--v4l2` is handled (`hardware/cm5_vision_hub.py`, `cm5/rcj_vision_stream.cpp`) |
+| 9 | Cognitive rings 2x radius parity | fixed | C++ uses `rx * 0.725f` (`vision/nodes/cognitive.py`) |
+| 10 | Left-cam victims gated by right wall | fixed | `detection_wall_ok(robot, cam)` picks the wall of the detecting camera (`core/sim_tick.py`) |
+| 11 | ONNX tester ignores `otsu` | fixed | sidecar `preprocess` is read and applied (`dataset/cnn_trainer.py`) |
+| 12 | `rpicam-vid` stderr deadlock | fixed | `stderr=subprocess.DEVNULL` (`scripts/pi_libcamera_calib.py`) |
+| 13 | C++ use-after-free on shutdown | open (unverified) | client threads are still `.detach()`ed (`cm5/rcj_vision_stream.cpp`) |
+| 14 | Blocking `accept()`, no socket timeouts | fixed | `poll()` loop and `SO_RCVTIMEO` are present |
+| 15 | Stale JPEG in `json` mode | fixed | `latest_jpeg.reset()` in JSON mode; `latest_jpeg` is a `shared_ptr` |
+| 2.1 | `TrainState` unsynchronised | fixed (read) | `_lock` guards state (`dataset/cnn_trainer.py`) |
+| 2.1 | `CM5VisionState`/`FisheyeParams` races, polling threads | unverified | polling threads are joined on stop (`hardware/*_hub.py`); lock coverage not re-checked |
+| 2.1 | Live graph passed to deploy thread | removed with ImGui (web path unverified) | the ImGui `vision_ui.py` call is gone; the web deploy path was not re-checked |
+| 2.1 | C++ `static` state, dual camera | fixed | no `static` net/deque in the generated code (`vision/`) |
+| 2.2 | Scene GPU leak on maze rebuild | unverified | `release()` exists on renderer items; rebuild path not re-checked |
+| 2.2 | Depth renderbuffer leak on resize | removed with ImGui | lived in the `main.py` ImGui loop; web FBOs live in `server/arena_streams.py` |
+| 2.2 | Fisheye FBO leak | fixed | `release()` on the rig (`render/fisheye_rig.py`) |
+| 2.2 | `_STUDIO_CACHE`, `_undistort_cache` unbounded | open | both caches still exist (`dataset/studio_scene.py`, `vision/graph.py`) |
+| 2.2 | `DatasetExplorerState` textures | removed with ImGui | textures were ImGui previews; the web serves PNGs |
+| 2.3 | Unquoted SSH commands | fixed (read) | `shlex.quote` in `hardware/cm5_vision_hub.py`, `deploy.py`; `ssh -G -- host` in `cm5_transport.py`. `deploy.sh` not re-checked |
+| 2.3 | Unauthenticated remote power on the Pi | open | `scripts/pi_libcamera_calib.py` still serves `POST /system` with `--bind 0.0.0.0` and no token. The web app adds a single-use confirmation token before it calls it, which does not protect the Pi endpoint itself |
+| 2.3 | Live API DoS and lock-held I/O | fixed (partly) | `Content-Length` is validated and capped (400/413); lock-held socket writes not re-checked |
+| 2.3 | Dataset corruption edge cases | unverified | native size and ids changed in `dataset/explorer.py`; `append=True` behaviour not re-checked |
+| 2.3 | `file_browser` rmtree without confirm | removed with ImGui | ImGui-only file; web deletes go through confirmed API calls |
+| 3 | Workspace 4 and 5 fallback window | removed with ImGui | |
+| 3 | Incomplete `scene_sig` | unverified | replaced by `scene_signature` in `server/`; field coverage not re-checked |
+| 3 | LED shadow map texel mismatch | fixed | shader constant is `384.0` like `LED_SHADOW_MAP_SIZE` |
+| 3 | Duplicate `invert` op | fixed | one registry entry (`vision/nodes/preprocess.py`) |
+| 3 | No pin-type/cycle validation, Delete key removes source/output | unverified | |
+| 3 | Preset 8 `min_circ`/`size` | open | `min_circ` key still in `vision/presets.py` and `assets/vision_pipelines/smiley_cognitive_full.json` (the node reads `min_circularity`) |
+| 3 | `fill_holes` border | fixed | `copyMakeBorder` pad in the C++ emitter (`vision/nodes/morphology.py`) |
+| 3 | Dead `max_aspect` filter | fixed (read) | `min_aspect`/`max_aspect` are both used (`vision/nodes/contours.py`) |
+| 3 | `onnx_classifier` vote leaks | unverified | |
+| 3 | 8 ops without C++ emitters, `undistort` no-op in C++ | unverified | |
+| 3 | Preset save/load `.json` asymmetry | unverified | ImGui dialogs are gone; `core/victim_presets.py` sanitises names on both sides |
+| 3 | FPS double-counted in YUV420 | unverified | |
+| 4.1 | `ssh -G` on the UI thread | removed with ImGui | the per-frame `@property` was ImGui-driven; `ssh -G` now runs in `cm5_transport.py` on connect |
+| 4.2 | Blocking disk/inference on the ImGui thread | removed with ImGui | the web uses jobs and the io pool |
+| 4.3 | 60+ short-lived TCP connections in the CM5 hub | unverified | |
+| 4.4 | Per-frame GPU readbacks | fixed by design | frames render on demand with signature gating (`docs/WEB_ARCHITECTURE.md`, section 5) |
+| 4.5 | Slow startup texture generation | unverified | |
+| 4.6 | Per-frame preview re-uploads | removed with ImGui | |
+| 4.7 | Redundant PBR uniforms and noise | unverified | |
+| 4.8 | C++ deep copies under locks | fixed (partly) | `latest_jpeg` is a `shared_ptr`; frame copies not re-checked |
+| 4.9 | Vision/training CPU churn | unverified | |
+
+Roadmap items below are historical. Open ones: C++ detached threads (#13), the Pi `/system` authentication, unbounded caches, preset `min_circ`, and everything marked unverified.
 
 ---
 
