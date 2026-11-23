@@ -170,6 +170,7 @@ Line numbers: ImGui `path:line` are relative to `src/rcj_sim/ui/`; web `path:lin
 | Generate: smiley style, perspective, white outside, fake white ratio, rim pad | dataset_gen_ui.py:212-262 | "Style" card | done | read, schema |
 | Generate: camera realism (noise, blur, JPEG, gain) | dataset_gen_ui.py:276-322 | "Camera realism" card | done | read, schema |
 | Generate: 3D options (studio, vary, ROI mode, save FP, ROI script, wall fakes, curriculum) | dataset_gen_ui.py:342-380 | "3D PBR & ROI" card (victims, ROI mode, ROI script, difficulty) | done | read, schema |
+| Generate: "Active Vision Tab" ROI script (#98) | dataset_gen_ui.py | 3D uses a snapshot of the active tab (hash, tab id and name in the run `config.roi_source`, 422 at submit if empty or without Output); the select shows the tab and links to Vision. Fast 2D and the Victim Studio capture never evaluate a ROI graph, so they have nothing to follow | done | schema, `test_dataset_active_tab.py` |
 | Generate: Run / Cancel + progress | dataset_gen_ui.py:382-388 | `Generate.tsx:204` summary -> `POST /api/data/generate`, job cancel | done | read, e2e |
 | Explore: dataset dir, Load, Browse | dataset_panel.py:384-392 | dataset select `explore/Toolbar.tsx:25` | changed | read |
 | Explore: class filter | dataset_panel.py:417 | class chips + search | done | read, e2e `explore.spec.ts` |

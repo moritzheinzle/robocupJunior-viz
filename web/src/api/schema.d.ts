@@ -5650,6 +5650,10 @@ export interface components {
         };
         /** RoiScripts */
         RoiScripts: {
+            /** Active Tab */
+            active_tab?: string | null;
+            /** Active Tab Name */
+            active_tab_name?: string | null;
             /** Scripts */
             scripts: components["schemas"]["RoiScript"][];
         };

@@ -75,8 +75,20 @@ function OutputRow() {
 }
 
 function RoiScriptRow() {
-  const { data: scripts = [] } = useRoiScripts()
-  return <EnumRow path="data.generate.roi_script" label="ROI script" options={scripts.map((r) => ({ value: r.id, label: r.label }))} />
+  const { data } = useRoiScripts()
+  const { data: settings } = useSettings()
+  const scripts = data?.scripts ?? []
+  const active = getPath(settings, 'data.generate.roi_script') === 'active'
+  const hint = active ? (
+    data?.active_tab ? (
+      <span data-testid="roi-active-tab">
+        Uses a snapshot of Vision tab <b>{data.active_tab_name}</b> taken at start. <Link href={`/vision/${data.active_tab}`}>Open in Vision</Link>
+      </span>
+    ) : (
+      <span data-testid="roi-active-tab">No active Vision tab. <Link href="/vision">Open Vision</Link></span>
+    )
+  ) : undefined
+  return <EnumRow path="data.generate.roi_script" label="ROI script" hint={hint} options={scripts.map((r) => ({ value: r.id, label: r.label }))} />
 }
 
 function Form({ mode }: { mode: Mode }) {
