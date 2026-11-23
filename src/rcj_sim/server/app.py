@@ -68,10 +68,11 @@ def create_app(
     web_dist: Path | None = None,
     file_roots: list[Path] | None = None,
     robot_ssh: Any = None,
+    robot_scp: Any = None,
 ) -> FastAPI:
     """Build the app around ``engine``. With ``manage_engine`` the app starts/stops it in its lifespan.
 
-    ``robot_ssh`` replaces the real ``ssh`` transport of the streamer actions (tests inject a fake).
+    ``robot_ssh`` replaces the real ``ssh`` transport of the streamer actions and ``robot_scp`` the ``scp`` transport of the deploy job (tests inject fakes).
     """
 
     # No state dir: settings stay in memory. No runs dir: a throwaway temp dir (never writes into the repo).
@@ -88,7 +89,7 @@ def create_app(
         return runs.create(r.kind, r.name or spec.title, config=r.config or spec.params, parents=r.parents, inputs=r.inputs)
 
     engine.jobs.run_factory = run_factory
-    robot = RobotService(engine, settings, ssh=robot_ssh)
+    robot = RobotService(engine, settings, ssh=robot_ssh, scp=robot_scp)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -151,6 +152,6 @@ def create_app(
     register_maze(app, engine, settings, state_dir, allowed_roots)
     register_runs(app, runs, lambda: engine.jobs.io_pool())
     register_eval(app, engine, runs)
-    register_robot(app, robot)
+    register_robot(app, robot, engine, runs, tabs)
     register_spa(app, web_dist if web_dist is not None else WEB_DIST)
     return app

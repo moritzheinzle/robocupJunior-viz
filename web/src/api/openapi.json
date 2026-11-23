@@ -1552,6 +1552,54 @@
         "title": "DeleteResult",
         "type": "object"
       },
+      "DeployRequest": {
+        "description": "``POST /api/robot/deploy``. The robot is always the host from ``robot.connection``; nothing here names a host or a path.",
+        "properties": {
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Model id as in the tester: a .onnx under models/ (or the runs dir), or `run:<train run id>`. Needed for target `model`.",
+            "title": "Model"
+          },
+          "tab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vision tab id whose graph is exported and compiled. Needed for target `vision`.",
+            "title": "Tab"
+          },
+          "targets": {
+            "description": "Run in the fixed order model, vision, calib_server.",
+            "items": {
+              "enum": [
+                "model",
+                "vision",
+                "calib_server"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "targets"
+        ],
+        "title": "DeployRequest",
+        "type": "object"
+      },
       "DetectionBox": {
         "properties": {
           "conf": {
@@ -12038,6 +12086,45 @@
           }
         },
         "summary": "Meta"
+      }
+    },
+    "/api/robot/deploy": {
+      "post": {
+        "description": "Deploy to the configured robot as ONE job (poll ``/api/jobs/{id}``, log at ``/api/jobs/{id}/log``) and record a\n``deploy`` run. Steps run in order model, vision, calib_server; the first failure stops the rest. Cancel with\n``POST /api/jobs/{id}/cancel``. 409: no host configured, or another SSH action (streamer or deploy) is running.\n404: unknown model/run/tab. 422: bad model reference (outside models/, traversal) or a missing model/tab.",
+        "operationId": "robot_deploy_api_robot_deploy_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeployRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Robot Deploy"
       }
     },
     "/api/robot/link/connect": {

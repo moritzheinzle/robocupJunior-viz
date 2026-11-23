@@ -17,6 +17,7 @@ from typing import Any
 from ..hardware.cm5_transport import PersistentHttpClient, resolve_ssh_host
 from ..hardware.robot_config import InvalidRobotConfig, LinkConfig, validate_host
 from ..hardware.robot_link import EndpointSnapshot, RobotLink
+from ..hardware.cm5_transport import scp_stream
 from ..hardware.streamer import (
     RES_PRESETS,
     SshTransport,
@@ -53,10 +54,14 @@ class RobotBusy(RuntimeError):
 
 
 class RobotService:
-    def __init__(self, engine: Any, settings: SettingsStore, *, ssh: SshTransport | None = None) -> None:
+    def __init__(
+        self, engine: Any, settings: SettingsStore, *, ssh: SshTransport | None = None, scp: Callable[..., Any] | None = None
+    ) -> None:
         self._engine = engine
         self._settings = settings
         self._ssh: SshTransport = ssh or ssh_batch
+        self._scp: Callable[..., Any] = scp or scp_stream
+        self._injected_ssh = ssh is not None
         self._cfg = self._link_config(settings.get())
         self._lock = threading.Lock()
         self._ssh_lock = threading.Lock()
@@ -112,6 +117,31 @@ class RobotService:
     def _on_frame(self, endpoint: str, jpeg: bytes, w: int, h: int, meta: dict[str, Any]) -> None:
         payload = RobotFrameMeta(**meta).model_dump_json().encode()
         self._engine.hub.push_jpeg(f"robot.{endpoint}", jpeg, w, h, payload)
+
+    # -- SSH busy lock (shared by streamer actions and the deploy job) -----------------------------
+
+    @property
+    def settings(self) -> SettingsStore:
+        return self._settings
+
+    def deploy_transports(self) -> tuple[Callable[..., Any], Callable[..., Any]]:
+        """``(ssh, scp)`` for deploy jobs: the injected fakes, else the streaming/cancellable real transports."""
+        from ..hardware.cm5_transport import ssh_stream
+
+        return (self._ssh if self._injected_ssh else ssh_stream), self._scp
+
+    def acquire_ssh(self) -> None:
+        """Take the SSH lock for a long action (released with :meth:`release_ssh`, possibly from another thread)."""
+        if not self._ssh_lock.acquire(blocking=False):
+            raise RobotBusy("another SSH action (streamer or deploy) is still running")
+        self._publish(None)
+
+    def release_ssh(self) -> None:
+        try:
+            self._ssh_lock.release()
+        except RuntimeError:
+            pass
+        self._publish(None)
 
     # -- SSH streamer actions ----------------------------------------------------------------
 

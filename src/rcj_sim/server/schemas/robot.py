@@ -104,3 +104,17 @@ class RobotFrameMeta(BaseModel):
     board: list[int] | None = None  # calib: [cols, rows] searched
     found: bool | None = None  # calib: checkerboard detected
     corners: list[list[float]] = Field(default_factory=list)  # calib: pixel coordinates of the inner corners
+
+
+DeployTarget = Literal["model", "vision", "calib_server"]
+
+
+class DeployRequest(BaseModel):
+    """``POST /api/robot/deploy``. The robot is always the host from ``robot.connection``; nothing here names a host or a path."""
+
+    targets: list[DeployTarget] = Field(min_length=1, description="Run in the fixed order model, vision, calib_server.")
+    model: str | None = Field(
+        default=None,
+        description="Model id as in the tester: a .onnx under models/ (or the runs dir), or `run:<train run id>`. Needed for target `model`.",
+    )
+    tab: str | None = Field(default=None, description="Vision tab id whose graph is exported and compiled. Needed for target `vision`.")
