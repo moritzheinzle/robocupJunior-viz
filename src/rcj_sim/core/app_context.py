@@ -268,6 +268,7 @@ class AppContext:
         maze_extent = max(maze.cols, maze.rows) * maze.settings.tile_size_m
         self.renderer = PBRRenderer(ctx, maze_extent_m=maze_extent)
         self.debug_lines = DebugLinesRenderer(ctx)
+        self.overlay_renderer = None  # created lazily by render.debug_overlay
         self.rig = DualFisheyeRig(ctx, cube_size=320, out_width=640, out_height=480)
         self.lighting = LightingSettings()
         self.fisheye = FisheyeParams()
@@ -509,5 +510,7 @@ class AppContext:
         release_studio_cache(self.ctx)
         self.materials.release()
         self.debug_lines.release()
+        if self.overlay_renderer is not None:
+            self.overlay_renderer.release()
         self.renderer.release()
         self.rig.release()

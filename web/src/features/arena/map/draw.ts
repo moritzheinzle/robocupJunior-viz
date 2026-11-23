@@ -1,6 +1,7 @@
 import { mazeLines, mazeTiles, victimTypes } from '../../../ds/data-colors'
 import type { ResolvedTheme } from '../../../ds/theme'
-import { DELTA, DIRS, WALL_BIT, type Dir, type MapModel, type MapTile } from './model'
+import { DELTA, DIRS, type Dir, type MapModel, type MapTile } from './model'
+import { classifyEdges, edgeId, tofRays, type SensorGroup } from './slam'
 
 /** Live data of the `arena.map` topic (subset used for drawing). */
 export interface MapOverlay {
@@ -14,6 +15,8 @@ export interface Pose {
   z: number
   yawDeg: number
   floor: number
+  /** ToF readings in metres keyed like `arena.state.tof` (front_left, ...). */
+  tof?: Record<string, number>
 }
 
 /** CSS colours of the host UI (read from tokens by the component) so the canvas follows the theme. */
@@ -44,6 +47,8 @@ export interface DrawOptions {
   palette: MapPalette
   floor: number
   showOverlay: boolean
+  /** Recent robot positions (world metres x, z and floor), oldest first. */
+  trail?: [number, number, number][]
 }
 
 export const MIN_SCALE = 8
@@ -102,7 +107,9 @@ export function drawMap(
 ): void {
   const { palette: pal, theme } = opt
   const lines = mazeLines[theme]
-  const lines0 = mazeLines.light
+  // Tiles keep the rule colours in both themes, so everything drawn on them uses the dark ink with a light outline.
+  const ink = mazeLines.light.wall
+  const paper = mazeLines.dark.wall
   const s = view.scale
   ctx.clearRect(0, 0, size.w, size.h)
   ctx.fillStyle = pal.bg
@@ -165,30 +172,30 @@ export function drawMap(
 
   const level = model.floors.find((f) => f.level === opt.floor)
 
-  // SLAM overlay under the walls: visited tiles get a neutral dark veil (tiles keep rule colours in both themes)
+  // SLAM overlay under the walls: unexplored tiles are dimmed, mapped tiles keep their full colours
+  const edges = opt.showOverlay && overlay && level ? classifyEdges(level.tiles, overlay.walls, overlay.visited, opt.floor) : []
+  const kindOf = new Map(edges.map((e) => [edgeId(e.col, e.row, e.dir), e.kind]))
   if (opt.showOverlay && overlay) {
-    ctx.fillStyle = lines0.wall
-    ctx.globalAlpha = 0.1
-    for (const [c, r, f] of overlay.visited) {
-      if (f !== opt.floor) continue
-      const [x, y] = tileToScreen(view, c, r)
+    const seen = new Set(overlay.visited.filter((v) => v[2] === opt.floor).map((v) => `${v[0]},${v[1]}`))
+    ctx.fillStyle = pal.bg
+    ctx.globalAlpha = 0.5
+    for (const t of level?.tiles ?? []) {
+      if (t.void || seen.has(`${t.col},${t.row}`)) continue
+      const [x, y] = tileToScreen(view, t.col, t.row)
       ctx.fillRect(x, y, s, s)
     }
     ctx.globalAlpha = 1
-    // ToF-mapped walls: a neutral grey halo that the solid walls are drawn over
-    ctx.strokeStyle = pal.muted
-    ctx.globalAlpha = 0.6
+    // mapped walls: a soft halo under the solid wall
+    ctx.strokeStyle = ink
+    ctx.globalAlpha = 0.14
     ctx.lineCap = 'round'
     ctx.lineWidth = Math.max(5, s * 0.14)
     ctx.beginPath()
-    for (const [c, r, f, mask] of overlay.walls) {
-      if (f !== opt.floor) continue
-      for (const d of DIRS) {
-        if (!(mask & WALL_BIT[d])) continue
-        const [x0, y0, x1, y1] = wallSegment(view, c, r, d)
-        ctx.moveTo(x0, y0)
-        ctx.lineTo(x1, y1)
-      }
+    for (const e of edges) {
+      if (e.kind !== 'mapped') continue
+      const [x0, y0, x1, y1] = wallSegment(view, e.col, e.row, e.dir)
+      ctx.moveTo(x0, y0)
+      ctx.lineTo(x1, y1)
     }
     ctx.stroke()
     ctx.globalAlpha = 1
@@ -214,7 +221,10 @@ export function drawMap(
   // Tiles keep the rule colours in both themes, so walls are always dark with a light outline (visible on tiles and background).
   ctx.lineCap = 'round'
   const wallW = Math.max(1.5, s * 0.06)
-  ctx.beginPath()
+  type Seg = [number, number, number, number]
+  const solid: Seg[] = []
+  const faint: Seg[] = []
+  const missed: Seg[] = []
   const byPos = new Map<string, MapTile>()
   for (const t of level?.tiles ?? []) byPos.set(key(t.col, t.row, 0), t)
   for (const t of level?.tiles ?? []) {
@@ -226,16 +236,47 @@ export function drawMap(
         if (n?.walls[d === 'S' ? 'N' : 'W']) continue // neighbour draws it
       }
       const [x0, y0, x1, y1] = wallSegment(view, t.col, t.row, d)
+      const kind = opt.showOverlay && overlay ? (kindOf.get(edgeId(t.col, t.row, d)) ?? 'unknown') : 'mapped'
+      const path = kind === 'missed' ? missed : kind === 'unknown' ? faint : solid
+      path.push([x0, y0, x1, y1])
+    }
+  }
+  const strokeWalls = (segs: Seg[], alpha: number, dash: number[]) => {
+    if (!segs.length) return
+    ctx.beginPath()
+    for (const [x0, y0, x1, y1] of segs) {
       ctx.moveTo(x0, y0)
       ctx.lineTo(x1, y1)
     }
+    ctx.globalAlpha = alpha
+    ctx.setLineDash(dash)
+    ctx.strokeStyle = mazeLines.dark.wall
+    ctx.lineWidth = wallW + 2
+    ctx.stroke()
+    ctx.strokeStyle = mazeLines.light.wall
+    ctx.lineWidth = wallW
+    ctx.stroke()
+    ctx.setLineDash([])
+    ctx.globalAlpha = 1
   }
-  ctx.strokeStyle = mazeLines.dark.wall
-  ctx.lineWidth = wallW + 2
-  ctx.stroke()
-  ctx.strokeStyle = mazeLines.light.wall
-  ctx.lineWidth = wallW
-  ctx.stroke()
+  strokeWalls(solid, 1, [])
+  strokeWalls(faint, 0.4, [])
+  if (edges.length) {
+    strokeWalls(missed, 1, [Math.max(4, s * 0.14), Math.max(3, s * 0.08)])
+    // false walls: found by the sensors but not real, dotted
+    ctx.strokeStyle = ink
+    ctx.lineWidth = Math.max(2, s * 0.05)
+    ctx.setLineDash([1, Math.max(4, s * 0.08)])
+    ctx.beginPath()
+    for (const e of edges) {
+      if (e.kind !== 'false') continue
+      const [x0, y0, x1, y1] = wallSegment(view, e.col, e.row, e.dir)
+      ctx.moveTo(x0, y0)
+      ctx.lineTo(x1, y1)
+    }
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
 
   // victims from the maze (small ticks on the wall)
   for (const t of level?.tiles ?? []) {
@@ -274,31 +315,133 @@ export function drawMap(
   // start marker
   if (model.start.floor === opt.floor) {
     const [x, y] = tileToScreen(view, model.start.col, model.start.row)
-    ctx.strokeStyle = pal.text
+    ctx.strokeStyle = ink
     ctx.lineWidth = 1.5
     ctx.setLineDash([3, 3])
     ctx.strokeRect(x + s * 0.12, y + s * 0.12, s * 0.76, s * 0.76)
     ctx.setLineDash([])
   }
 
-  // robot
+  const onFloor = pose?.floor === opt.floor
+  // path trail: a smooth line whose tail fades out
+  if (opt.showOverlay && opt.trail && opt.trail.length > 1) drawTrail(ctx, view, model.tileSizeM, opt.trail, opt.floor, ink)
+  if (opt.showOverlay && pose?.tof && onFloor) drawTof(ctx, view, model.tileSizeM, pose, pal, ink)
+
+  // robot: body disc, a bold heading wedge, two chevrons ahead and the faint view cones of the side cameras
   if (pose) {
     const [px, py] = worldToScreen(view, model.tileSizeM, pose.x, pose.z)
     const a = (pose.yawDeg * Math.PI) / 180
-    const fx = Math.sin(a)
-    const fy = Math.cos(a)
-    const r = Math.max(6, s * 0.2)
-    ctx.globalAlpha = pose.floor === opt.floor ? 1 : 0.35
-    ctx.fillStyle = pal.text
-    ctx.strokeStyle = pal.bg
+    const r = Math.max(7, s * 0.22)
+    const base = onFloor ? 1 : 0.35
+    ctx.save()
+    ctx.translate(px, py)
+    // local +y points forward (screen: x = sin(yaw), y = cos(yaw))
+    ctx.rotate(-a)
+    ctx.lineJoin = 'round'
+    ctx.lineCap = 'round'
+    ctx.fillStyle = ink
+    for (const side of [-1, 1]) {
+      ctx.globalAlpha = base * 0.07
+      ctx.beginPath()
+      ctx.moveTo(0, 0)
+      ctx.arc(0, 0, r * 4.2, Math.PI / 2 + side * Math.PI / 2 - 1.2, Math.PI / 2 + side * Math.PI / 2 + 1.2)
+      ctx.closePath()
+      ctx.fill()
+    }
+    ctx.strokeStyle = ink
+    ctx.lineWidth = Math.max(2, r * 0.22)
+    for (const [d, al] of [[2.15, 0.85], [2.8, 0.45]] as const) {
+      ctx.globalAlpha = base * al
+      ctx.beginPath()
+      ctx.moveTo(-r * 0.55, d * r - r * 0.55)
+      ctx.lineTo(0, d * r)
+      ctx.lineTo(r * 0.55, d * r - r * 0.55)
+      ctx.stroke()
+    }
+    ctx.globalAlpha = base
+    ctx.fillStyle = ink
+    ctx.strokeStyle = paper
     ctx.lineWidth = 1.5
     ctx.beginPath()
-    ctx.moveTo(px + fx * r * 1.3, py + fy * r * 1.3)
-    ctx.lineTo(px - fx * r * 0.9 - fy * r * 0.85, py - fy * r * 0.9 + fx * r * 0.85)
-    ctx.lineTo(px - fx * r * 0.9 + fy * r * 0.85, py - fy * r * 0.9 - fx * r * 0.85)
-    ctx.closePath()
+    ctx.arc(0, 0, r, 0, Math.PI * 2)
     ctx.fill()
     ctx.stroke()
+    ctx.fillStyle = paper
+    ctx.beginPath()
+    ctx.moveTo(0, r * 0.72)
+    ctx.lineTo(-r * 0.5, -r * 0.35)
+    ctx.lineTo(r * 0.5, -r * 0.35)
+    ctx.closePath()
+    ctx.fill()
+    ctx.restore()
+    ctx.globalAlpha = 1
+  }
+}
+
+/** Fading path trail: older segments are fainter and thinner. */
+function drawTrail(ctx: CanvasRenderingContext2D, v: View, tileM: number, trail: [number, number, number][], floor: number, color: string): void {
+  const pts = trail.filter((p) => p[2] === floor).map((p) => worldToScreen(v, tileM, p[0], p[1]))
+  if (pts.length < 2) return
+  ctx.strokeStyle = color
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  const n = pts.length
+  const step = Math.max(1, Math.floor(n / 80)) // at most ~80 strokes, each a run of segments
+  for (let i = 0; i < n - 1; i += step) {
+    const t = (i + step) / n
+    ctx.globalAlpha = 0.08 + 0.65 * t * t
+    ctx.lineWidth = 1.5 + 2.5 * t
+    ctx.beginPath()
+    ctx.moveTo(pts[i][0], pts[i][1])
+    const end = Math.min(n - 1, i + step)
+    for (let k = i + 1; k <= end; k++) ctx.lineTo(pts[k][0], pts[k][1])
+    ctx.stroke()
+  }
+  ctx.globalAlpha = 1
+}
+
+/** Dash patterns tell the sensor groups apart without colour; readings under the safety threshold use the danger colour. */
+const GROUP_DASH: Record<SensorGroup, number[]> = { front: [], left: [7, 3], right: [2, 3], back: [1, 4] }
+
+function drawTof(ctx: CanvasRenderingContext2D, v: View, tileM: number, pose: Pose, pal: MapPalette, ink: string): void {
+  ctx.lineCap = 'round'
+  for (const ray of tofRays(pose.x, pose.z, pose.yawDeg, pose.tof ?? {})) {
+    const [x0, y0] = worldToScreen(v, tileM, ray.x0, ray.z0)
+    const [x1, y1] = worldToScreen(v, tileM, ray.x1, ray.z1)
+    const col = ray.warn ? pal.danger : ink
+    ctx.strokeStyle = col
+    ctx.lineWidth = ray.warn ? 2.5 : 1.75
+    ctx.setLineDash(GROUP_DASH[ray.group])
+    // fade along the length: four pieces with falling alpha
+    const FADE = [0.85, 0.6, 0.4, 0.22]
+    for (let i = 0; i < FADE.length; i++) {
+      const t0 = i / FADE.length
+      const t1 = (i + 1) / FADE.length
+      ctx.globalAlpha = FADE[i]
+      ctx.beginPath()
+      ctx.moveTo(x0 + (x1 - x0) * t0, y0 + (y1 - y0) * t0)
+      ctx.lineTo(x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1)
+      ctx.stroke()
+    }
+    ctx.setLineDash([])
+    // hit marker: filled dot with a soft ring; no-hit beams end in a small open dot
+    if (ray.hit) {
+      ctx.fillStyle = col
+      ctx.globalAlpha = 0.2
+      ctx.beginPath()
+      ctx.arc(x1, y1, ray.warn ? 7 : 5.5, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = 1
+      ctx.beginPath()
+      ctx.arc(x1, y1, ray.warn ? 3.2 : 2.4, 0, Math.PI * 2)
+      ctx.fill()
+    } else {
+      ctx.globalAlpha = 0.4
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.arc(x1, y1, 2, 0, Math.PI * 2)
+      ctx.stroke()
+    }
     ctx.globalAlpha = 1
   }
 }

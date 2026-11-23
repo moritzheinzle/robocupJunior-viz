@@ -7,6 +7,7 @@ import { IconButton, Segmented, useTheme } from '../../../ds'
 import { useTopic } from '../../../ws/topics'
 import { drawMap, fitView, readMapPalette, zoomAt, type View } from './draw'
 import { buildMapModel, floorAtHeight, type MazeDoc } from './model'
+import { pushTrail } from './slam'
 import s from './MapView.module.css'
 
 type ArenaMap = components['schemas']['ArenaMap']
@@ -16,6 +17,7 @@ type ArenaState = components['schemas']['ArenaState']
 export function MapView({ showOverlay = true }: { showOverlay?: boolean }) {
   const map = useTopic<ArenaMap>('arena.map')
   const pose = useTopic<ArenaState, ArenaState['pose'] | undefined>('arena.state', (st) => st?.pose)
+  const tof = useTopic<ArenaState, ArenaState['tof'] | undefined>('arena.state', (st) => st?.tof)
   const theme = useTheme()
   const rev = map?.maze_rev ?? 0
   const { data: doc } = useQuery({
@@ -62,6 +64,14 @@ export function MapView({ showOverlay = true }: { showOverlay?: boolean }) {
   }, [model, size.w, size.h])
 
   const robotFloor = model && pose ? floorAtHeight(model, pose.y) : 0
+
+  // path trail built from the pose stream; a new maze or a cleared map (no visited tiles) starts it over
+  const [trail, setTrail] = useState<[number, number, number][]>([])
+  const cleared = (map?.visited.length ?? 0) === 0
+  useEffect(() => setTrail([]), [rev, cleared])
+  useEffect(() => {
+    if (pose) setTrail((t) => pushTrail(t, pose.x, pose.z, robotFloor))
+  }, [pose, robotFloor])
   // an out-of-range floor selection (new maze) falls back to the ground floor
   const activeFloor = model?.floors.some((f) => f.level === floor) ? floor : 0
 
@@ -82,11 +92,11 @@ export function MapView({ showOverlay = true }: { showOverlay?: boolean }) {
       view,
       size,
       map ?? null,
-      pose ? { x: pose.x, z: pose.z, yawDeg: pose.yaw_deg, floor: robotFloor } : null,
-      { theme, palette: readMapPalette(root.current!), floor: activeFloor, showOverlay },
+      pose ? { x: pose.x, z: pose.z, yawDeg: pose.yaw_deg, floor: robotFloor, tof: tof ?? undefined } : null,
+      { theme, palette: readMapPalette(root.current!), floor: activeFloor, showOverlay, trail },
     )
     setReady(true)
-  }, [model, view, size, map, pose, theme, robotFloor, activeFloor, showOverlay])
+  }, [model, view, size, map, pose, tof, trail, theme, robotFloor, activeFloor, showOverlay])
 
   // pan with a drag, zoom with the wheel (non-passive so the page does not scroll)
   useEffect(() => {

@@ -600,6 +600,7 @@ class RobotController:
     discovered_walls: dict[tuple[int, int, int], set[str]] = field(default_factory=dict, init=False)
     discovered_open: dict[tuple[int, int, int], set[str]] = field(default_factory=dict, init=False)
     mapped_victims: list[dict] = field(default_factory=list, init=False)
+    path_trail: deque[tuple[float, float, float]] = field(default_factory=lambda: deque(maxlen=900), init=False)
     _nav_target_tile: tuple[int, int, int] | None = field(default=None, init=False)
     _nav_path: list[tuple[int, int, int]] = field(default_factory=list, init=False)
     _prev_tile: tuple[int, int, int] | None = field(default=None, init=False)
@@ -637,6 +638,7 @@ class RobotController:
         self.discovered_walls.clear()
         self.discovered_open.clear()
         self.mapped_victims.clear()
+        self.path_trail.clear()
         self.returning_to_start = False
         self.run_finished = False
         self._nav_target_tile = None
@@ -746,6 +748,9 @@ class RobotController:
         self.pitch_rad = -math.atan2(y_ahead - y_behind, 0.08)
         if self.mapping_enabled:
             self._update_map()
+            tr = self.path_trail
+            if not tr or (self.x - tr[-1][0]) ** 2 + (self.z - tr[-1][2]) ** 2 > 0.025**2:
+                tr.append((self.x, self.y, self.z))
         if self.auto_explore and (self._last_replay_t < 0.0 or self._sim_time - self._last_replay_t >= 0.15):
             if len(self.replay_frames) < 2500:
                 self._last_replay_t = self._sim_time
@@ -983,6 +988,7 @@ class RobotController:
         self.discovered_walls.clear()
         self.discovered_open.clear()
         self.mapped_victims.clear()
+        self.path_trail.clear()
         self.returning_to_start = False
         self.run_finished = False
         self._nav_target_tile = None
