@@ -20,6 +20,7 @@ from typing import Any, TypeVar
 import moderngl
 
 from ..core.app_context import AppContext
+from ..core.live_api import LiveRunState
 from ..core.maze_schema import load_maze
 from ..core.sim_tick import step_sim
 from .arena_streams import ARENA_SPECS, STREAM_CAM_L, STREAM_CAM_R, STREAM_MAIN, ArenaStreams
@@ -186,6 +187,9 @@ class Engine:
         self.replay_idx = 0
         self.sim_speed = 1.0
         self.tick_count = 0
+        # Live HTTP API state (``--live-api``). HTTP handlers only write it (under its lock); the engine thread reads it.
+        self.live_state: LiveRunState | None = None
+        self._live_pose_seq = 0
 
         self._wake = threading.Event()
         self.input._wake = self._wake
@@ -416,7 +420,15 @@ class Engine:
                 orb.target[0] -= (snap.pan_dx * math.cos(orb.yaw) + snap.pan_dy * math.sin(orb.yaw)) * pan_scale
                 orb.target[2] -= (-snap.pan_dx * math.sin(orb.yaw) + snap.pan_dy * math.cos(orb.yaw)) * pan_scale
 
-            animating = robot.auto_explore or snap.keys_held or self.replay_playing or robot.victim_signal.signaling
+            live = self.live_state
+            pose_new = False
+            if live is not None:
+                seq = live.pose_seq
+                pose_new = seq != self._live_pose_seq and not robot.auto_explore
+                self._live_pose_seq = seq
+            animating = (
+                robot.auto_explore or snap.keys_held or self.replay_playing or robot.victim_signal.signaling or pose_new
+            )
             if animating:
                 try:
                     res = step_sim(
@@ -424,10 +436,11 @@ class Engine:
                         dt,
                         snap.fwd,
                         snap.turn,
-                        need_sim=robot.auto_explore or robot.victim_signal.signaling,
+                        need_sim=robot.auto_explore or robot.victim_signal.signaling or pose_new,
                         replay_playing=self.replay_playing,
                         replay_idx=self.replay_idx,
                         sim_speed=self.sim_speed,
+                        ext_pose_fn=live.get_pose_copy if live is not None else None,
                     )
                     self.replay_playing = res.replay_playing
                     self.replay_idx = res.replay_idx

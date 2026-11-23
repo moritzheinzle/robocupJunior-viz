@@ -16,6 +16,7 @@ from .. import __version__
 from .engine import ROOT_DIR, Engine
 from .jobs import JobInfo, JobSpec
 from .jobs_api import register_jobs
+from .live_api_service import DEFAULT_LIVE_API_PORT, LiveApiService
 from .robot_api import register_robot
 from .robot_service import RobotService
 from .runs import RunStore
@@ -63,6 +64,7 @@ def create_app(
     state_dir: Path | None = None,
     runs_dir: Path | None = None,
     live_api: bool = False,
+    live_api_port: int = DEFAULT_LIVE_API_PORT,
     token: str | None = None,
     dev: bool = False,
     web_dist: Path | None = None,
@@ -94,13 +96,19 @@ def create_app(
     calib_root = state_dir / "calib_boards" if state_dir else None  # None: a throwaway temp dir
     robot = RobotService(engine, settings, ssh=robot_ssh, scp=robot_scp, http_factory=robot_http, calib_root=calib_root)
 
+    live = LiveApiService(engine, port=live_api_port) if live_api else None
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if manage_engine and not engine.running:
             engine.start()
+        if live is not None:
+            live.start()  # a bind failure is logged and reported in ``live.error``; the web server keeps running
         try:
             yield
         finally:
+            if live is not None:
+                live.stop()  # before the engine stops: no handler outlives the loop it feeds
             robot.close()  # pollers first: they push into the engine's stream hub
             if manage_engine:
                 engine.stop()
@@ -114,8 +122,9 @@ def create_app(
     app.state.settings = settings
     app.state.runs = runs
     app.state.robot = robot
-    # TODO(P0.x): --live-api exposes the legacy HTTP API and --token guards the server; no-ops for now.
+    # TODO(P0.x): --token guards the server; no-op for now.
     app.state.live_api = live_api
+    app.state.live_api_service = live
     app.state.token = token
 
     @app.get("/api/meta", response_model=Meta)
