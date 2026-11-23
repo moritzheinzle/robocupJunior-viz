@@ -21,3 +21,7 @@
   min-height: 0;
   overflow: auto;
 }
+
+.loading {
+  flex: 1;
+}

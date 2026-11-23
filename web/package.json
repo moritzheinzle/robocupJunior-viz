@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "test": "vitest run",
     "check": "tsc -b && oxlint && vitest run",
-    "gen:api": "uv run python -m rcj_sim.server.export_openapi src/api/openapi.json && openapi-typescript src/api/openapi.json -o src/api/schema.d.ts",
+    "gen:api": "uv run python -m rcj_sim.server.export_openapi src/api/openapi.json && openapi-typescript src/api/openapi.json -o src/api/schema.d.ts && node scripts/slice-schema.mjs",
     "preview": "vite preview",
     "shots": "node e2e/shots.mjs",
     "e2e": "tsc -b && vite build && playwright test"
