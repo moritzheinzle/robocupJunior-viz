@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from .. import __version__
 from .engine import ROOT_DIR, Engine
@@ -117,6 +118,12 @@ def create_app(
             tabs.close()
 
     app = FastAPI(title="rcj-sim-web", version=__version__, lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     app.state.engine = engine
     app.state.state_dir = state_dir
     app.state.runs_dir = runs_dir

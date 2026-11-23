@@ -21,7 +21,8 @@ import { useDrive } from '../features/drive/driveStore'
 import { getStoredBackendUrl, normalizeBackendUrl, setStoredBackendUrl } from '../lib/serverConfig'
 import { useUi } from './uiStore'
 
-const HEADLESS_CMD = 'uv run rcj-sim --no-browser --gl egl --host 127.0.0.1 --port 8000'
+const LINUX_CMD = 'uv run rcj-sim --no-browser --gl egl --host 127.0.0.1 --port 8000'
+const WINDOWS_CMD = 'uv run rcj-sim --no-browser --gl glfw --host 0.0.0.0 --port 8000'
 const TUNNEL_CMD = 'ssh -L 8000:127.0.0.1:8000 user@server'
 
 /** App-level settings: theme + backend server connection & deployment info. */
@@ -148,12 +149,20 @@ export function SettingsDialog() {
         </Section>
 
         <Section title="Headless Server Deploy">
-          <PropRow label="Server (EGL)">
+          <PropRow label="Linux (EGL)">
             <Stack row gap={2} align="center">
               <code style={{ flex: 1, fontSize: 'var(--text-xs)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {HEADLESS_CMD}
+                {LINUX_CMD}
               </code>
-              <Button size="sm" icon={<Copy />} onClick={() => void copyText(HEADLESS_CMD, 'server command')} />
+              <Button size="sm" icon={<Copy />} onClick={() => void copyText(LINUX_CMD, 'Linux command')} />
+            </Stack>
+          </PropRow>
+          <PropRow label="Windows (GLFW)">
+            <Stack row gap={2} align="center">
+              <code style={{ flex: 1, fontSize: 'var(--text-xs)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {WINDOWS_CMD}
+              </code>
+              <Button size="sm" icon={<Copy />} onClick={() => void copyText(WINDOWS_CMD, 'Windows command')} />
             </Stack>
           </PropRow>
           <PropRow label="SSH Tunnel">

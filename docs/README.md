@@ -67,6 +67,26 @@ Historical design and migration documents from the pre-web era and epic `#10` (`
 
 ---
 
+## Windows Gaming PC Deployment (Max FPS)
+
+You can run the backend on a Windows PC with a discrete NVIDIA/AMD GPU using the hidden GLFW OpenGL context (`--gl glfw`, no EGL required):
+
+```powershell
+# 1. Install dependencies & build the web bundle
+uv sync
+npm --prefix web ci
+npm --prefix web run build
+
+# 2. Launch with native GPU OpenGL (use -Lan to expose on your local network)
+.\scripts\start-windows.ps1 -Lan -Port 8000
+```
+
+- **Connect directly on LAN:** Open `http://<windows-pc-ip>:8000` in your browser, or set **Backend URL** in **Settings** (`http://<windows-pc-ip>:8000`).
+- **Connect via SSH tunnel (recommended on untrusted networks):** Run `.\scripts\start-windows.ps1` (binds `127.0.0.1`) and forward from your laptop with `ssh -L 8000:127.0.0.1:8000 <user>@<windows-pc>`.
+- **Max JPEG encode speed:** Install `libjpeg-turbo` (`turbojpeg.dll` on `PATH`) so `PyTurboJPEG` is used instead of the OpenCV JPEG fallback; verify the active GPU in **Settings → Backend Server → GPU Renderer** (and frame timings in the bottom status bar).
+
+---
+
 ## Open TODOs & Roadmap Overview
 
 ### Open GitHub Issues
