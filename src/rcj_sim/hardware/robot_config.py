@@ -66,6 +66,19 @@ def remote_path(path: str) -> str:
     return shlex.quote(p)
 
 
+def scp_dest(path: str) -> str:
+    """Destination path for ``scp host:<dest>``: relative to the remote home for ``~/x`` (scp has no ``$HOME``), else as is.
+
+    The validated character set needs no quoting for either the legacy (shell) or the SFTP scp protocol.
+    """
+    p = validate_remote_dir(path)
+    if p == "~":
+        return "."
+    if p.startswith("~/"):
+        return p[2:].rstrip("/") or "."
+    return p.rstrip("/") or "/"
+
+
 @dataclass(frozen=True)
 class LinkConfig:
     """Snapshot of ``robot.connection`` (+ calibration board) that the pollers read; never carries UI state."""

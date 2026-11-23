@@ -7,6 +7,9 @@ import json
 from pathlib import Path
 import subprocess
 import threading
+import time
+from collections import deque
+from collections.abc import Callable
 from typing import Any
 
 
@@ -211,3 +214,100 @@ def scp_files(
         timeout=timeout,
         check=check,
     )
+
+
+CANCEL_GRACE_S = 2.0
+MAX_LINE_CHARS = 2000
+TAIL_LINES = 40
+
+
+def run_streaming(
+    argv: list[str],
+    *,
+    timeout: float,
+    on_line: Callable[[str], None] | None = None,
+    cancel: threading.Event | None = None,
+    poll_s: float = 0.05,
+) -> subprocess.CompletedProcess[str]:
+    """Run ``argv`` (stdout+stderr merged) and hand every output line to ``on_line`` as it arrives.
+
+    Memory is bounded: lines are cut at :data:`MAX_LINE_CHARS` and only the last :data:`TAIL_LINES` are kept for the
+    returned ``stdout``. When ``cancel`` is set the process is terminated (killed after :data:`CANCEL_GRACE_S`) and the
+    call returns with a negative return code. Raises :class:`subprocess.TimeoutExpired` after ``timeout`` seconds.
+    """
+    proc = subprocess.Popen(
+        argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1
+    )
+    tail: deque[str] = deque(maxlen=TAIL_LINES)
+
+    def pump() -> None:
+        assert proc.stdout is not None
+        for raw in proc.stdout:
+            line = raw.rstrip("\r\n")[:MAX_LINE_CHARS]
+            tail.append(line)
+            if on_line is not None:
+                try:
+                    on_line(line)
+                except Exception:  # noqa: BLE001 - a broken logger must not kill the transfer
+                    pass
+
+    reader = threading.Thread(target=pump, name="stream-reader", daemon=True)
+    reader.start()
+    deadline = time.monotonic() + timeout
+    try:
+        while True:
+            try:
+                proc.wait(timeout=poll_s)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+            if cancel is not None and cancel.is_set():
+                proc.terminate()
+                try:
+                    proc.wait(timeout=CANCEL_GRACE_S)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+                break
+            if time.monotonic() >= deadline:
+                proc.kill()
+                proc.wait()
+                reader.join(1.0)
+                raise subprocess.TimeoutExpired(argv, timeout, output="\n".join(tail))
+    except BaseException:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        raise
+    reader.join(2.0)
+    return subprocess.CompletedProcess(argv, proc.returncode, "\n".join(tail), "")
+
+
+def ssh_stream(
+    target: str,
+    remote_cmd: str,
+    *,
+    timeout: float = 15.0,
+    on_line: Callable[[str], None] | None = None,
+    cancel: threading.Event | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """The real deploy transport for ssh: never prompts, streams output, honours ``cancel``."""
+    argv = ["ssh", "-o", "ConnectTimeout=5", "-o", "BatchMode=yes", "--", target.strip(), remote_cmd]
+    return run_streaming(argv, timeout=timeout, on_line=on_line, cancel=cancel)
+
+
+def scp_stream(
+    target: str,
+    local_paths: list[Path | str],
+    remote_dest: str,
+    *,
+    timeout: float = 30.0,
+    on_line: Callable[[str], None] | None = None,
+    cancel: threading.Event | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """The real deploy transport for scp (``remote_dest`` is relative to the remote home or absolute)."""
+    argv = [
+        "scp", "-o", "ConnectTimeout=5", "-o", "BatchMode=yes", "--",
+        *[str(p) for p in local_paths], f"{target.strip()}:{remote_dest}",
+    ]
+    return run_streaming(argv, timeout=timeout, on_line=on_line, cancel=cancel)
