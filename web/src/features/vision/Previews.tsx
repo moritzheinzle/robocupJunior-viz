@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Segmented } from '../../ds'
+import { Button, Segmented } from '../../ds'
 import { StreamCanvas } from '../stream/StreamCanvas'
 import { useEditor, useSources } from './api'
+import { useCanvasUi } from './canvasUi'
 import { asVisionMeta, pushMeta, roiBoxes, useVisionMeta } from './meta'
 import s from './Vision.module.css'
 
@@ -62,16 +63,21 @@ function SourceVeil({ state, reason }: { state: string; reason: string }) {
 /** Source picture and pipeline output (or the inspected node) of the open tab, with ROI boxes drawn client side. */
 export function Previews() {
   const tab = useEditor((e) => e.tab)
+  const inspect = useEditor((e) => e.inspect)
+  const graph = useEditor((e) => e.graph)
+  const autoInspect = useCanvasUi((c) => c.autoInspect)
   const [which, setWhich] = useState<Which>('out')
   const { data: sources = [] } = useSources()
   if (!tab) return null
+  const inspectedNode = inspect != null ? graph.nodes.find((n) => n.id === inspect) : undefined
   const info = sources.find((x) => x.key === tab.source.kind)
   const state = info?.state ?? (tab.sourceStatus ? 'unavailable' : 'live')
   const reason = info ? [info.reason, info.next_step].filter(Boolean).join(' ') : tab.sourceStatus
   const dual = DUAL.has(tab.source.kind) ? ' (left | right)' : ''
+  const outLabel = inspectedNode ? `Substep: ${inspectedNode.title ?? inspectedNode.op}` : `Output${dual}`
   const out = (
     <StreamCanvas key={tab.streamOut} streamKey={tab.streamOut} className={s.preview} fit="contain" overlay={(m, size) => <RoiOverlay meta={m} size={size} />} onFrame={(f) => pushMeta(f.meta)}>
-      <span className={s.previewLabel}>Output{dual}</span>
+      <span className={s.previewLabel}>{outLabel}</span>
       <SourceVeil state={state} reason={reason} />
     </StreamCanvas>
   )
@@ -94,6 +100,19 @@ export function Previews() {
             { value: 'both', label: 'Both' },
           ]}
         />
+        <Button
+          size="sm"
+          variant={autoInspect ? 'primary' : 'ghost'}
+          onClick={() => useCanvasUi.getState().setAutoInspect(!autoInspect)}
+          title="Automatically preview the clicked node's substep output"
+        >
+          Click = Preview
+        </Button>
+        {inspect != null && (
+          <Button size="sm" variant="ghost" onClick={() => useEditor.getState().setInspect(null)}>
+            Final output
+          </Button>
+        )}
         {state === 'live' ? <Stats /> : <div className={s.stats} />}
       </div>
       <div className={which === 'both' ? s.previewBoth : s.previewOne}>

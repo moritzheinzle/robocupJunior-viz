@@ -25,11 +25,21 @@ function Pin({ pin, side }: { pin: GPin; side: 'in' | 'out' }) {
 
 function Timing({ id }: { id: number }) {
   const ms = useVisionMeta((m) => m.ms[id])
-  if (ms == null) return null
+  const info = useVisionMeta((m) => m.info[id])
+  if (ms == null && !info) return null
   return (
-    <span className={cx(s.nodeMs, 'tnum')} title="Evaluation time of this node">
-      {ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms
-    </span>
+    <>
+      {info && (
+        <span className={s.tag} title={info}>
+          {info}
+        </span>
+      )}
+      {ms != null && (
+        <span className={cx(s.nodeMs, 'tnum')} title="Evaluation time of this node">
+          {ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms
+        </span>
+      )}
+    </>
   )
 }
 

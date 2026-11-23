@@ -86,7 +86,14 @@ function Flow() {
     }
     if (newDims) setDims(newDims)
     if (Object.keys(moved).length) ed.move(moved)
-    if (sel) ed.select([...sel])
+    if (sel) {
+      const ids = [...sel]
+      ed.select(ids)
+      if (useCanvasUi.getState().autoInspect) {
+        if (ids.length === 1) ed.setInspect(ids[0])
+        else if (ids.length === 0) ed.setInspect(null)
+      }
+    }
   }
 
   const onEdgesChange = (changes: EdgeChange[]) => {

@@ -6,6 +6,8 @@ interface MetaState {
   meta: VisionFrameMeta | null
   /** node id -> ms */
   ms: Record<number, number>
+  /** node id -> last_info */
+  info: Record<number, string>
   set: (m: VisionFrameMeta | null) => void
 }
 
@@ -22,11 +24,16 @@ let timer: ReturnType<typeof setTimeout> | undefined
 export const useVisionMeta = create<MetaState>((set) => ({
   meta: null,
   ms: {},
+  info: {},
   set(m) {
     clearTimeout(timer)
     pending = null
     last = 0
-    set({ meta: m, ms: m ? Object.fromEntries(m.nodes.map((n) => [n.id, n.ms])) : {} })
+    set({
+      meta: m,
+      ms: m ? Object.fromEntries(m.nodes.map((n) => [n.id, n.ms])) : {},
+      info: m ? Object.fromEntries(m.nodes.filter((n) => n.info).map((n) => [n.id, n.info])) : {},
+    })
   },
 }))
 
@@ -36,7 +43,11 @@ export function pushMeta(raw: unknown): void {
   const now = performance.now()
   const apply = (v: VisionFrameMeta) => {
     last = performance.now()
-    useVisionMeta.setState({ meta: v, ms: Object.fromEntries(v.nodes.map((n) => [n.id, n.ms])) })
+    useVisionMeta.setState({
+      meta: v,
+      ms: Object.fromEntries(v.nodes.map((n) => [n.id, n.ms])),
+      info: Object.fromEntries(v.nodes.filter((n) => n.info).map((n) => [n.id, n.info])),
+    })
   }
   if (now - last >= 200) apply(m)
   else {
