@@ -63,6 +63,8 @@ def iter_export_32x32_dataset(
     group_unknown: bool = False,
     append: bool = False,
     size: int = 32,
+    iou_min: float = 0.30,
+    roi_pad_px: int = 0,
 ):
     """Incrementally render and export N labeled 32x32 or 64x64 samples, yielding progress tuples."""
     size = max(16, int(size))
@@ -234,8 +236,34 @@ def iter_export_32x32_dataset(
                 iou = 1.0
                 gt_valid += 1
             else:
-                out_bgr = graph.evaluate(src_bgr)
-                gray = cv2.cvtColor(out_bgr, cv2.COLOR_BGR2GRAY) if out_bgr.ndim == 3 else out_bgr
+                out_bgr = graph.evaluate(src_bgr, collect_previews=False, collect_roi_crops=True)
+                roi_entry = graph.last_rois[0] if graph.last_rois else None
+                if roi_mode == 0 and gt_box is not None and graph.last_rois:
+                    best_entry = max(
+                        graph.last_rois,
+                        key=lambda r: bbox_iou(r["bbox"], gt_box) if r.get("bbox") is not None else 0.0,
+                    )
+                    roi_entry = best_entry
+
+                # Prefer the cropped ROI patch (instead of full 640x480 out_bgr when pipeline ends in a full-frame node)
+                roi_crop = roi_entry.get("crop") if isinstance(roi_entry, dict) else None
+                if roi_crop is not None and getattr(roi_crop, "size", 0) > 0:
+                    crop_src = roi_crop
+                elif max(out_bgr.shape[:2]) <= 160:
+                    crop_src = out_bgr
+                elif isinstance(roi_entry, dict) and roi_entry.get("bbox") is not None:
+                    bx0, by0, bx1, by1 = roi_entry["bbox"]
+                    pad_p = max(0, int(roi_pad_px))
+                    crop_src = out_bgr[
+                        max(0, by0 - pad_p) : min(out_bgr.shape[0], by1 + pad_p),
+                        max(0, bx0 - pad_p) : min(out_bgr.shape[1], bx1 + pad_p),
+                    ]
+                    if crop_src.size == 0:
+                        crop_src = out_bgr
+                else:
+                    crop_src = out_bgr
+
+                gray = cv2.cvtColor(crop_src, cv2.COLOR_BGR2GRAY) if crop_src.ndim == 3 else crop_src
                 if gray.shape != (size, size):
                     interp = cv2.INTER_AREA if min(gray.shape[:2]) >= size else cv2.INTER_LINEAR
                     gray = cv2.resize(gray, (size, size), interpolation=interp)
@@ -271,10 +299,10 @@ def iter_export_32x32_dataset(
                             missed += 1
                             break
                     else:
-                        roi_box = graph.last_rois[0].get("bbox")
+                        roi_box = roi_entry.get("bbox") if isinstance(roi_entry, dict) else None
                         if gt_box is not None and roi_box is not None:
                             iou = bbox_iou(roi_box, gt_box)
-                        if iou >= 0.30:
+                        if iou >= float(iou_min):
                             gt_valid += 1
                         elif rendered_subtype.startswith("fake"):
                             gt_valid += 1

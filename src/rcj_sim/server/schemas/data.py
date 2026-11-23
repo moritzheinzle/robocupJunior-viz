@@ -161,6 +161,8 @@ class GenerateSettings(_Dto):
     roi_mode: RoiMode = Field(RoiMode.vision_iou, json_schema_extra={"enum_labels": _ROI_LABELS})
     roi_script: str = "active"  # see GET /api/data/roi-scripts
     save_fp: bool = True  # save stray ROIs as background_fp / unknown
+    iou_min: float = Field(0.30, ge=0.05, le=0.75, json_schema_extra=_ui(0.05))
+    roi_pad_px: int = Field(0, ge=0, le=32, json_schema_extra=_ui(1, "px"))
     difficulty: Difficulty = Field(Difficulty.off, json_schema_extra={"enum_labels": _DIFF_LABELS})
     curriculum_seed: int | None = Field(None, ge=0, le=2**31 - 1)  # None: follows ``seed``
 

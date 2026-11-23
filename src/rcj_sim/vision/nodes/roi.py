@@ -73,7 +73,7 @@ def eval_roi_crop(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
     src_bgr = ctx.src_bgr
     contours = ctx.get_in(node, 0)
     base = ctx.get_in(node, 1)
-    img_ref = base if base is not None else src_bgr
+    img_ref = gray_ref = base if base is not None else src_bgr
     tsz = max(0, int(p.get("size", 0)))
     empty_sz = tsz if tsz > 0 else 64
     if not contours:
@@ -99,9 +99,9 @@ def eval_roi_crop(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
                     "circ": 1.0,
                     "sol": 1.0,
                     "bbox": (int(rx), int(ry), int(rx + rbw), int(ry + rbh)),
-                    "crop": src_bgr[
-                        max(0, ry - 4) : min(src_bgr.shape[0], ry + rbh + 4),
-                        max(0, rx - 4) : min(src_bgr.shape[1], rx + rbw + 4),
+                    "crop": gray_ref[
+                        max(0, ry - 4) : min(gray_ref.shape[0], ry + rbh + 4),
+                        max(0, rx - 4) : min(gray_ref.shape[1], rx + rbw + 4),
                     ].copy(),
                 })
     idx = min(max(0, int(p.get("index", 0))), len(sorted_c) - 1)
@@ -351,9 +351,9 @@ def eval_smiley_32x32(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
                     "circ": 1.0,
                     "sol": 1.0,
                     "bbox": (int(rx), int(ry), int(rx + rbw), int(ry + rbh)),
-                    "crop": src_bgr[
-                        max(0, ry - 4) : min(src_bgr.shape[0], ry + rbh + 4),
-                        max(0, rx - 4) : min(src_bgr.shape[1], rx + rbw + 4),
+                    "crop": gray_ref[
+                        max(0, ry - 4) : min(gray_ref.shape[0], ry + rbh + 4),
+                        max(0, rx - 4) : min(gray_ref.shape[1], rx + rbw + 4),
                     ].copy(),
                 })
     idx = min(max(0, int(p.get("index", 0))), len(sorted_c) - 1)

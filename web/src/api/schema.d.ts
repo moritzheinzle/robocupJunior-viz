@@ -3942,6 +3942,11 @@ export interface components {
              */
             include_wall_fakes: boolean;
             /**
+             * Iou Min
+             * @default 0.3
+             */
+            iou_min: number;
+            /**
              * Jpeg Min
              * @default 60
              */
@@ -3980,6 +3985,11 @@ export interface components {
             rim_pad_min: number;
             /** @default vision_iou */
             roi_mode: components["schemas"]["RoiMode"];
+            /**
+             * Roi Pad Px
+             * @default 0
+             */
+            roi_pad_px: number;
             /**
              * Roi Script
              * @default active

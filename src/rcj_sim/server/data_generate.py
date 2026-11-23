@@ -309,6 +309,8 @@ def make_pbr3d_job(
                 group_unknown=g.group_unknown,
                 append=append,
                 size=int(g.size),
+                iou_min=float(g.iou_min),
+                roi_pad_px=int(g.roi_pad_px),
             )
             exp: dict[str, Any] = {}
             slice_interval = (1.0 / g.max_fps) if getattr(g, "max_fps", 0) > 0 else 0.0

@@ -185,14 +185,15 @@ def eval_ellipse_filter(node: VisionNode, ctx: EvalContext) -> np.ndarray | None
         cv2.ellipse(mask_out, ellipse, 255, -1)
         x, y, bw, bh = cv2.boundingRect(c)
         if ctx.collect_roi_crops:
+            crop_src = vis if base is not None else src_bgr
             pad = 6
-            y0, y1 = max(0, y - pad), min(src_bgr.shape[0], y + bh + pad)
-            x0, x1 = max(0, x - pad), min(src_bgr.shape[1], x + bw + pad)
+            y0, y1 = max(0, y - pad), min(crop_src.shape[0], y + bh + pad)
+            x0, x1 = max(0, x - pad), min(crop_src.shape[1], x + bw + pad)
             ctx.graph.last_rois.append({
                 "cx": float(cx), "cy": float(cy), "area": float(area),
                 "aspect": float(asp), "circ": float(circ), "sol": float(solidity),
                 "bbox": (int(x), int(y), int(x + bw), int(y + bh)),
-                "crop": src_bgr[y0:y1, x0:x1].copy(),
+                "crop": crop_src[y0:y1, x0:x1].copy(),
             })
         if draw_ell:
             cv2.ellipse(vis, ellipse, (60, 255, 110), 2)
@@ -408,9 +409,9 @@ def eval_symmetry_score(node: VisionNode, ctx: EvalContext) -> np.ndarray | None
                 "cx": float(cx), "cy": float(cy), "area": float(area),
                 "aspect": float(asp), "circ": float(circ), "sol": float(np.std(patch)),
                 "bbox": (int(x), int(y), int(x + bw), int(y + bh)),
-                "crop": src_bgr[
-                    max(0, y - 4) : min(src_bgr.shape[0], y + bh + 4),
-                    max(0, x - 4) : min(src_bgr.shape[1], x + bw + 4),
+                "crop": (vis if base is not None else src_bgr)[
+                    max(0, y - 4) : min((vis if base is not None else src_bgr).shape[0], y + bh + 4),
+                    max(0, x - 4) : min((vis if base is not None else src_bgr).shape[1], x + bw + 4),
                 ].copy(),
             })
         cv2.ellipse(vis, ellipse, (60, 255, 110), 2)

@@ -120,7 +120,7 @@ function Form({ mode }: { mode: Mode }) {
         <SettingField path="data.generate.append" label="Append" hint="Add to the dataset" />
         <EnumRow path="data.generate.classes_preset" label="Classes" />
         <SettingField path="data.generate.group_unknown" label="Group fakes" hint="Into one “unknown”" />
-        <SegmentField path="data.generate.size" label="Size" options={{ '32': '32 px', '64': '64 px' }} />
+        <SegmentField path="data.generate.size" label="Size" options={{ '32': '32', '48': '48', '64': '64', '96': '96', '128': '128' }} />
         <SegmentField path="data.generate.format" label="Format" />
         <IntField path="data.generate.samples" label="Samples" />
         <IntField path="data.generate.max_fps" label="Max FPS" />
@@ -146,19 +146,27 @@ function Form({ mode }: { mode: Mode }) {
           </Section>
         </>
       ) : (
-        <Section title="3D PBR & ROI" card collapsible defaultOpen>
-          <p className={s.note} data-testid="studio-note">
-            Pose, lighting, noise and smiley style come from the <Link href="/data/studio">Studio</Link> tab.
-          </p>
-          <EnumRow path="data.generate.category" label="Victims" />
-          <SettingField path="data.generate.studio_3tile" label="3-tile studio" />
-          <SettingField path="data.generate.vary_image" label="Vary image" />
-          <SettingField path="data.generate.include_wall_fakes" label="Wall fakes" />
-          <EnumRow path="data.generate.roi_mode" label="ROI mode" />
-          <RoiScriptRow />
-          <EnumRow path="data.generate.difficulty" label="Difficulty" />
-          <SettingField path="data.generate.save_fp" label="Save false positives" />
-        </Section>
+        <>
+          <Section title="3D PBR & ROI" card collapsible defaultOpen>
+            <p className={s.note} data-testid="studio-note">
+              Pose, lighting, noise and smiley style come from the <Link href="/data/studio">Studio</Link> tab.
+            </p>
+            <EnumRow path="data.generate.category" label="Victims" />
+            <SettingField path="data.generate.studio_3tile" label="3-tile studio" />
+            <SettingField path="data.generate.vary_image" label="Vary image" />
+            <SettingField path="data.generate.include_wall_fakes" label="Wall fakes" />
+            <EnumRow path="data.generate.roi_mode" label="ROI mode" />
+            <RoiScriptRow />
+            <EnumRow path="data.generate.difficulty" label="Difficulty" />
+            <SettingField path="data.generate.save_fp" label="Save false positives" />
+          </Section>
+          <Section title="Style & Advanced ROI" card collapsible defaultOpen={false}>
+            <SmileyStyle />
+            <SettingField path="data.generate.iou_min" label="Min IoU" />
+            <SettingField path="data.generate.roi_pad_px" label="ROI pad" />
+            <IntField path="data.generate.curriculum_seed" label="Curriculum seed" />
+          </Section>
+        </>
       )}
     </div>
   )
