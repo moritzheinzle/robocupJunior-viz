@@ -11,7 +11,7 @@ import numpy as np
 
 from .math3d import mat4_rotate_x, mat4_rotate_y, mat4_translate
 from .maze_schema import MazeData
-from ..mesh_builder import WallAABB
+from ..render.mesh_builder import WallAABB
 
 
 def _wrap_angle(rad: float) -> float:

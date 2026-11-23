@@ -10,10 +10,10 @@ from typing import Any
 
 import numpy as np
 
-from ..maze_generator import _COGNITIVE_RING_PRESETS, _random_high_contrast_pair
-from ..maze_schema import MazeData, SmileyStyle, VictimSpec
-from ..pbr_renderer import GPUDrawItem, LightingSettings, PBRRenderer
-from ..textures import generate_victim_pbr
+from ..core.maze_generator import _COGNITIVE_RING_PRESETS, _random_high_contrast_pair
+from ..core.maze_schema import MazeData, SmileyStyle, VictimSpec
+from ..render.pbr_renderer import GPUDrawItem, LightingSettings, PBRRenderer
+from ..render.textures import generate_victim_pbr
 
 SYNTH_SMILEY_SUBTYPES = ["happy", "sad", "neutral"]
 SYNTH_FAKE_SUBTYPES = [

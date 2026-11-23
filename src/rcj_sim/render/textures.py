@@ -10,7 +10,7 @@ from typing import Any, Callable
 import numpy as np
 import OpenEXR
 from PIL import Image, ImageDraw
-from ..maze_schema import VictimSpec
+from ..core.maze_schema import VictimSpec
 
 _ROOT_DIR = Path(__file__).resolve().parents[3]
 _PBR_CACHE_DIR = _ROOT_DIR / ".cache" / "pbr_cache"

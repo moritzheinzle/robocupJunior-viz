@@ -12,7 +12,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from ..textures import generate_victim_pbr
+from ..render.textures import generate_victim_pbr
 from .pose_sampler import SYNTH_CLASS_PRESETS, _build_synthetic_victim
 
 _GRAY_FAKE_KINDS = (

@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 import struct
 import numpy as np
-from ..maze_schema import CardinalDir, MazeData, TileSpec, VictimSpec
+from ..core.maze_schema import CardinalDir, MazeData, TileSpec, VictimSpec
 
 _ROOT_DIR = Path(__file__).resolve().parents[3]
 
