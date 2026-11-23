@@ -152,13 +152,18 @@ MAX_DETECTION_BOXES = 6
 
 @dataclass
 class CamDetection:
-    """Detection output for one camera: ROI boxes in source pixels plus the graph's label/confidence."""
+    """Detection output for one camera: ROI boxes plus the graph's label/confidence.
+
+    ``boxes`` are in the pipeline image's pixels (undistorted when the graph undistorts), ``src_boxes`` in raw camera
+    frame pixels. Draw each on the matching picture; compare ``src_boxes`` with raw-frame ground truth.
+    """
 
     cam: str
     boxes: list[dict[str, Any]] = field(default_factory=list)  # {"x0","y0","x1","y1","label","conf"}
     label: str = ""
     conf: float = 0.0
     out_bgr: np.ndarray | None = None  # the graph's output image (legacy desktop UI previews)
+    src_boxes: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -184,14 +189,18 @@ def _cam_detection(graph: Any, cam: str, out_bgr: np.ndarray | None) -> CamDetec
     det = graph.last_detection
     label, conf = (det[0], float(det[1])) if det is not None else ("", 0.0)
     boxes: list[dict[str, Any]] = []
+    src_boxes: list[dict[str, Any]] = []
     for r in list(graph.last_rois)[:MAX_DETECTION_BOXES]:
         bb = r.get("bbox")
         if bb is None:
             continue
+        sb = r.get("src_bbox", bb)
         boxes.append({"x0": int(bb[0]), "y0": int(bb[1]), "x1": int(bb[2]), "y1": int(bb[3]), "label": "", "conf": 0.0})
+        src_boxes.append({"x0": int(sb[0]), "y0": int(sb[1]), "x1": int(sb[2]), "y1": int(sb[3]), "label": "", "conf": 0.0})
     if boxes and label:  # the classifier labels the largest ROI
         boxes[0]["label"], boxes[0]["conf"] = label, conf
-    return CamDetection(cam, boxes, label, conf, out_bgr)
+        src_boxes[0]["label"], src_boxes[0]["conf"] = label, conf
+    return CamDetection(cam, boxes, label, conf, out_bgr, src_boxes)
 
 
 def evaluate_detection(

@@ -52,14 +52,17 @@ class DetectionService:
     def close(self) -> None:
         self._pool.shutdown(wait=False, cancel_futures=True)
 
-    def cam_meta(self, key: str) -> DetectionMeta | None:
+    def cam_meta(self, key: str, *, pipeline_view: bool = False) -> DetectionMeta | None:
+        """Detection meta for a camera frame; boxes match the picture shown (pipeline output or raw camera)."""
         res = self.result
         if res is None:
             return None
         cam = "left" if key.endswith("left") else "right"
         det = res.left if cam == "left" else res.right
+        shows_output = pipeline_view and det.out_bgr is not None
+        boxes = det.boxes if shows_output else (det.src_boxes or det.boxes)
         return DetectionMeta(
-            cam=cam, seq=self.seq, boxes=[DetectionBox(**b) for b in det.boxes], label=det.label, conf=det.conf,
+            cam=cam, seq=self.seq, boxes=[DetectionBox(**b) for b in boxes], label=det.label, conf=det.conf,
             ms=round(res.ms, 1),
         )
 

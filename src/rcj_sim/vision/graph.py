@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 
 from .nodes import NODE_CATALOG_MAP, NODE_REGISTRY
+from .graph_geometry import box_to_source
 from .registry import EvalContext, PinDef, VisionLink, VisionNode, ensure_bgr
 
 
@@ -28,7 +29,8 @@ class VisionGraph:
         self.last_roi_count: int = 0
         self.last_rois: list[dict[str, Any]] = []
         self.active_calib: Any = None
-        self._undistort_cache: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
+        self._undistort_cache: dict[tuple, tuple[np.ndarray, np.ndarray, Any]] = {}
+        self.last_undistort: dict[int, Any] = {}  # node id -> UndistortTransform of the latest evaluate()
         self._onnx_cache: dict[str, tuple[float, tuple[float, float], Any, list[str], int, str]] = {}
         self._clahe_cache: dict[tuple[float, int], Any] = {}
         self._gamma_lut_cache: dict[tuple[float, float], np.ndarray] = {}
@@ -250,6 +252,7 @@ class VisionGraph:
         self.node_previews.clear()
         self.last_roi_count = 0
         self.last_rois.clear()
+        self.last_undistort.clear()
         self.last_detection = None
 
         topo_order, in_map = self._ensure_topo_cache()
@@ -290,12 +293,33 @@ class VisionGraph:
                 if collect_previews or nid == inspect_node_id:
                     self.node_previews[nid] = ensure_bgr(preview)
 
+        self._add_source_boxes(src_bgr.shape[1], src_bgr.shape[0], topo_order)
         if output_img is None:
             output_img = last_preview if last_preview is not None else src_bgr
         self.last_total_ms = (time.perf_counter() - t0_all) * 1000.0
         out_bgr = ensure_bgr(output_img)
         self._last_output_bgr = out_bgr
         return out_bgr
+
+    def _add_source_boxes(self, width: int, height: int, topo_order: list[int]) -> None:
+        """Give each ROI a ``src_bbox`` in raw-frame pixels; ``bbox`` stays in the pipeline image's pixels."""
+        if not self.last_rois:
+            return
+        transforms: list[Any] = []
+        if self.last_undistort:
+            upstream: set[int] = set()
+            stack = [nid for nid, n in self.nodes.items() if n.op == "find_contours"]
+            while stack:
+                nid = stack.pop()
+                for lk in self.links.values():
+                    if lk.dst_node == nid and lk.src_node not in upstream:
+                        upstream.add(lk.src_node)
+                        stack.append(lk.src_node)
+            transforms = [self.last_undistort[n] for n in reversed(topo_order) if n in upstream and n in self.last_undistort]
+        for roi in self.last_rois:
+            bbox = roi.get("bbox")
+            if bbox is not None:
+                roi["src_bbox"] = box_to_source(bbox, transforms, width, height) if transforms else tuple(bbox)
 
     def is_cache_valid(self, frame_key: int) -> bool:
         return self._last_eval_key == (frame_key, self.graph_version) and self._last_output_bgr is not None

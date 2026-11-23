@@ -295,7 +295,7 @@ class ArenaStreams:
         det = self.detection
         if det is None:
             return b""
-        m = det.cam_meta(STREAM_CAM_L if key == STREAM_CAM_L else STREAM_CAM_R)
+        m = det.cam_meta(STREAM_CAM_L if key == STREAM_CAM_L else STREAM_CAM_R, pipeline_view=self.view.cam_pipeline)
         return m.model_dump_json().encode() if m is not None else b""
 
     def _acquire_pbo(self, ctx: Any, w: int, h: int) -> Any:

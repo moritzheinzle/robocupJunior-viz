@@ -31,11 +31,11 @@ def bbox_iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> floa
 def _extract_roi_bboxes(graph: Any) -> list[tuple[int, int, int, int]]:
     out: list[tuple[int, int, int, int]] = []
     for r in getattr(graph, "last_rois", ()):
-        b = r.get("bbox")
+        b = r.get("src_bbox", r.get("bbox"))  # (x0, y0, x1, y1) in raw-frame pixels, like the ground truth
         if b is not None and len(b) == 4:
-            x, y, w, h = int(b[0]), int(b[1]), int(b[2]), int(b[3])
-            if w > 0 and h > 0:
-                out.append((x, y, x + w, y + h))
+            x0, y0, x1, y1 = int(b[0]), int(b[1]), int(b[2]), int(b[3])
+            if x1 > x0 and y1 > y0:
+                out.append((x0, y0, x1, y1))
     return out
 
 
