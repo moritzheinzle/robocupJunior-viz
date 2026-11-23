@@ -1,8 +1,9 @@
-import { Brain, Play, X } from 'lucide-react'
-import { useMemo } from 'react'
+import { Brain, Play, Rocket, Sparkles, X } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { useCancelJob } from '../../api/queries/jobs'
 import { getPath, useSettings } from '../../api/queries/settings'
-import { Badge, Button, Card, EmptyState, KeyHint, Progress, Select, Spinner, Stat } from '../../ds'
+import { Badge, Button, Card, EmptyState, KeyHint, Progress, Select, Spinner, Stat, toast } from '../../ds'
+import { deployToRobot, useModelInActiveTab } from '../vision/pipelineBridge'
 import { formatDuration, formatPercent } from '../../lib/format'
 import { formatCombo } from '../../lib/hotkeys'
 import { isActive, useJobs, type JobInfo } from '../jobs/jobs'
@@ -93,7 +94,30 @@ function RunPicker({ runs, current }: { runs: RunRecord[]; current: string | nul
 function Results({ runId, done, fin }: { runId: string; done: boolean; fin: FinalStats | null }) {
   const confusion = useArtifact(runId, 'confusion.json', done, asConfusion)
   const perClass = useArtifact(runId, 'per_class.json', done, asPerClass)
+  const [usingPipe, setUsingPipe] = useState(false)
+  const [deploying, setDeploying] = useState(false)
+  const [deployRunId, setDeployRunId] = useState<string | null>(null)
+  const [deployError, setDeployError] = useState<string | null>(null)
+
   if (!done && !fin) return null
+
+  const onUseInPipeline = async () => {
+    setUsingPipe(true)
+    const res = await useModelInActiveTab(runId)
+    setUsingPipe(false)
+    if (res.ok) toast.success(`${res.created ? 'Added' : 'Updated'} ONNX node in Vision tab`)
+    else toast.error(res.error ?? 'Failed to update pipeline')
+  }
+
+  const onDeploy = async () => {
+    setDeploying(true)
+    setDeployError(null)
+    const res = await deployToRobot({ targets: ['model'], model: `run:${runId}` })
+    setDeploying(false)
+    if (res.ok && res.job?.run_id) setDeployRunId(res.job.run_id)
+    else if (!res.ok) setDeployError(res.error ?? 'Deploy failed')
+  }
+
   return (
     <div className={s.results} data-testid="train-results">
       {fin && (
@@ -105,7 +129,22 @@ function Results({ runId, done, fin }: { runId: string; done: boolean; fin: Fina
           {fin.onnxKb != null && <Stat label="ONNX" value={fin.onnxKb.toFixed(0)} unit="kB" />}
         </div>
       )}
-      {/* Deploy-to-robot shortcut: hidden until the Robot deploy endpoint (G2) exists. */}
+      {done && (
+        <div className={s.statusTop} data-testid="train-workflow-actions">
+          <Button size="sm" icon={<Sparkles />} loading={usingPipe} onClick={() => void onUseInPipeline()} data-testid="train-use-pipeline">
+            Use in pipeline
+          </Button>
+          <Button size="sm" icon={<Rocket />} loading={deploying} onClick={() => void onDeploy()} data-testid="train-deploy">
+            Deploy to robot
+          </Button>
+          {deployRunId && (
+            <Link href={`/runs/${deployRunId}`} className={s.link} data-testid="train-deploy-run">
+              View deploy run
+            </Link>
+          )}
+          {deployError && <span className={s.muted} data-testid="train-deploy-error">{deployError}</span>}
+        </div>
+      )}
       <div className={s.resultCols}>
         <Card>
           <h3 className={s.cardTitle}>Confusion matrix</h3>
