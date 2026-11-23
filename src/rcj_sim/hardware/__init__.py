@@ -1,11 +1,10 @@
-"""CM5 / Raspberry Pi hardware transport, vision streamer hub, and calibration hub."""
+"""CM5 / Raspberry Pi hardware transport, vision streamer hub, and calibration hub (no UI imports; ImGui panels live in ``ui/panels/robot_imgui.py``)."""
 
 from __future__ import annotations
 
 from .cm5_transport import (
     AsyncHostResolver,
     PersistentHttpClient,
-    draw_aspect_fit_image,
     resolve_ssh_host,
     scp_files,
     ssh_run,
@@ -17,7 +16,6 @@ from .cm5_vision_hub import (
     STREAM_MODES,
     STREAM_MODE_LABELS,
     deploy_and_compile_cm5_vision,
-    draw_cm5_vision_panel,
     push_cm5_vision_mode,
     refresh_remote_cm5_status,
     start_cm5_vision_polling,
@@ -32,8 +30,6 @@ from .pi_calib_hub import (
     capture_pi_frame,
     clear_pi_frames,
     deploy_and_start_on_pi,
-    draw_cm5_lens_calib_controls,
-    draw_cm5_tab,
     push_pi_config,
     send_cm5_system_action,
     start_pi_stream_polling,
@@ -55,10 +51,6 @@ __all__ = [
     "clear_pi_frames",
     "deploy_and_compile_cm5_vision",
     "deploy_and_start_on_pi",
-    "draw_aspect_fit_image",
-    "draw_cm5_lens_calib_controls",
-    "draw_cm5_tab",
-    "draw_cm5_vision_panel",
     "push_cm5_vision_mode",
     "push_pi_config",
     "refresh_remote_cm5_status",

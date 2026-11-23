@@ -1,4 +1,4 @@
-"""Hub client & GUI workspace for live Raspberry Pi libcamera calibration."""
+"""Hub client for live Raspberry Pi libcamera calibration."""
 
 from __future__ import annotations
 
@@ -16,13 +16,11 @@ import zlib
 
 import cv2
 import numpy as np
-from imgui_bundle import imgui
 
 from ..fisheye_rig import FisheyeParams, calibrate_fisheye_from_checkerboards
 from .cm5_transport import (
     AsyncHostResolver,
     PersistentHttpClient,
-    draw_aspect_fit_image,
     resolve_ssh_host,
     ssh_run,
 )
@@ -437,173 +435,6 @@ def deploy_and_start_on_pi(state: PiCalibState, root_dir: Path) -> None:
     threading.Thread(target=_worker, daemon=True).start()
 
 
-def draw_cm5_lens_calib_controls(
-    state: PiCalibState,
-    fisheye: FisheyeParams,
-    calib_json_path: str,
-    root_dir: Path,
-) -> None:
-    """Render live CM5 checkerboard calibration controls inside the 3D Simulator Lens tab."""
-    imgui.separator()
-    imgui.text("CM5 Live Checkerboard Calibration")
-    if not state.connected:
-        imgui.text_disabled("CM5 not connected. Connect in the CM5 tab first.")
-        return
-
-    badge_col = (0.18, 0.78, 0.45, 1.0) if state.last_detected else (0.75, 0.55, 0.15, 1.0)
-    imgui.text_colored(
-        badge_col,
-        f"Corners: {'FOUND' if state.last_detected else 'Searching...'}  |  Saved: {state.captured_count}",
-    )
-    _, state.detect_corners = imgui.checkbox("Detect Checkerboard##cm5l", state.detect_corners)
-    _, state.cols = imgui.slider_int("Inner Cols##cm5l", state.cols, 4, 15)
-    _, state.rows = imgui.slider_int("Inner Rows##cm5l", state.rows, 3, 12)
-    _, state.square_mm = imgui.slider_float("Square##cm5l", state.square_mm, 5.0, 60.0, "%.1f mm")
-    _, state.model_idx = imgui.combo("Model##cm5l", state.model_idx, ["Fisheye (Kannala-Brandt)", "Pinhole"])
-    _, state.detect_overlay = imgui.checkbox("Corner Overlay##cm5l", state.detect_overlay)
-
-    if imgui.button("Capture CM5 Frame", (-1, 26.0)):
-        capture_pi_frame(state, root_dir=root_dir, force=False)
-    _, state.auto_capture = imgui.checkbox("Auto-Capture##cm5l", state.auto_capture)
-    if state.auto_capture:
-        _, state.auto_interval_s = imgui.slider_float("Interval##cm5l", state.auto_interval_s, 0.5, 5.0, "%.1f s")
-
-    btn_w = (imgui.get_content_region_avail().x - 8.0) * 0.5
-    if imgui.button("Force Capture##cm5l", (btn_w, 24.0)):
-        capture_pi_frame(state, root_dir=root_dir, force=True)
-    imgui.same_line()
-    if imgui.button("Clear Frames##cm5l", (btn_w, 24.0)):
-        clear_pi_frames(state, root_dir=root_dir)
-
-    if imgui.button("Calibrate & Apply from CM5", (-1, 28.0)):
-        calibrate_and_apply_pi(state, fisheye, root_dir / calib_json_path.strip(), root_dir=root_dir)
-    if state.last_rms is not None:
-        imgui.text(f"CM5 Calib RMS: {state.last_rms:.4f} px")
-    if state.status_msg:
-        imgui.text_wrapped(state.status_msg)
-
-
-def draw_cm5_tab(state: PiCalibState, root_dir: Path) -> None:
-    """Render the CM5 workspace (connection/camera settings on left, live stream on right)."""
-    avail = imgui.get_content_region_avail()
-    left_w = min(380.0, max(300.0, avail.x * 0.30))
-
-    imgui.begin_child("##CM5Left", (left_w, 0.0), imgui.ChildFlags_.borders)
-    imgui.text("CM5 Connection & Camera Settings")
-    imgui.separator()
-
-    _, state.host = imgui.input_text("SSH / Host##cm5", state.host)
-    _, state.port = imgui.input_int("Stream Port##cm5", state.port)
-    _, state.remote_dir = imgui.input_text("Remote Dir##cm5", state.remote_dir)
-
-    if imgui.button("Deploy & Start on CM5", (-1, 28.0)):
-        deploy_and_start_on_pi(state, root_dir)
-
-    btn_w = (imgui.get_content_region_avail().x - 8.0) * 0.5
-    if not state._polling:
-        imgui.push_style_color(imgui.Col_.button, (0.14, 0.58, 0.34, 1.0))
-        imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
-        if imgui.button("Connect Stream", (btn_w, 26.0)):
-            start_pi_stream_polling(state, root_dir=root_dir)
-        imgui.pop_style_color(2)
-    else:
-        imgui.push_style_color(imgui.Col_.button, (0.76, 0.20, 0.20, 1.0))
-        imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
-        if imgui.button("Disconnect", (btn_w, 26.0)):
-            stop_pi_stream_polling(state)
-        imgui.pop_style_color(2)
-    imgui.same_line()
-    if imgui.button("Push Settings", (btn_w, 26.0)):
-        push_pi_config(state)
-
-    imgui.separator()
-    imgui.text("Camera Settings")
-    changed = False
-    c_cam, state.camera = imgui.combo("Camera##cm5", state.camera, ["Camera 0", "Camera 1"])
-    changed |= c_cam
-    c_res, state.res_idx = imgui.combo(
-        "Resolution##cm5",
-        state.res_idx,
-        ["640 x 480 (4:3 Full)", "1296 x 972 (4:3 Full)", "2592 x 1944 (4:3 Max)"],
-    )
-    changed |= c_res
-    c_fps, state.target_fps = imgui.slider_int("Target FPS##cm5", int(state.target_fps), 1, 60, "%d fps")
-    changed |= c_fps
-    c_fmt, state.stream_fmt_idx = imgui.combo(
-        "Stream Format##cm5",
-        state.stream_fmt_idx,
-        ["YUV420 (Lossless)", "MJPEG (Q=95)"],
-    )
-    changed |= c_fmt
-    _, state.detect_corners = imgui.checkbox("Detect Checkerboard##cm5", state.detect_corners)
-    c_ov, state.detect_overlay = imgui.checkbox("Corner Overlay##cm5", state.detect_overlay)
-    changed |= c_ov
-
-    if changed:
-        state.refresh_captured_count(root_dir)
-        if state.connected:
-            push_pi_config(state)
-
-    imgui.separator()
-    badge_col = (0.18, 0.78, 0.45, 1.0) if state.connected else (0.75, 0.55, 0.15, 1.0)
-    imgui.text_colored(badge_col, "Status: CONNECTED" if state.connected else "Status: Disconnected")
-
-    if state.connected:
-        imgui.separator()
-        imgui.text("CM5 Performance & Health")
-        if state.cpu_temp_c is not None:
-            tcol = (
-                (0.18, 0.78, 0.45, 1.0)
-                if state.cpu_temp_c < 65.0
-                else ((0.95, 0.65, 0.12, 1.0) if state.cpu_temp_c < 78.0 else (0.90, 0.25, 0.25, 1.0))
-            )
-            imgui.text_colored(tcol, f"CPU Temp: {state.cpu_temp_c:.1f} C")
-        imgui.text(f"CPU: {state.cpu_percent:.1f}%  |  Load (1m): {state.cpu_load_1m:.2f}")
-        if state.mem_total_mb > 0:
-            imgui.text(f"RAM: {state.mem_used_mb} / {state.mem_total_mb} MB")
-        imgui.text(f"Stream FPS: {state.stream_fps:.1f} fps")
-
-    imgui.separator()
-    imgui.text("CM5 Power & Service")
-    if imgui.button("Restart Stream##cm5", (-1, 24.0)):
-        send_cm5_system_action(state, "restart_stream")
-    pbtn_w = (imgui.get_content_region_avail().x - 8.0) * 0.5
-    if state._confirm_power == "reboot":
-        imgui.push_style_color(imgui.Col_.button, (0.85, 0.45, 0.10, 1.0))
-        if imgui.button("Confirm Reboot?##cm5", (pbtn_w, 26.0)):
-            state._confirm_power = ""
-            send_cm5_system_action(state, "reboot")
-        imgui.pop_style_color()
-    else:
-        if imgui.button("Reboot CM5##cm5", (pbtn_w, 26.0)):
-            state._confirm_power = "reboot"
-    imgui.same_line()
-    if state._confirm_power == "shutdown":
-        imgui.push_style_color(imgui.Col_.button, (0.82, 0.18, 0.18, 1.0))
-        if imgui.button("Confirm Shutdown?##cm5", (pbtn_w, 26.0)):
-            state._confirm_power = ""
-            send_cm5_system_action(state, "shutdown")
-        imgui.pop_style_color()
-    else:
-        if imgui.button("Shutdown CM5##cm5", (pbtn_w, 26.0)):
-            state._confirm_power = "shutdown"
-
-    imgui.text_disabled("Once connected, calibrate in 3D Simulator -> Lens,\nor select 'CM5 Cam Left' in Vision -> Source.")
-    imgui.text_wrapped(state.status_msg)
-    imgui.end_child()
-
-    imgui.same_line()
-
-    imgui.begin_child("##CM5Right", (0.0, 0.0), imgui.ChildFlags_.borders)
-    imgui.text(f"CM5 Live Camera Feed ({state.base_url})")
-    imgui.separator()
-    if state.stream_glo == 0:
-        imgui.text_disabled("Waiting for stream frames... Click 'Deploy & Start on CM5' or 'Connect Stream'.")
-    else:
-        draw_aspect_fit_image(state.stream_glo, state.stream_aspect)
-    imgui.end_child()
-
-
 __all__ = [
     "PiCalibState",
     "_http_json",
@@ -611,8 +442,6 @@ __all__ = [
     "capture_pi_frame",
     "clear_pi_frames",
     "deploy_and_start_on_pi",
-    "draw_cm5_lens_calib_controls",
-    "draw_cm5_tab",
     "push_pi_config",
     "resolve_ssh_host",
     "send_cm5_system_action",

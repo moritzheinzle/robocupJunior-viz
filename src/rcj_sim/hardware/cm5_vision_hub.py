@@ -1,4 +1,4 @@
-"""CM5 C++20 Vision Streamer (rcj_vision_stream) hub state, SSH/HTTP control & ImGui UI."""
+"""CM5 C++20 Vision Streamer (rcj_vision_stream) hub state and SSH/HTTP control (ImGui drawing lives in ui/panels/robot_imgui.py)."""
 
 from __future__ import annotations
 
@@ -10,14 +10,12 @@ import time
 
 import cv2
 import numpy as np
-from imgui_bundle import imgui
 
 from ..vision.cpp_export import deploy_vision_cpp_to_cm5
 from ..vision.graph import VisionGraph
 from .cm5_transport import (
     AsyncHostResolver,
     PersistentHttpClient,
-    draw_aspect_fit_image,
     resolve_ssh_host,
     ssh_run,
 )
@@ -238,110 +236,6 @@ def stop_cm5_vision_polling(state: CM5VisionState) -> None:
     state._http.close()
 
 
-def draw_cm5_vision_panel(
-    state: CM5VisionState,
-    vision_graph: VisionGraph,
-    root_dir: Path,
-) -> None:
-    """Render the C++20 Vision Streamer (port 8090) management & telemetry UI."""
-    avail = imgui.get_content_region_avail()
-    left_w = min(400.0, max(310.0, avail.x * 0.33))
-
-    imgui.begin_child("##CM5VisLeft", (left_w, 0.0), imgui.ChildFlags_.borders)
-    imgui.text("C++20 Vision Streamer (rcj_vision_stream)")
-    imgui.separator()
-
-    _, state.host = imgui.input_text("SSH / Host##cm5v", state.host)
-    _, state.port = imgui.input_int("HTTP Port##cm5v", state.port)
-    _, state.remote_dir = imgui.input_text("Remote Dir##cm5v", state.remote_dir)
-
-    imgui.separator()
-    imgui.text("Deploy & Process Control")
-    imgui.begin_disabled(state.busy)
-    if imgui.button("Deploy & Compile Vision Graph", (-1, 28.0)):
-        deploy_and_compile_cm5_vision(state, vision_graph, root_dir)
-
-    half_w = (imgui.get_content_region_avail().x - 8.0) * 0.5
-    imgui.push_style_color(imgui.Col_.button, (0.14, 0.58, 0.34, 1.0))
-    imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
-    if imgui.button("Start Streamer##cm5v", (half_w, 26.0)):
-        start_remote_cm5_vision(state)
-    imgui.pop_style_color(2)
-    imgui.same_line()
-    imgui.push_style_color(imgui.Col_.button, (0.76, 0.20, 0.20, 1.0))
-    imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
-    if imgui.button("Stop Streamer##cm5v", (half_w, 26.0)):
-        stop_remote_cm5_vision(state)
-    imgui.pop_style_color(2)
-
-    if imgui.button("Refresh Process & Log##cm5v", (-1, 24.0)):
-        refresh_remote_cm5_status(state)
-    imgui.end_disabled()
-
-    imgui.separator()
-    imgui.text("Stream Mode & Camera Args")
-    c_mode, state.mode_idx = imgui.combo("Mode##cm5v", state.mode_idx, STREAM_MODE_LABELS)
-    if c_mode and state.connected:
-        push_cm5_vision_mode(state)
-    _, state.cam_idx = imgui.input_int("Cam Index##cm5v", state.cam_idx)
-    _, state.res_idx = imgui.combo("Resolution##cm5v", state.res_idx, RES_LABELS)
-    _, state.fps = imgui.slider_int("FPS##cm5v", int(state.fps), 5, 60, "%d fps")
-    _, state.use_v4l2 = imgui.checkbox("Force V4L2 (--v4l2)##cm5v", state.use_v4l2)
-
-    imgui.separator()
-    if not state._polling:
-        if imgui.button("Connect Telemetry & Feed##cm5v", (-1, 28.0)):
-            start_cm5_vision_polling(state)
-    else:
-        if imgui.button("Disconnect Telemetry##cm5v", (-1, 28.0)):
-            stop_cm5_vision_polling(state)
-
-    imgui.separator()
-    badge_col = (0.18, 0.78, 0.45, 1.0) if state.connected else (0.75, 0.55, 0.15, 1.0)
-    imgui.text_colored(badge_col, "HTTP: ONLINE" if state.connected else "HTTP: Offline")
-    if state.remote_running is not None:
-        imgui.same_line()
-        rcol = (0.18, 0.78, 0.45, 1.0) if state.remote_running else (0.85, 0.30, 0.30, 1.0)
-        imgui.text_colored(rcol, "| Proc: RUNNING" if state.remote_running else "| Proc: STOPPED")
-
-    imgui.text(f"FPS: {state.stream_fps:.1f}   |   Infer: {state.proc_ms:.2f} ms   |   Seq: {state.seq}")
-    v_col = (0.20, 0.90, 0.45, 1.0) if state.has_victim else (0.65, 0.65, 0.65, 1.0)
-    imgui.text_colored(v_col, f"Victim: {'YES' if state.has_victim else 'NO'}")
-    imgui.text(f"CNN: {state.cnn_label or '-'}")
-    imgui.text(f"Cognitive: {state.cog_result or '-'}")
-    imgui.separator()
-    imgui.text_wrapped(state.status_msg)
-    imgui.end_child()
-
-    imgui.same_line()
-
-    imgui.begin_child("##CM5VisRight", (0.0, 0.0), imgui.ChildFlags_.borders)
-    imgui.text(f"CM5 Vision Output ({state.base_url})")
-    imgui.separator()
-    ravail = imgui.get_content_region_avail()
-    log_h = 150.0
-    feed_h = max(120.0, ravail.y - log_h - 10.0)
-
-    imgui.begin_child("##CM5VisFeed", (0.0, feed_h), imgui.ChildFlags_.none)
-    if state.mode_idx == 0:
-        imgui.text_disabled("Mode is 'json' (zero-JPEG overhead). Switch to 'image' or 'both' to preview frames.")
-    elif state.stream_glo == 0:
-        imgui.text_disabled("Waiting for /frame.jpg... Click 'Connect Telemetry & Feed'.")
-    else:
-        draw_aspect_fit_image(state.stream_glo, state.stream_aspect)
-    imgui.end_child()
-
-    imgui.separator()
-    imgui.text("Latest /result.json & Remote Log:")
-    if state.last_json_raw:
-        imgui.text_wrapped(state.last_json_raw)
-    if state.remote_log:
-        imgui.begin_child("##CM5VisLog", (0.0, 0.0), imgui.ChildFlags_.borders)
-        imgui.text_unformatted(state.remote_log)
-        imgui.end_child()
-    imgui.end_child()
-
-
 __all__ = [
     "CM5VisionState",
     "RES_LABELS",
@@ -349,7 +243,6 @@ __all__ = [
     "STREAM_MODES",
     "STREAM_MODE_LABELS",
     "deploy_and_compile_cm5_vision",
-    "draw_cm5_vision_panel",
     "push_cm5_vision_mode",
     "refresh_remote_cm5_status",
     "resolve_ssh_host",

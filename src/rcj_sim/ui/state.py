@@ -7,10 +7,10 @@ from pathlib import Path
 import time
 from typing import Any
 
-from ..cm5_vision_hub import CM5VisionState
+from ..hardware.cm5_vision_hub import CM5VisionState
 from ..live_api import LiveRunServer
 from ..maze_generator import GeneratorConfig
-from ..pi_calib_hub import PiCalibState
+from ..hardware.pi_calib_hub import PiCalibState
 from ..victim_presets import list_victim_presets
 from ..vision_pipeline import VisionGraph
 from ..dataset.presets import get_dataset_roi_script_options, invalidate_roi_script_cache, resolve_roi_graph  # noqa: F401

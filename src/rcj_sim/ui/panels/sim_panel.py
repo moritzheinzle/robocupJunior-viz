@@ -13,7 +13,7 @@ from imgui_bundle import imgui
 from ...fisheye_rig import DualFisheyeRig, FisheyeParams, calibrate_fisheye_from_checkerboards
 from ...maze_schema import MazeData
 from ...pbr_renderer import LightingSettings, MAX_OVERHEAD_LIGHTS, OverheadLight
-from ...pi_calib_hub import draw_cm5_lens_calib_controls
+from .robot_imgui import draw_cm5_lens_calib_controls
 from ...robot_controller import RobotController
 from ..components import (
     badge,

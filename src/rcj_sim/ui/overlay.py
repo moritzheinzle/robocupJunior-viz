@@ -7,11 +7,9 @@ from pathlib import Path
 from imgui_bundle import icons_fontawesome_6 as fa6
 from imgui_bundle import imgui
 
-from ..cm5_vision_hub import draw_cm5_vision_panel
 from ..fisheye_rig import DualFisheyeRig, FisheyeParams
 from ..maze_schema import MazeData
 from ..pbr_renderer import LightingSettings
-from ..pi_calib_hub import draw_cm5_tab
 from ..robot_controller import RobotController
 from .command_palette import draw_command_palette
 from .components import badge, bold_font, mono_font, primary_button, section_card, stat_row, toggle_pill
@@ -19,6 +17,7 @@ from .panels.dataset_panel import draw_dataset_studio_tabs, load_dataset_async
 from .panels.eval_panel import draw_eval_workspace
 from .panels.evolve_panel import draw_evolve_workspace
 from .panels.maze_panel import draw_maze_workspace
+from .panels.robot_imgui import draw_cm5_tab, draw_cm5_vision_panel
 from .panels.sim_panel import draw_fitted_cam as _draw_fitted_cam, draw_sim_workspace
 from .panels.victim_panel import draw_victim_workspace
 from .panels.vision_ui import draw_vision_tab
