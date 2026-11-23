@@ -1439,6 +1439,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/robot/power": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Robot Power
+         * @description Two steps. Without `confirm`: returns `confirm_required` and a single-use token (about 30 s) bound to this action and the
+         *     configured host; nothing is sent to the robot. With `confirm`: executes. 403: token missing/wrong/used/expired/for another
+         *     action or host; 409: no host or another SSH action is running; 502: the robot did not accept the action.
+         */
+        post: operations["robot_power_api_robot_power_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/robot/status": {
         parameters: {
             query?: never;
@@ -4939,6 +4961,48 @@ export interface components {
              * @default 24
              */
             yaw_max_deg: number;
+        };
+        /** PowerRequest */
+        PowerRequest: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "reboot" | "shutdown" | "restart_stream";
+            /**
+             * Confirm
+             * @description Omit to request a confirmation token. Send the token from the previous response to execute the same action on the same host.
+             */
+            confirm?: string | null;
+        };
+        /** PowerResponse */
+        PowerResponse: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "reboot" | "shutdown" | "restart_stream";
+            /** Expires In S */
+            expires_in_s?: number | null;
+            /** Host */
+            host: string;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "confirm_required" | "done";
+            /**
+             * Token
+             * @description Single-use token bound to this action and host (only with `confirm_required`).
+             */
+            token?: string | null;
+            /** Via */
+            via?: ("http" | "ssh") | null;
         };
         /** PredictBody */
         PredictBody: {
@@ -9099,6 +9163,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RobotStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    robot_power_api_robot_power_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PowerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PowerResponse"];
                 };
             };
             /** @description Validation Error */

@@ -15,6 +15,7 @@ from .engine import Engine
 from .jobs import JobInfo
 from .robot_calib import CalibRejected, CalibService
 from .robot_deploy import DeployRejected, DeployService
+from .robot_power import PowerDenied, PowerFailed, PowerService
 from .robot_service import RobotBusy, RobotService
 from .runs import RunStore
 from .schemas.robot import (
@@ -28,6 +29,8 @@ from .schemas.robot import (
     DeployRequest,
     LinkRequest,
     ModeRequest,
+    PowerRequest,
+    PowerResponse,
     RobotStatus,
     StreamerResult,
 )
@@ -39,6 +42,8 @@ def register_robot(app: FastAPI, robot: RobotService, engine: Engine, runs: RunS
     app.state.deploy = deploy
     calib = CalibService(robot, engine, runs)
     app.state.calib = calib
+    power = PowerService(robot)
+    app.state.power = power
 
     @app.get("/api/robot/status", response_model=RobotStatus)
     def robot_status() -> RobotStatus:
@@ -140,3 +145,19 @@ def register_robot(app: FastAPI, robot: RobotService, engine: Engine, runs: RunS
         """Apply the fisheye result of ONE succeeded calibration run (by run id) to `arena.lens` and re-render. 404: no such run;
         409: not a calib run or not succeeded; 422: invalid, out-of-range or non-fisheye result. Never writes a lens JSON file."""
         return _calib(lambda: calib.apply(body.run_id))
+
+    # -- power -------------------------------------------------------------------------------------------------------
+
+    @app.post("/api/robot/power", response_model=PowerResponse)
+    def robot_power(body: PowerRequest) -> PowerResponse:
+        """Two steps. Without `confirm`: returns `confirm_required` and a single-use token (about 30 s) bound to this action and the
+        configured host; nothing is sent to the robot. With `confirm`: executes. 403: token missing/wrong/used/expired/for another
+        action or host; 409: no host or another SSH action is running; 502: the robot did not accept the action."""
+        try:
+            return power.request(body.action, body.confirm)
+        except PowerDenied:
+            raise HTTPException(403, "confirmation token is invalid, expired, already used or for another action/host; request a new one") from None
+        except (InvalidRobotConfig, RobotBusy) as exc:
+            raise HTTPException(409, str(exc)) from None
+        except PowerFailed as exc:
+            raise HTTPException(502, str(exc)) from None

@@ -177,3 +177,27 @@ class CalibApplyResult(BaseModel):
     lens: LensSettings = Field(description="The new `arena.lens`.")
     rerendered: bool = Field(description="The arena cameras were invalidated and re-render with the new lens.")
     lens_file_written: bool = Field(default=False, description="Always false: apply never overwrites a lens JSON file.")
+
+
+# -- power -----------------------------------------------------------------------------------------------------------
+
+PowerAction = Literal["reboot", "shutdown", "restart_stream"]
+
+
+class PowerRequest(BaseModel):
+    action: PowerAction
+    confirm: str | None = Field(
+        default=None,
+        max_length=256,
+        description="Omit to request a confirmation token. Send the token from the previous response to execute the same action on the same host.",
+    )
+
+
+class PowerResponse(BaseModel):
+    status: Literal["confirm_required", "done"]
+    action: PowerAction
+    host: str
+    token: str | None = Field(default=None, description="Single-use token bound to this action and host (only with `confirm_required`).")
+    expires_in_s: float | None = None
+    via: Literal["http", "ssh"] | None = None
+    message: str = ""
