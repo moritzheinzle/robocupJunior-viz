@@ -198,8 +198,20 @@ export async function clearSet(): Promise<Result<components['schemas']['CalibCle
   return r
 }
 
-export async function runCalibration(): Promise<Result<JobInfo>> {
-  const r = await run<JobInfo>(() => api.POST('/api/robot/calib/run'), 'Calibration was refused')
+export function useCalibFolders() {
+  return useQuery({
+    queryKey: ['robot', 'calib-folders'],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/robot/calib/folders')
+      if (error || !data) throw new Error('failed to list the image folders')
+      return data
+    },
+  })
+}
+
+/** Calibrate the captured set, or (with `folder`) an allowed image folder; the board and model come from the robot settings. */
+export async function runCalibration(folder?: string): Promise<Result<JobInfo>> {
+  const r = await run<JobInfo>(() => (folder ? api.POST('/api/robot/calib/run', { body: { folder } }) : api.POST('/api/robot/calib/run')), 'Calibration was refused')
   void refreshCalibStatus()
   return r
 }

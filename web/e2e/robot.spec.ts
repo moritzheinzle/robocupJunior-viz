@@ -464,3 +464,15 @@ test('palette navigation and the section hotkeys', async ({ page }) => {
   await page.keyboard.press('r') // refresh streamer
   await expect.poll(async () => (await ssh()).some((c) => c.text.includes('pidof'))).toBe(true)
 })
+
+test('calibration: From folder runs offline without a robot connection and does not apply', async ({ page }) => {
+  await page.goto(u('/robot/overview'))
+  await page.getByRole('tab', { name: 'Calibrate' }).click()
+  const lensBefore = (await api<{ arena: { lens: { fov_deg: number } } }>(server.url, 'GET', '/api/settings')).data.arena.lens.fov_deg
+  await expect(tid(page, 'calib-folder')).toBeVisible()
+  await tid(page, 'calib-folder-btn').click()
+  await expect(tid(page, 'calib-job-state')).toContainText('succeeded', { timeout: 120_000 })
+  await expect(tid(page, 'calib-rms')).toContainText('px')
+  await expect(tid(page, 'calib-applied')).toHaveCount(0)
+  expect((await api<{ arena: { lens: { fov_deg: number } } }>(server.url, 'GET', '/api/settings')).data.arena.lens.fov_deg).toBe(lensBefore)
+})
