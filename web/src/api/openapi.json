@@ -11532,6 +11532,327 @@
         "title": "WallsDoc",
         "type": "object"
       },
+      "WizardClassMetrics": {
+        "properties": {
+          "class_name": {
+            "title": "Class Name",
+            "type": "string"
+          },
+          "f1": {
+            "title": "F1",
+            "type": "number"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "number"
+          },
+          "recall": {
+            "title": "Recall",
+            "type": "number"
+          },
+          "support": {
+            "title": "Support",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "class_name",
+          "precision",
+          "recall",
+          "f1",
+          "support"
+        ],
+        "title": "WizardClassMetrics",
+        "type": "object"
+      },
+      "WizardPlan": {
+        "properties": {
+          "heldout_samples": {
+            "title": "Heldout Samples",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "samples": {
+            "title": "Samples",
+            "type": "integer"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/WizardSettings"
+          },
+          "size": {
+            "$ref": "#/components/schemas/WizardSize"
+          },
+          "time_estimate": {
+            "description": "honest, hardware dependent estimate for the whole flow",
+            "title": "Time Estimate",
+            "type": "string"
+          }
+        },
+        "required": [
+          "size",
+          "label",
+          "samples",
+          "heldout_samples",
+          "settings",
+          "time_estimate"
+        ],
+        "title": "WizardPlan",
+        "type": "object"
+      },
+      "WizardPlans": {
+        "properties": {
+          "classes": {
+            "description": "class names of the generated datasets",
+            "items": {
+              "type": "string"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/WizardPlan"
+            },
+            "title": "Plans",
+            "type": "array"
+          }
+        },
+        "required": [
+          "plans",
+          "classes"
+        ],
+        "title": "WizardPlans",
+        "type": "object"
+      },
+      "WizardResult": {
+        "description": "Outcome of a finished wizard run. ``evaluated_on`` is always the held-out set, never the training data.",
+        "properties": {
+          "accuracy": {
+            "title": "Accuracy",
+            "type": "number"
+          },
+          "best_val_acc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Val Acc"
+          },
+          "classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
+          "confusion": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "title": "Confusion",
+            "type": "array"
+          },
+          "dataset": {
+            "title": "Dataset",
+            "type": "string"
+          },
+          "dataset_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Run"
+          },
+          "elapsed_s": {
+            "title": "Elapsed S",
+            "type": "number"
+          },
+          "epochs_run": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Epochs Run"
+          },
+          "eval_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eval Run"
+          },
+          "evaluated_on": {
+            "description": "what the accuracy is measured on",
+            "title": "Evaluated On",
+            "type": "string"
+          },
+          "heldout_dataset": {
+            "title": "Heldout Dataset",
+            "type": "string"
+          },
+          "macro_f1": {
+            "title": "Macro F1",
+            "type": "number"
+          },
+          "model": {
+            "description": "path of the ONNX under models/",
+            "title": "Model",
+            "type": "string"
+          },
+          "n_train": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Train"
+          },
+          "n_val": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Val"
+          },
+          "per_class": {
+            "items": {
+              "$ref": "#/components/schemas/WizardClassMetrics"
+            },
+            "title": "Per Class",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/WizardSettings"
+          },
+          "size": {
+            "$ref": "#/components/schemas/WizardSize"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "train_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train Run"
+          }
+        },
+        "required": [
+          "run_id",
+          "size",
+          "dataset",
+          "heldout_dataset",
+          "model",
+          "evaluated_on",
+          "accuracy",
+          "macro_f1",
+          "total",
+          "classes",
+          "confusion",
+          "per_class",
+          "settings",
+          "elapsed_s"
+        ],
+        "title": "WizardResult",
+        "type": "object"
+      },
+      "WizardSettings": {
+        "description": "What :func:`dataset.auto_train.auto_pick` chose for a dataset size.",
+        "properties": {
+          "arch": {
+            "title": "Arch",
+            "type": "string"
+          },
+          "batch_size": {
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "epochs": {
+            "title": "Epochs",
+            "type": "integer"
+          },
+          "input_size": {
+            "title": "Input Size",
+            "type": "integer"
+          },
+          "patience": {
+            "title": "Patience",
+            "type": "integer"
+          },
+          "preprocess": {
+            "title": "Preprocess",
+            "type": "string"
+          }
+        },
+        "required": [
+          "arch",
+          "input_size",
+          "preprocess",
+          "epochs",
+          "batch_size",
+          "patience"
+        ],
+        "title": "WizardSettings",
+        "type": "object"
+      },
+      "WizardSize": {
+        "enum": [
+          "small",
+          "medium",
+          "large"
+        ],
+        "title": "WizardSize",
+        "type": "string"
+      },
+      "WizardStart": {
+        "properties": {
+          "size": {
+            "$ref": "#/components/schemas/WizardSize",
+            "default": "small"
+          }
+        },
+        "title": "WizardStart",
+        "type": "object"
+      },
       "WsSchema": {
         "description": "Pulls every WebSocket model into OpenAPI components (``GET /api/_schema/ws``).",
         "properties": {
@@ -16527,6 +16848,104 @@
           }
         },
         "summary": "Apply Preset"
+      }
+    },
+    "/api/train/wizard": {
+      "post": {
+        "description": "Start the one-flow wizard job (generate -> train -> evaluate on a held-out set). 409 while one is active:\neach parent occupies an io-pool thread while it waits, and its evaluate child needs a free one.",
+        "operationId": "start_api_train_wizard_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WizardStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start"
+      }
+    },
+    "/api/train/wizard/plans": {
+      "get": {
+        "description": "The three sizes with their auto-picked settings and an honest time estimate.",
+        "operationId": "plans_api_train_wizard_plans_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WizardPlans"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Plans"
+      }
+    },
+    "/api/train/wizard/{run_id}": {
+      "get": {
+        "description": "The result of a finished wizard run (``wizard.json`` artifact).",
+        "operationId": "result_api_train_wizard__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WizardResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Result"
       }
     },
     "/api/vision/nodes": {

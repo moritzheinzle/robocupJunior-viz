@@ -132,6 +132,28 @@ def latest_dataset_run(runs: RunStore, name: str) -> str | None:
     return None
 
 
+def train_spec(t: TrainSettings, ds_path: Path, out: Path, runs: RunStore, root: Path, *, hidden: bool = False) -> JobSpec:
+    """The ``train`` process job (``run_train``, resource ``gpu-train``) recording a ``train`` run."""
+    cfg = train_config(t, ds_path, out)
+    parent = latest_dataset_run(runs, t.dataset)
+    config = {**t.model_dump(mode="json"), "out_onnx": str(out.relative_to(root.resolve()) if out.is_relative_to(root.resolve()) else out)}
+    return JobSpec(
+        kind="train",
+        title=f"Train {get_model_spec(t.arch.value).short_name} {t.input_size}px on '{t.dataset}' ({t.epochs} epochs)",
+        params={"cfg": cfg.__dict__.copy()},
+        resources={"gpu-train"},
+        executor="process",
+        run=RunSpec(
+            kind="train",
+            name=f"{t.dataset} / {t.arch.value}",
+            config=config,
+            parents=[parent] if parent else [],
+            inputs={"dataset": t.dataset, "dataset_hash": metadata_hash(ds_path)},
+        ),
+        hidden=hidden,
+    )
+
+
 def register_train(app: FastAPI, engine: Engine, settings: SettingsStore, runs: RunStore) -> None:
     def root() -> Path:
         return engine.root_dir
@@ -200,21 +222,4 @@ def register_train(app: FastAPI, engine: Engine, settings: SettingsStore, runs: 
             out = out_onnx_path(t, root())
         except PathNotAllowed as exc:
             raise HTTPException(422, str(exc)) from None
-        cfg = train_config(t, ds_path, out)
-        parent = latest_dataset_run(runs, t.dataset)
-        config = {**t.model_dump(mode="json"), "out_onnx": str(out.relative_to(root().resolve()) if out.is_relative_to(root().resolve()) else out)}
-        spec = JobSpec(
-            kind="train",
-            title=f"Train {get_model_spec(t.arch.value).short_name} {t.input_size}px on '{t.dataset}' ({t.epochs} epochs)",
-            params={"cfg": cfg.__dict__.copy()},
-            resources={"gpu-train"},
-            executor="process",
-            run=RunSpec(
-                kind="train",
-                name=f"{t.dataset} / {t.arch.value}",
-                config=config,
-                parents=[parent] if parent else [],
-                inputs={"dataset": t.dataset, "dataset_hash": metadata_hash(ds_path)},
-            ),
-        )
-        return engine.jobs.submit(spec, run_train)
+        return engine.jobs.submit(train_spec(t, ds_path, out, runs, root()), run_train)

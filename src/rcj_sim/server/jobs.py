@@ -62,6 +62,7 @@ class JobSpec(BaseModel):
     resources: set[str] = Field(default_factory=set)
     executor: Executor = "thread"
     run: RunSpec | None = None
+    hidden: bool = False  # internal child of another job: never listed or published (look it up by id)
 
 
 class JobInfo(BaseModel):
@@ -248,7 +249,7 @@ class JobManager:
 
     def list(self) -> list[JobInfo]:
         with self._lock:
-            return [j.info.model_copy() for j in self._jobs.values()]
+            return [j.info.model_copy() for j in self._jobs.values() if not j.spec.hidden]
 
     def get_ctx(self, job_id: str) -> JobContext:
         with self._lock:
@@ -598,6 +599,8 @@ class JobManager:
         return None if job is None else {"id": job.info.id, "reset": True, "lines": job.ctx.log_since(0)}
 
     def _publish_job(self, job: _Job) -> None:
+        if job.spec.hidden:
+            return
         with self._lock:
             data = job.info.model_dump(mode="json")
             job.last_pub = time.monotonic()

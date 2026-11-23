@@ -2174,6 +2174,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/train/wizard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start
+         * @description Start the one-flow wizard job (generate -> train -> evaluate on a held-out set). 409 while one is active:
+         *     each parent occupies an io-pool thread while it waits, and its evaluate child needs a free one.
+         */
+        post: operations["start_api_train_wizard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/train/wizard/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plans
+         * @description The three sizes with their auto-picked settings and an honest time estimate.
+         */
+        get: operations["plans_api_train_wizard_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/train/wizard/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Result
+         * @description The result of a finished wizard run (``wizard.json`` artifact).
+         */
+        get: operations["result_api_train_wizard__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vision/nodes": {
         parameters: {
             query?: never;
@@ -7898,6 +7959,125 @@ export interface components {
              */
             W: boolean;
         };
+        /** WizardClassMetrics */
+        WizardClassMetrics: {
+            /** Class Name */
+            class_name: string;
+            /** F1 */
+            f1: number;
+            /** Precision */
+            precision: number;
+            /** Recall */
+            recall: number;
+            /** Support */
+            support: number;
+        };
+        /** WizardPlan */
+        WizardPlan: {
+            /** Heldout Samples */
+            heldout_samples: number;
+            /** Label */
+            label: string;
+            /** Samples */
+            samples: number;
+            settings: components["schemas"]["WizardSettings"];
+            size: components["schemas"]["WizardSize"];
+            /**
+             * Time Estimate
+             * @description honest, hardware dependent estimate for the whole flow
+             */
+            time_estimate: string;
+        };
+        /** WizardPlans */
+        WizardPlans: {
+            /**
+             * Classes
+             * @description class names of the generated datasets
+             */
+            classes: string[];
+            /** Plans */
+            plans: components["schemas"]["WizardPlan"][];
+        };
+        /**
+         * WizardResult
+         * @description Outcome of a finished wizard run. ``evaluated_on`` is always the held-out set, never the training data.
+         */
+        WizardResult: {
+            /** Accuracy */
+            accuracy: number;
+            /** Best Val Acc */
+            best_val_acc?: number | null;
+            /** Classes */
+            classes: string[];
+            /** Confusion */
+            confusion: number[][];
+            /** Dataset */
+            dataset: string;
+            /** Dataset Run */
+            dataset_run?: string | null;
+            /** Elapsed S */
+            elapsed_s: number;
+            /** Epochs Run */
+            epochs_run?: number | null;
+            /** Eval Run */
+            eval_run?: string | null;
+            /**
+             * Evaluated On
+             * @description what the accuracy is measured on
+             */
+            evaluated_on: string;
+            /** Heldout Dataset */
+            heldout_dataset: string;
+            /** Macro F1 */
+            macro_f1: number;
+            /**
+             * Model
+             * @description path of the ONNX under models/
+             */
+            model: string;
+            /** N Train */
+            n_train?: number | null;
+            /** N Val */
+            n_val?: number | null;
+            /** Per Class */
+            per_class: components["schemas"]["WizardClassMetrics"][];
+            /** Run Id */
+            run_id: string;
+            settings: components["schemas"]["WizardSettings"];
+            size: components["schemas"]["WizardSize"];
+            /** Total */
+            total: number;
+            /** Train Run */
+            train_run?: string | null;
+        };
+        /**
+         * WizardSettings
+         * @description What :func:`dataset.auto_train.auto_pick` chose for a dataset size.
+         */
+        WizardSettings: {
+            /** Arch */
+            arch: string;
+            /** Batch Size */
+            batch_size: number;
+            /** Epochs */
+            epochs: number;
+            /** Input Size */
+            input_size: number;
+            /** Patience */
+            patience: number;
+            /** Preprocess */
+            preprocess: string;
+        };
+        /**
+         * WizardSize
+         * @enum {string}
+         */
+        WizardSize: "small" | "medium" | "large";
+        /** WizardStart */
+        WizardStart: {
+            /** @default small */
+            size: components["schemas"]["WizardSize"];
+        };
         /**
          * WsSchema
          * @description Pulls every WebSocket model into OpenAPI components (``GET /api/_schema/ws``).
@@ -11612,6 +11792,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrainSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_train_wizard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WizardStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plans_api_train_wizard_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WizardPlans"];
+                };
+            };
+        };
+    };
+    result_api_train_wizard__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WizardResult"];
                 };
             };
             /** @description Validation Error */

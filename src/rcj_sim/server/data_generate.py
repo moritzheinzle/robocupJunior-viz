@@ -206,6 +206,19 @@ def run_config(g: GenerateSettings, studio: StudioSettings) -> dict[str, Any]:
     return cfg
 
 
+def fast2d_spec(g: GenerateSettings, config: dict[str, Any], out: Path, *, hidden: bool = False) -> JobSpec:
+    """The Fast 2D process job (``run_fast2d``) for ``g``; ``config`` is :func:`run_config` plus ``roi_source``."""
+    params = {"out_dir": str(out), "append": g.append, "kwargs": fast2d_kwargs(g), "smiley": config["smiley"], "config": config}
+    return JobSpec(
+        kind="dataset.fast2d",
+        title=f"Fast 2D dataset '{out.name}' ({g.samples} samples)",
+        params=params,
+        executor="process",
+        run=RunSpec(kind="dataset", name=out.name, config=config),
+        hidden=hidden,
+    )
+
+
 def resolve_out_dir(g: GenerateSettings, root: Path) -> Path:
     """``out_dir`` must be ``datasets/<name>`` inside the project (so the explorer lists it)."""
     droot = (root / "datasets").resolve()
@@ -457,27 +470,12 @@ def register_data_generate(app: FastAPI, engine: Engine, settings: SettingsStore
                 raise HTTPException(422, str(exc)) from None
         else:
             config["roi_source"] = static_roi_source(g.roi_script)
-        n = g.samples
         if g.mode == GenMode.fast2d:
-            params = {
-                "out_dir": str(out),
-                "append": g.append,
-                "kwargs": fast2d_kwargs(g),
-                "smiley": config["smiley"],
-                "config": config,
-            }
-            spec = JobSpec(
-                kind="dataset.fast2d",
-                title=f"Fast 2D dataset '{out.name}' ({n} samples)",
-                params=params,
-                executor="process",
-                run=RunSpec(kind="dataset", name=out.name, config=config),
-            )
-            info = engine.jobs.submit(spec, run_fast2d)
+            info = engine.jobs.submit(fast2d_spec(g, config, out), run_fast2d)
         else:
             spec = JobSpec(
                 kind="dataset.pbr3d",
-                title=f"3D PBR dataset '{out.name}' ({n} samples)",
+                title=f"3D PBR dataset '{out.name}' ({g.samples} samples)",
                 params={"out_dir": str(out)},
                 resources={"scene"},
                 executor="gl",

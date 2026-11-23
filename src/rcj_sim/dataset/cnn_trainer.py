@@ -354,7 +354,7 @@ def export_tiny_cnn_onnx(
     model_cpu = model.to("cpu").eval()
     out_onnx.parent.mkdir(parents=True, exist_ok=True)
     dummy = torch.randn(1, 1, input_size, input_size, dtype=torch.float32)
-    stage = Path(tempfile.mkdtemp(prefix=".export-", dir=out_onnx.parent))
+    stage = Path(tempfile.mkdtemp(prefix=f".export-{out_onnx.stem}-", dir=out_onnx.parent))
     try:
         staged_onnx = stage / out_onnx.name
         torch.onnx.export(
