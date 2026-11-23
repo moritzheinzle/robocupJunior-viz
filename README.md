@@ -18,7 +18,7 @@ npm --prefix web ci              # Web-Abhängigkeiten
 npm --prefix web run build       # baut web/dist (wird vom Server ausgeliefert)
 ```
 
-Das Wheel enthält `web/dist`; für einen Checkout muss `web/dist` einmal gebaut werden. Fehlt es, liefert der Server nur API und WebSocket, aber keine Oberfläche.
+Das Wheel enthält `web/dist`; für einen Checkout muss `web/dist` einmal gebaut werden. Fehlt es, liefert der Server nur API und WebSocket, aber keine Oberfläche, und `rcj-sim` warnt beim Start mit dem Befehl zum Bauen (`npm --prefix web run build`).
 
 ---
 
