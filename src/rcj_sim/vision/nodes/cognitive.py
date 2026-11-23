@@ -12,6 +12,16 @@ from ..registry import bool_param, enum_param, float_param, int_param, str_param
 from ..registry import CppEmitContext, EvalContext, VisionNode, ensure_bgr, register_node
 
 
+# Equal-rings model: a read needs at least this fraction of ``num_rays`` valid (non-white) samples in EVERY ring,
+# otherwise it is reported as ``? [partial]`` instead of a code built from the remaining rings (#167).
+MIN_RING_VOTE_FRAC = 0.25
+PARTIAL_INFO = "? [partial]"
+
+
+def _min_ring_votes(num_rays: int) -> int:
+    return max(1, math.ceil(MIN_RING_VOTE_FRAC * num_rays))
+
+
 def _cpp_cognitive_rings(node: VisionNode, ctx: CppEmitContext) -> None:
     nid = node.id
     iv = ctx.in_var(node, 0)
@@ -113,8 +123,10 @@ def _cpp_cognitive_rings(node: VisionNode, ctx: CppEmitContext) -> None:
             f"            }}",
             f"        }}",
             f"        std::string best_seq;",
+            f"        bool partial_{nid} = false;",
+            f"        for (const auto& votes : rv_{nid}) if (static_cast<int>(votes.size()) < {_min_ring_votes(num_rays)}) partial_{nid} = true;",
             f"        for (const auto& votes : rv_{nid}) {{",
-            f"            if (votes.empty()) continue;",
+            f"            if (partial_{nid}) break;",
             f"            char best_c = votes[0]; int best_n = 0;",
             f"            for (char c : votes) {{ int n = static_cast<int>(std::count(votes.begin(), votes.end(), c)); if (n > best_n) {{ best_n = n; best_c = c; }} }}",
             f"            best_seq.push_back(best_c);",
@@ -180,6 +192,10 @@ def _cpp_cognitive_rings(node: VisionNode, ctx: CppEmitContext) -> None:
         f"        int tot = 0; for (char c : best_seq) tot += (c == 'K' ? -2 : (c == 'R' ? -1 : (c == 'G' ? 1 : (c == 'B' ? 2 : 0))));",
         f'        std::string slbl = best_seq.empty() ? "?" : (tot == 2 ? "HARMED (2)" : (tot == 1 ? "STABLE (1)" : (tot == 0 ? "UNHARMED (0)" : ("SUM=" + std::to_string(tot)))));',
         f'        {out_txt} = slbl + " [" + best_seq + "]"; _last_cog_result = {out_txt};',
+    ])
+    if fixed:
+        ctx.lines.append(f'        if (partial_{nid}) {{ {out_txt} = "{PARTIAL_INFO}"; _last_cog_result = {out_txt}; }}')
+    ctx.lines.extend([
         f"        cv::ellipse({outs[0]}, el, cv::Scalar(60, 255, 110), 2);",
         f"        cv::drawMarker({outs[0]}, cv::Point(std::lround(cx_in), std::lround(cy_in)), cv::Scalar(255, 255, 0), cv::MARKER_CROSS, 10, 2);",
         f"    }}",
@@ -423,14 +439,18 @@ def eval_cognitive_rings(node: VisionNode, ctx: EvalContext) -> np.ndarray | Non
         if seq_list:
             ray_seqs.append(tuple(seq_list))
 
+    partial = False
     if fixed_rings:
-        ring_codes = [Counter(v).most_common(1)[0][0] for v in ring_votes if v]
+        partial = any(len(v) < _min_ring_votes(num_rays) for v in ring_votes)
+        ring_codes = [] if partial else [Counter(v).most_common(1)[0][0] for v in ring_votes]
     else:
         ring_codes = list(Counter(ray_seqs).most_common(1)[0][0]) if ray_seqs else []
     cv2.drawMarker(vis, (int(round(cx_in)), int(round(cy_in))), (255, 255, 0), cv2.MARKER_CROSS, 10, 2)
 
     total = sum(color_vals.get(c, 0) for c in ring_codes)
-    if not ring_codes:
+    if partial:
+        state_lbl = PARTIAL_INFO
+    elif not ring_codes:
         state_lbl = "? [empty]"
     elif total == 2:
         state_lbl = "HARMED (2)"
@@ -443,7 +463,7 @@ def eval_cognitive_rings(node: VisionNode, ctx: EvalContext) -> np.ndarray | Non
 
     cv2.ellipse(vis, ((cx, cy), (rx * 2.0, ry * 2.0), math.degrees(ang_rad)), (60, 255, 110), 2)
     cv2.putText(vis, state_lbl, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.58, (0, 255, 120), 2, cv2.LINE_AA)
-    node.last_info = f"{state_lbl} [{''.join(ring_codes)}]"
+    node.last_info = PARTIAL_INFO if partial else f"{state_lbl} [{''.join(ring_codes)}]"
     ctx.set_out(node, 0, vis)
     ctx.set_out(node, 1, node.last_info)
     return vis

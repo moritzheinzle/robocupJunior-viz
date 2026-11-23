@@ -128,7 +128,7 @@
       "offset_xy": [0.0, 0.005],
       "rotation_deg": 0.0,
       "scale": 1.0,
-      "rings": ["#1976d2", "#388e3c", "#fbc02d", "#d32f2f", "#f5f5f5"]
+      "rings": ["#1976d2", "#388e3c", "#fbc02d", "#d32f2f", "#fbc02d"]
     },
     {
       "id": "v_smiley_happy_2",
