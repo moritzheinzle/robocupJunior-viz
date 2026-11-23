@@ -79,6 +79,7 @@ def register_eval(
             title=f"Maze evaluation ({len(combos)} pipeline{'s' if len(combos) != 1 else ''})",
             params=config,
             executor="gl",
+            resources={"scene"},  # serialized against maze.load & co (a busy resource queues the job, no 409)
             run=RunSpec(kind="eval", name="Maze evaluation", config=config),
         )
         fn = make_eval_job(combos, body.max_sim_s, body.speed, body.cam_hz, live)
