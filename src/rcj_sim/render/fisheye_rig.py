@@ -642,17 +642,29 @@ def project_victim_bbox_fisheye(
     params: FisheyeParams,
     width: int,
     height: int,
+    *,
+    min_visible: float = 0.5,
+    min_px: int = 6,
 ) -> tuple[int, int, int, int] | None:
-    """Project a victim's 3D wall circle into an image-space (x0, y0, x1, y1) bbox."""
+    """Project a wall circle of ``radius_m`` (the visible target, see ``victim_gt``) into a pixel bbox.
+
+    The rim is sampled with 32 points. Points outside the lens FOV are dropped (not clamped onto the rim, which
+    inflated boxes) and the box is None unless at least ``min_visible`` of the rim lands inside the image.
+    """
     up_w = np.array([0.0, 1.0, 0.0], dtype=np.float32)
+    n = 32
     pts: list[tuple[float, float]] = []
-    for i in range(8):
-        ang = i * (math.pi * 0.25)
+    inside = 0
+    for i in range(n):
+        ang = i * (2.0 * math.pi / n)
         wpt = v_pos + r_wall * (math.cos(ang) * radius_m) + up_w * (math.sin(ang) * radius_m)
-        uv = project_world_point_fisheye(wpt, cam_pos, cam_rot_world, params, width, height, clamp_fov=True)
-        if uv is not None:
-            pts.append(uv)
-    if len(pts) < 3:
+        uv = project_world_point_fisheye(wpt, cam_pos, cam_rot_world, params, width, height)
+        if uv is None:
+            continue
+        pts.append(uv)
+        if 0.0 <= uv[0] <= width and 0.0 <= uv[1] <= height:
+            inside += 1
+    if len(pts) < 3 or inside < min_visible * n:
         return None
     xs = [p[0] for p in pts]
     ys = [p[1] for p in pts]
@@ -660,6 +672,6 @@ def project_victim_bbox_fisheye(
     y0 = max(0, int(math.floor(min(ys))))
     x1 = min(width, int(math.ceil(max(xs))))
     y1 = min(height, int(math.ceil(max(ys))))
-    if x1 - x0 < 6 or y1 - y0 < 6:
+    if x1 - x0 < min_px or y1 - y0 < min_px:
         return None
     return (x0, y0, x1, y1)

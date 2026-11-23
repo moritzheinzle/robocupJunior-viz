@@ -14,6 +14,7 @@ from ..core.maze_generator import _COGNITIVE_RING_PRESETS, _random_high_contrast
 from ..core.maze_schema import MazeData, SmileyStyle, VictimSpec
 from ..render.pbr_renderer import GPUDrawItem, LightingSettings, PBRRenderer
 from ..render.textures import generate_victim_pbr
+from ..render.victim_gt import segment_clear_of_walls as _is_segment_clear_of_walls
 
 SYNTH_SMILEY_SUBTYPES = ["happy", "sad", "neutral"]
 SYNTH_FAKE_SUBTYPES = [
@@ -187,32 +188,6 @@ def collect_solid_walls(maze: MazeData) -> list[tuple[int, int, int, str]]:
             if t.walls.get(side):
                 walls.append((t.col, t.row, t.elevation_level, side))
     return walls
-
-
-def _is_segment_clear_of_walls(
-    p0: np.ndarray,
-    p1: np.ndarray,
-    wall_aabbs: list[Any],
-    base_y: float,
-    wall_h: float,
-) -> bool:
-    """Return True if segment p0->p1 (stopping just before p1's wall) hits no neighbor wall."""
-    dx = float(p1[0] - p0[0])
-    dz = float(p1[2] - p0[2])
-    seg_len = math.hypot(dx, dz)
-    if seg_len < 1e-4:
-        return True
-    # Test 8 interior samples along 10%..88% of segment (avoids victim's own wall at 100%)
-    for k in range(1, 8):
-        t = 0.10 + 0.78 * (k / 7.0)
-        sx = float(p0[0]) + dx * t
-        sz = float(p0[2]) + dz * t
-        for w in wall_aabbs:
-            if abs(w.elevation_y - base_y) > wall_h:
-                continue
-            if w.min_x <= sx <= w.max_x and w.min_z <= sz <= w.max_z:
-                return False
-    return True
 
 
 def sample_victim_render_pose(
