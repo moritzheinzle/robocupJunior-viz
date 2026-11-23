@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react'
 import { useLocation } from 'wouter'
 import { Button, KeyHint } from '../ds'
+import { NextStepLink, PipelineChips } from '../features/pipeline/PipelineChips'
 import { formatCombo } from '../lib/hotkeys'
 import { sectionForPath } from './routes'
 import { slotRef } from './slots'
@@ -14,7 +15,9 @@ export function Header() {
   return (
     <header className={s.header}>
       <h1 className={s.title}>{section?.title ?? 'RCJ Maze Sim'}</h1>
+      <PipelineChips />
       <div className={s.actions} ref={slotRef('actions')} />
+      <NextStepLink />
       <Button size="sm" icon={<Search />} onClick={() => setPaletteOpen(true)} className={s.palette}>
         <span className={s.paletteText}>Search commands</span>
         <KeyHint keys={formatCombo('Mod+K')} />
