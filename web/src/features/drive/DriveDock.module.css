@@ -1,0 +1,52 @@
+.dock {
+  position: fixed;
+  right: var(--space-3);
+  bottom: calc(var(--space-8) + var(--space-3));
+  z-index: var(--z-sticky);
+  width: 184px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.on {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cam {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-top: 1px solid var(--border);
+}
+
+.pose {
+  padding: var(--space-1) var(--space-2);
+  font-family: var(--font-mono);
+  white-space: pre;
+  border-top: 1px solid var(--border);
+}
