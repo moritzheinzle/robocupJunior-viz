@@ -75,7 +75,9 @@ STOP_COMMAND = "killall rcj_vision_stream 2>/dev/null || true"
 
 
 def _has_pid(text: str) -> bool:
-    return "__NOT_RUNNING__" not in text and any(t.isdigit() for t in text.split())
+    """``pidof`` output only: the last line is all PIDs, so numbers inside an error message never count."""
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    return bool(lines) and all(t.isdigit() for t in lines[-1].split())
 
 
 def start_streamer(
@@ -83,8 +85,9 @@ def start_streamer(
 ) -> StreamerResult:
     target = ssh_target(validate_host(host, allow_empty=False), user)
     res = ssh(target, build_start_command(remote_dir, opts), timeout=timeout)
-    out = ((res.stdout or "") or (res.stderr or "")).strip()
-    running = _has_pid(out)
+    stdout = (res.stdout or "").strip()
+    out = stdout or (res.stderr or "").strip()
+    running = res.returncode == 0 and _has_pid(stdout)
     return StreamerResult(
         running,
         running,
@@ -107,7 +110,10 @@ def refresh_streamer(
 ) -> StreamerResult:
     target = ssh_target(validate_host(host, allow_empty=False), user)
     res = ssh(target, build_status_command(remote_dir), timeout=timeout)
-    parts = (res.stdout or "").strip().split("--- LOG ---", 1)
+    if res.returncode != 0:  # the remote command always exits 0, so this is ssh itself: the state is unknown
+        err = (res.stderr or "").strip()
+        return StreamerResult(False, None, f"Status check failed: {err or f'ssh exit {res.returncode}'}", err)
+    parts =(res.stdout or "").strip().split("--- LOG ---", 1)
     running = _has_pid(parts[0])
     return StreamerResult(
         True,
