@@ -155,6 +155,7 @@ class ArenaSettings(_Section):
     follow_robot: bool = False
     last_maze: str | None = None
     sim_speed: float = Field(1.0, ge=1.0, le=20.0, json_schema_extra={"step": 1, "unit": "x"})
+    max_fps: int = Field(120, ge=15, le=240, json_schema_extra={"step": 5, "unit": "fps"})
     scene: SceneSettings = Field(default_factory=SceneSettings)
     drive: DriveSettings = Field(default_factory=DriveSettings)
     pid: PidSettings = Field(default_factory=PidSettings)

@@ -35,7 +35,7 @@ class EvalRequest(BaseModel):
     )
     max_sim_s: float = Field(45.0, ge=2.0, le=600.0, description="simulated seconds per combo")
     speed: float = Field(0.28, ge=0.1, le=0.6, description="robot target speed, m/s")
-    cam_hz: float = Field(12.0, ge=1.0, le=60.0, description="camera/vision rate during the run")
+    cam_hz: float = Field(12.0, ge=1.0, le=120.0, description="camera/vision rate during the run")
 
     @field_validator("combos")
     @classmethod
@@ -62,7 +62,7 @@ class EvalSettings(_Dto):
     selected: list[str] | None = Field(None, max_length=96)
     max_sim_s: float = Field(120.0, ge=2.0, le=600.0, json_schema_extra=_ui(1, "s"))
     speed: float = Field(0.28, ge=0.1, le=0.6, json_schema_extra=_ui(0.02, "m/s"))
-    cam_hz: float = Field(12.0, ge=1.0, le=60.0, json_schema_extra=_ui(1, "Hz"))
+    cam_hz: float = Field(12.0, ge=1.0, le=120.0, json_schema_extra=_ui(1, "Hz"))
     extra_combos: list[str] = Field(default_factory=list, max_length=32)
 
     @field_validator("selected")

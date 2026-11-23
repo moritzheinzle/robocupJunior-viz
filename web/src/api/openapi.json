@@ -280,6 +280,15 @@
           "lighting": {
             "$ref": "#/components/schemas/LightingSettings"
           },
+          "max_fps": {
+            "default": 120,
+            "maximum": 240.0,
+            "minimum": 15.0,
+            "step": 5,
+            "title": "Max Fps",
+            "type": "integer",
+            "unit": "fps"
+          },
           "pid": {
             "$ref": "#/components/schemas/PidSettings"
           },
@@ -2523,7 +2532,7 @@
           "cam_hz": {
             "default": 12.0,
             "description": "camera/vision rate during the run",
-            "maximum": 60.0,
+            "maximum": 120.0,
             "minimum": 1.0,
             "title": "Cam Hz",
             "type": "number"
@@ -2566,7 +2575,7 @@
         "properties": {
           "cam_hz": {
             "default": 12.0,
-            "maximum": 60.0,
+            "maximum": 120.0,
             "minimum": 1.0,
             "step": 1,
             "title": "Cam Hz",
@@ -3384,6 +3393,15 @@
             "title": "Jpeg Min",
             "type": "integer",
             "unit": "q"
+          },
+          "max_fps": {
+            "default": 0,
+            "maximum": 240.0,
+            "minimum": 0.0,
+            "step": 5,
+            "title": "Max Fps",
+            "type": "integer",
+            "unit": "fps"
           },
           "mode": {
             "$ref": "#/components/schemas/GenMode",
@@ -4826,6 +4844,11 @@
             "minItems": 1,
             "title": "Lights",
             "type": "array"
+          },
+          "raytraced_fx": {
+            "default": true,
+            "title": "Raytraced Fx",
+            "type": "boolean"
           },
           "shadow_softness": {
             "default": 1.6,

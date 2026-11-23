@@ -186,6 +186,7 @@ class Engine:
         self.replay_playing = False
         self.replay_idx = 0
         self.sim_speed = 1.0
+        self.max_fps = 120
         self.tick_count = 0
         # Live HTTP API state (``--live-api``). HTTP handlers only write it (under its lock); the engine thread reads it.
         self.live_state: LiveRunState | None = None
@@ -378,7 +379,8 @@ class Engine:
         while not self._stop.is_set():
             # never sleep the idle 0.1 s while GL jobs are pending
             idle = GL_WORK_TIMEOUT_S if self.jobs.gl_pending() else IDLE_TIMEOUT_S
-            self._wake.wait(ANIM_TIMEOUT_S if animating else idle)
+            anim_timeout = 1.0 / max(1, int(self.max_fps))
+            self._wake.wait(anim_timeout if animating else idle)
             self._wake.clear()
             if self._stop.is_set():
                 break

@@ -30,6 +30,7 @@ def apply_arena_to_app(engine: Any, app: AppContext, a: ArenaSettings, *, force:
     v.show_3d_map = a.show_3d_map
     v.follow_robot = a.follow_robot
     engine.sim_speed = a.sim_speed
+    engine.max_fps = a.max_fps
 
     # scene materials (GPU texture loads are cached per preset but still avoided when unchanged)
     w, al, f = a.scene.indices()

@@ -123,6 +123,7 @@ function Form({ mode }: { mode: Mode }) {
         <SegmentField path="data.generate.size" label="Size" options={{ '32': '32 px', '64': '64 px' }} />
         <SegmentField path="data.generate.format" label="Format" />
         <IntField path="data.generate.samples" label="Samples" />
+        <IntField path="data.generate.max_fps" label="Max FPS" />
         <IntField path="data.generate.seed" label="Seed" dice />
       </Section>
 

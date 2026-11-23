@@ -141,6 +141,7 @@ class GenerateSettings(_Dto):
     format: GenFormat = Field(GenFormat.gray, json_schema_extra={"enum_labels": _FORMAT_LABELS})
     samples: int = Field(200, ge=1, le=100000, json_schema_extra=_ui(10))
     seed: int = Field(123, ge=0, le=2**31 - 1)
+    max_fps: int = Field(0, ge=0, le=240, json_schema_extra=_ui(5, "fps"))
     # fast2d: style and camera/sensor realism
     white_outside: bool = True
     fake_white_ratio: float = Field(0.40, ge=0.0, le=1.0, json_schema_extra=_ui(0.01))

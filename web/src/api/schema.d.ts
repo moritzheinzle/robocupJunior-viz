@@ -2286,6 +2286,11 @@ export interface components {
             last_maze?: string | null;
             lens?: components["schemas"]["LensSettings"];
             lighting?: components["schemas"]["LightingSettings"];
+            /**
+             * Max Fps
+             * @default 120
+             */
+            max_fps: number;
             pid?: components["schemas"]["PidSettings"];
             scene?: components["schemas"]["SceneSettings"];
             /**
@@ -3820,6 +3825,11 @@ export interface components {
              * @default 60
              */
             jpeg_min: number;
+            /**
+             * Max Fps
+             * @default 0
+             */
+            max_fps: number;
             /** @default fast2d */
             mode: components["schemas"]["GenMode"];
             /**
@@ -4607,6 +4617,11 @@ export interface components {
             led_right_brightness: number;
             /** Lights */
             lights?: components["schemas"]["LightSettings"][];
+            /**
+             * Raytraced Fx
+             * @default true
+             */
+            raytraced_fx: boolean;
             /**
              * Shadow Softness
              * @default 1.6
