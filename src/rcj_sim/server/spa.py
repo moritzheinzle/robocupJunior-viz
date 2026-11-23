@@ -9,7 +9,8 @@ from fastapi.responses import FileResponse
 
 from .engine import ROOT_DIR
 
-WEB_DIST = ROOT_DIR / "web" / "dist"
+_PACKAGED = Path(__file__).resolve().parents[1] / "web_dist"  # force-included into the wheel
+WEB_DIST = _PACKAGED if (_PACKAGED / "index.html").is_file() else ROOT_DIR / "web" / "dist"
 
 
 def register_spa(app: FastAPI, dist: Path) -> None:
