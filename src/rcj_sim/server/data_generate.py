@@ -311,12 +311,19 @@ def make_pbr3d_job(
                 size=int(g.size),
             )
             exp: dict[str, Any] = {}
+            slice_interval = (1.0 / g.max_fps) if getattr(g, "max_fps", 0) > 0 else 0.0
+            last_slice_t = time.monotonic()
             try:
                 for done, tot, gt_v, fp_v, miss_v, res in gen:
                     ctx.progress(done / max(tot, 1), f"{done}/{tot} (GT {gt_v}, FP {fp_v}, missed {miss_v})")
                     if res is not None:
                         exp = res
                     ctx.check_cancelled()
+                    if slice_interval > 0.0:
+                        rem = slice_interval - (time.monotonic() - last_slice_t)
+                        if rem > 0.0:
+                            time.sleep(rem)
+                        last_slice_t = time.monotonic()
                     yield
             finally:
                 gen.close()

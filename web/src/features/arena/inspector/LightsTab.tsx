@@ -63,6 +63,7 @@ export function LightsTab() {
 
       <Section title="Scene light">
         <SettingField path="arena.lighting.show_fixtures" label="Show fixtures" />
+        <SettingField path="arena.lighting.raytraced_fx" label="Raytraced FX" />
         <SettingField path="arena.lighting.exposure" label="Exposure" />
       </Section>
 

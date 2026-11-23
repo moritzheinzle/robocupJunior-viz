@@ -40,6 +40,10 @@ export function SceneTab() {
         <SettingField path="arena.scene.alu" label="Alu posts" />
         <SettingField path="arena.scene.floor" label="Floor" />
       </Section>
+      <Section title="Performance & Render">
+        <SettingField path="arena.max_fps" label="Max FPS" />
+        <SettingField path="arena.lighting.raytraced_fx" label="Raytraced FX" />
+      </Section>
     </>
   )
 }

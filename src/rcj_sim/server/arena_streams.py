@@ -27,7 +27,7 @@ STREAM_CAM_R = "arena.cam.right"
 STREAM_KEYS = (STREAM_MAIN, STREAM_CAM_L, STREAM_CAM_R)
 CAM_SIZE = (640, 480)
 STATE_MIN_PERIOD_S = 0.05
-CAM_MAX_HZ = 30.0  # animating cams re-render at most this often (forced frames bypass the cap)
+CAM_MAX_HZ = 60.0  # animating cams re-render at most this often (forced frames bypass the cap)
 MSAA_SAMPLES = 4
 _UP = np.array([0.0, 1.0, 0.0], dtype=np.float32)
 

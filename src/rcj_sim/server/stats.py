@@ -45,7 +45,8 @@ def _rss_mb() -> float:
             pmc = _MemCounters()
             pmc.cb = ctypes.sizeof(_MemCounters)
             proc = ctypes.windll.kernel32.GetCurrentProcess()  # type: ignore[attr-defined]
-            if ctypes.windll.psapi.GetProcessMemoryInfo(proc, ctypes.byref(pmc), pmc.cb):  # type: ignore[attr-defined]
+            fn = getattr(ctypes.windll.kernel32, "K32GetProcessMemoryInfo", None) or ctypes.windll.psapi.GetProcessMemoryInfo  # type: ignore[attr-defined]
+            if fn(proc, ctypes.byref(pmc), pmc.cb):
                 return round(pmc.WorkingSetSize / (1024.0 * 1024.0), 1)
         except Exception:  # noqa: BLE001
             pass

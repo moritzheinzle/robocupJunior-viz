@@ -36,8 +36,8 @@ JobState = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 RESOURCES = ("scene", "cm5", "gpu-train")
 TERMINAL = ("succeeded", "failed", "cancelled")
 
-GL_BUDGET_INTERACTIVE_S = 0.008  # while arena.main is subscribed and animating
-GL_BUDGET_IDLE_S = 0.030
+GL_BUDGET_INTERACTIVE_S = 0.012  # while arena.main is subscribed and animating
+GL_BUDGET_IDLE_S = 0.060
 LOG_RING = 2000
 KEEP_FINISHED = 200
 DELTA_MIN_INTERVAL_S = 0.1  # 10 Hz per job
