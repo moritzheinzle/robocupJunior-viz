@@ -21,7 +21,16 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+from ..hardware.robot_config import (
+    InvalidRobotConfig,
+    validate_host,
+    validate_remote_dir,
+    validate_ssh_user,
+)
 
 from .schemas.arena import (
     DriveSettings,
@@ -58,13 +67,53 @@ class _Section(BaseModel):
 
 
 class RobotConnection(_Section):
-    host: str = "robobert"
+    """The single CM5 host for the whole Robot section. Empty ``host`` = not configured: nothing connects.
+
+    Validated: a hostname, SSH alias or IPv4 address (never a leading ``-``, whitespace or shell metacharacters),
+    a plain user name and plain remote directories (see ``hardware/robot_config.py``).
+    """
+
+    host: str = ""
     ssh_user: str = ""  # empty: whatever ~/.ssh/config says for ``host``
     vision_port: int = Field(8090, ge=1, le=65535)
     calib_port: int = Field(8766, ge=1, le=65535)
     vision_dir: str = "~/rcj-vision"
     calib_dir: str = "~/rcj-calib"
     models_dir: str = "~/rcj-calib/models"
+
+    @field_validator("host")
+    @classmethod
+    def _host(cls, v: str) -> str:
+        try:
+            return validate_host(v)
+        except InvalidRobotConfig as exc:
+            raise ValueError(str(exc)) from None
+
+    @field_validator("ssh_user")
+    @classmethod
+    def _user(cls, v: str) -> str:
+        try:
+            return validate_ssh_user(v)
+        except InvalidRobotConfig as exc:
+            raise ValueError(str(exc)) from None
+
+    @field_validator("vision_dir", "calib_dir", "models_dir")
+    @classmethod
+    def _dir(cls, v: str) -> str:
+        try:
+            return validate_remote_dir(v)
+        except InvalidRobotConfig as exc:
+            raise ValueError(str(exc)) from None
+
+
+class RobotStreamer(_Section):
+    """Options of the on-robot ``rcj_vision_stream`` process (applied by ``POST /api/robot/streamer/start``)."""
+
+    mode: Literal["json", "image", "both"] = "both"
+    cam_idx: int = Field(0, ge=0, le=3)
+    resolution: Literal["640x480", "1296x972", "320x240"] = "640x480"
+    fps: int = Field(30, ge=5, le=60, json_schema_extra={"unit": "fps"})
+    use_v4l2: bool = False
 
 
 class CalibBoard(_Section):
@@ -77,6 +126,7 @@ class CalibBoard(_Section):
 
 class RobotSettings(_Section):
     connection: RobotConnection = Field(default_factory=RobotConnection)
+    streamer: RobotStreamer = Field(default_factory=RobotStreamer)
     calib_board: CalibBoard = Field(default_factory=CalibBoard)
 
 

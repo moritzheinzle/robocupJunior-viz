@@ -4607,7 +4607,13 @@ export interface components {
             /** Time S */
             time_s: number;
         };
-        /** RobotConnection */
+        /**
+         * RobotConnection
+         * @description The single CM5 host for the whole Robot section. Empty ``host`` = not configured: nothing connects.
+         *
+         *     Validated: a hostname, SSH alias or IPv4 address (never a leading ``-``, whitespace or shell metacharacters),
+         *     a plain user name and plain remote directories (see ``hardware/robot_config.py``).
+         */
         RobotConnection: {
             /**
              * Calib Dir
@@ -4621,7 +4627,7 @@ export interface components {
             calib_port: number;
             /**
              * Host
-             * @default robobert
+             * @default
              */
             host: string;
             /**
@@ -4663,6 +4669,40 @@ export interface components {
         RobotSettings: {
             calib_board?: components["schemas"]["CalibBoard"];
             connection?: components["schemas"]["RobotConnection"];
+            streamer?: components["schemas"]["RobotStreamer"];
+        };
+        /**
+         * RobotStreamer
+         * @description Options of the on-robot ``rcj_vision_stream`` process (applied by ``POST /api/robot/streamer/start``).
+         */
+        RobotStreamer: {
+            /**
+             * Cam Idx
+             * @default 0
+             */
+            cam_idx: number;
+            /**
+             * Fps
+             * @default 30
+             */
+            fps: number;
+            /**
+             * Mode
+             * @default both
+             * @enum {string}
+             */
+            mode: "json" | "image" | "both";
+            /**
+             * Resolution
+             * @default 640x480
+             * @enum {string}
+             */
+            resolution: "640x480" | "1296x972" | "320x240";
+            /**
+             * Use V4L2
+             * @default false
+             */
+            use_v4l2: boolean;
         };
         /**
          * RoiMode

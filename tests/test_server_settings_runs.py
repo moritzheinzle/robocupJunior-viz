@@ -47,7 +47,7 @@ def test_missing_file_gives_defaults(tmp_path: Path) -> None:
     s = load_settings(tmp_path / "settings.json")
     assert s == AppSettings()
     assert s.robot.connection.vision_port == 8090 and s.robot.connection.calib_port == 8766
-    assert s.robot.connection.host == "robobert" and s.robot.calib_board.cols == 9
+    assert s.robot.connection.host == "" and s.robot.calib_board.cols == 9
 
 
 def test_corrupt_file_backed_up_with_warning(tmp_path: Path, caplog) -> None:
@@ -81,7 +81,7 @@ def test_partial_and_unknown_fields(tmp_path: Path) -> None:
     p = tmp_path / "settings.json"
     p.write_text(json.dumps({"schema_version": SCHEMA_VERSION, "arena": {"follow_robot": True, "bogus": 1}, "zzz": {}}))
     s = load_settings(p)
-    assert s.arena.follow_robot is True and s.arena.show_3d_map is True and s.robot.connection.host == "robobert"
+    assert s.arena.follow_robot is True and s.arena.show_3d_map is True and s.robot.connection.host == ""
     assert p.exists()
 
 
@@ -102,7 +102,7 @@ def test_merge_patch_semantics(tmp_path: Path) -> None:
     }
     # null resets a field (and a whole section) to the default
     new = st.apply_patch({"arena": {"follow_robot": None}, "robot": {"connection": None}})
-    assert not new.arena.follow_robot and new.robot.connection.host == "robobert" and new.arena.sim_speed == 4
+    assert not new.arena.follow_robot and new.robot.connection.host == "" and new.arena.sim_speed == 4
     n = len(sink.msgs)
     st.apply_patch({"arena": {"sim_speed": 4}})  # no-op: no event
     assert len(sink.msgs) == n
