@@ -148,7 +148,7 @@ class OverlayRenderer:
                 b = np.array([g[1] for g in groups[cls]])
                 d0, d1 = og.dashes(a, b, on, off)
                 parts.append(og.ribbons(d0, d1, width, _rgba(color, 0.9), _rgba(color, 0.9)))
-        return np.concatenate(parts) if parts else og.empty()
+        return og.concat(parts)
 
     def _victims(self, robot, cam_pos: np.ndarray, vp_h: int, right: np.ndarray, up: np.ndarray) -> list[np.ndarray]:
         maze = robot.maze
@@ -224,7 +224,7 @@ class OverlayRenderer:
         if show_rays:
             parts.extend(self._heading(robot, cam_pos, vp_h))
             parts.extend(self._tof(robot, cam_pos, vp_h, right, up))
-        data = np.concatenate([p for p in parts if len(p)]) if parts else og.empty()
+        data = og.concat(parts)
         if not len(data):
             return
         raw = data.tobytes()

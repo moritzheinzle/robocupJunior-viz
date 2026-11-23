@@ -8,6 +8,7 @@ flat quads (``uv = 0``) stay solid.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -18,6 +19,12 @@ _EMPTY = np.empty((0, VERT_FLOATS), dtype=np.float32)
 
 def empty() -> np.ndarray:
     return _EMPTY
+
+
+def concat(parts: Sequence[np.ndarray]) -> np.ndarray:
+    """Concatenate non-empty vertex arrays, returning ``empty()`` when none have vertices."""
+    non_empty = [p for p in parts if len(p)]
+    return np.concatenate(non_empty) if non_empty else _EMPTY
 
 
 def _col(c: tuple[float, ...] | np.ndarray, n: int) -> np.ndarray:
