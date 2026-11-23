@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import secrets
 import shutil
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -110,7 +111,7 @@ def cleanup(root: Path, datasets: list[str], model: str | None) -> None:
         for p in (mdir / f"{model}.onnx", mdir / f"{model}.labels.json"):
             p.unlink(missing_ok=True)
         if mdir.is_dir():
-            for p in mdir.glob(".export-*"):  # a terminated export leaves its hidden staging dir
+            for p in mdir.glob(f".export-{model}-*"):  # only this model's: another training may be exporting
                 shutil.rmtree(p, ignore_errors=True)
 
 
@@ -238,6 +239,8 @@ def make_wizard_job(
 def register_train_wizard(
     app: FastAPI, engine: Engine, settings: SettingsStore, runs: RunStore, store: DatasetStore, svc: TesterService
 ) -> None:
+    start_lock = threading.Lock()
+
     @app.get("/api/train/wizard/plans", response_model=WizardPlans)
     def plans() -> WizardPlans:
         """The three sizes with their auto-picked settings and an honest time estimate."""
@@ -245,23 +248,27 @@ def register_train_wizard(
 
     @app.post("/api/train/wizard", response_model=JobInfo)
     def start(body: WizardStart) -> JobInfo:
-        """Start the one-flow wizard job (generate -> train -> evaluate on a held-out set)."""
+        """Start the one-flow wizard job (generate -> train -> evaluate on a held-out set). 409 while one is active:
+        each parent occupies an io-pool thread while it waits, and its evaluate child needs a free one."""
         plan = make_plan(body.size)
-        names = unique_names(engine.root_dir)
-        seed = secrets.randbelow(2**30)
-        fn = make_wizard_job(engine, runs, store, svc, body.size, settings.get().data.studio, seed, names)
-        spec = JobSpec(
-            kind=KIND,
-            title=f"Train wizard ({body.size.value}, {plan.samples} samples)",
-            params={"size": body.size.value, "dataset": names[0]},
-            executor="thread",
-            run=RunSpec(
-                kind="train-wizard", name=f"{names[0]} ({body.size.value})",
-                config={"size": body.size.value, "samples": plan.samples, "heldout_samples": plan.heldout_samples, "seed": seed,
-                        "settings": plan.settings.model_dump(), "dataset": names[0], "heldout_dataset": names[1]},
-            ),
-        )
-        return engine.jobs.submit(spec, fn)
+        with start_lock:
+            if any(j.kind == KIND and j.state in ("queued", "running") for j in engine.jobs.list()):
+                raise HTTPException(409, "a train wizard is already running; wait for it or cancel it")
+            names = unique_names(engine.root_dir)
+            seed = secrets.randbelow(2**30)
+            fn = make_wizard_job(engine, runs, store, svc, body.size, settings.get().data.studio, seed, names)
+            spec = JobSpec(
+                kind=KIND,
+                title=f"Train wizard ({body.size.value}, {plan.samples} samples)",
+                params={"size": body.size.value, "dataset": names[0]},
+                executor="thread",
+                run=RunSpec(
+                    kind="train-wizard", name=f"{names[0]} ({body.size.value})",
+                    config={"size": body.size.value, "samples": plan.samples, "heldout_samples": plan.heldout_samples, "seed": seed,
+                            "settings": plan.settings.model_dump(), "dataset": names[0], "heldout_dataset": names[1]},
+                ),
+            )
+            return engine.jobs.submit(spec, fn)
 
     @app.get("/api/train/wizard/{run_id}", response_model=WizardResult)
     def result(run_id: str) -> WizardResult:

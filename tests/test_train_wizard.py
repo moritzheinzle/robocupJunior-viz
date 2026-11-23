@@ -3,6 +3,7 @@ unique names. The real flow uses a tiny dataset and one epoch."""
 
 from __future__ import annotations
 
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -166,3 +167,36 @@ def test_stage_failure_names_the_stage(client: TestClient, monkeypatch: pytest.M
     run = client.app.state.runs.get(info["run_id"])  # type: ignore[attr-defined]
     assert run.status == "failed" and "generate" in run.summary["error"]
     assert client.get(f"/api/train/wizard/{info['run_id']}").status_code == 404
+
+
+def test_cleanup_keeps_another_trainings_export(tmp_path: Path) -> None:
+    from rcj_sim.server.train_wizard import cleanup
+
+    models = tmp_path / "models"
+    (models / ".export-wiz_a-x1").mkdir(parents=True)
+    (models / ".export-manual-x2").mkdir()
+    cleanup(tmp_path, [], "wiz_a")
+    assert not (models / ".export-wiz_a-x1").exists()
+    assert (models / ".export-manual-x2").is_dir()
+
+
+def test_second_wizard_is_rejected_while_one_runs(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    import rcj_sim.server.train_wizard as tw
+
+    release = threading.Event()
+
+    def blocked(*_a, **_k):
+        def job(ctx):
+            while not (release.is_set() or ctx.cancelled.is_set()):
+                time.sleep(0.01)
+            return {}
+        return job
+
+    monkeypatch.setattr(tw, "make_wizard_job", blocked)
+    first = client.post("/api/train/wizard", json={"size": "small"})
+    assert first.status_code == 200
+    try:
+        assert client.post("/api/train/wizard", json={"size": "small"}).status_code == 409
+    finally:
+        release.set()
+    assert wait_for(lambda: client.get(f"/api/jobs/{first.json()['id']}").json()["state"] == "succeeded")
