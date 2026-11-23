@@ -34,7 +34,7 @@ def pinhole_set(tmp_path_factory):
     d = tmp_path_factory.mktemp("pinhole")
     k = np.array([[420.0, 0, 326.0], [0, 420.0, 236.0], [0, 0, 1]])
     dist = np.array([-0.1, 0.03, 0.001, -0.0008])
-    make_set(d, 16, model="pinhole", k=k, d=dist, dist=0.45)
+    make_set(d, 16, model="pinhole", k=k, d=dist, dist=0.45, spread=0.0)
     return d, k, dist
 
 
@@ -105,9 +105,9 @@ def test_degenerate_views_fail_instead_of_returning_numbers(fisheye_set, tmp_pat
     for model in ("fisheye", "pinhole"):
         d = tmp_path / model
         d.mkdir()
-        for i in range(4):  # the same pose four times constrains nothing
+        for i in range(4):  # the same pose four times constrains nothing: duplicates are not counted as views
             shutil.copy(fisheye_set[0] / "board_000.png", d / f"board_{i:03d}.png")
-        with pytest.raises(CalibError):
+        with pytest.raises(CalibError, match="only 1 of 4 images .* need at least 3 usable views"):
             calibrate(d, BOARD, model)
 
 

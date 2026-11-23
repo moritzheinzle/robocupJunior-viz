@@ -1255,6 +1255,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/robot/calib/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Calib Apply
+         * @description Apply the fisheye result of ONE succeeded calibration run (by run id) to `arena.lens` and re-render. 404: no such run;
+         *     409: not a calib run or not succeeded; 422: invalid, out-of-range or non-fisheye result. Never writes a lens JSON file.
+         */
+        post: operations["calib_apply_api_robot_calib_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/robot/calib/capture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Calib Capture
+         * @description Fetch one frame from the calibration server (HTTP, no SSH), detect the board and store it in the set. 409: no host,
+         *     board not detected (unless `force`), a run is active, or the set belongs to another board/resolution (clear it).
+         *     502: the robot did not deliver a frame.
+         */
+        post: operations["calib_capture_api_robot_calib_capture_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/robot/calib/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Calib Clear
+         * @description Delete the captured set of the configured camera (409 while a run uses it).
+         */
+        post: operations["calib_clear_api_robot_calib_clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/robot/calib/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Calib Push
+         * @description Send `robot.calib` and the board to the running calibration server (`POST /config`). Also automatic on a settings change while the calib link is connected.
+         */
+        post: operations["calib_push_api_robot_calib_push_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/robot/calib/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Calib Run
+         * @description Calibrate the captured set with `robot.calib.model` and `robot.calib_board` as ONE job (kind `calib`, poll `/api/jobs/{id}`)
+         *     and record a `calib` run with the `calibration.json` artifact. 409: fewer than 3 images, set/board mismatch, a run is already active.
+         */
+        post: operations["calib_run_api_robot_calib_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/robot/calib/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Calib Status
+         * @description The captured image set of the configured camera: count, the board/size it was started with, whether a run holds it.
+         */
+        get: operations["calib_status_api_robot_calib_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/robot/deploy": {
         parameters: {
             query?: never;
@@ -2290,6 +2414,36 @@ export interface components {
              */
             multiplier: number;
         };
+        /** CalibApplyRequest */
+        CalibApplyRequest: {
+            /**
+             * Run Id
+             * @description Id of a succeeded `calib` run (`JobInfo.run_id` of the run job).
+             */
+            run_id: string;
+        };
+        /** CalibApplyResult */
+        CalibApplyResult: {
+            /** Fov Deg */
+            fov_deg: number;
+            /** @description The new `arena.lens`. */
+            lens: components["schemas"]["LensSettings"];
+            /**
+             * Lens File Written
+             * @description Always false: apply never overwrites a lens JSON file.
+             * @default false
+             */
+            lens_file_written: boolean;
+            /**
+             * Rerendered
+             * @description The arena cameras were invalidated and re-render with the new lens.
+             */
+            rerendered: boolean;
+            /** Rms Px */
+            rms_px: number;
+            /** Run Id */
+            run_id: string;
+        };
         /**
          * CalibBoard
          * @description The single checkerboard shared by the Pi calibration capture and arena lens calibration.
@@ -2310,6 +2464,48 @@ export interface components {
              * @default 25
              */
             square_mm: number;
+        };
+        /** CalibBoardInfo */
+        CalibBoardInfo: {
+            /** Cols */
+            cols: number;
+            /** Rows */
+            rows: number;
+            /** Square Mm */
+            square_mm: number;
+        };
+        /** CalibCaptureRequest */
+        CalibCaptureRequest: {
+            /**
+             * Force
+             * @description Store the frame even when the checkerboard was not detected.
+             * @default false
+             */
+            force: boolean;
+        };
+        /** CalibCaptureResult */
+        CalibCaptureResult: {
+            /** Count */
+            count: number;
+            /** File */
+            file: string;
+            /**
+             * Found
+             * @description The checkerboard was detected in the stored frame.
+             */
+            found: boolean;
+            /** Image Size */
+            image_size: number[];
+        };
+        /** CalibClearResult */
+        CalibClearResult: {
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Removed */
+            removed: number;
         };
         /** CalibLink */
         CalibLink: {
@@ -2368,6 +2564,51 @@ export interface components {
              */
             state: "connecting" | "connected" | "disconnected";
             telemetry?: components["schemas"]["CalibTelemetry"] | null;
+        };
+        /** CalibPushResult */
+        CalibPushResult: {
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Ok */
+            ok: boolean;
+        };
+        /**
+         * CalibSetStatus
+         * @description ``GET /api/robot/calib/status``: the captured image set of the configured camera.
+         */
+        CalibSetStatus: {
+            /** @description The board the captured set was started with. */
+            board?: components["schemas"]["CalibBoardInfo"] | null;
+            /**
+             * Board Matches
+             * @description False when the set belongs to another board than `robot.calib_board`: clear it first.
+             */
+            board_matches: boolean;
+            /** Camera */
+            camera: number;
+            configured_board: components["schemas"]["CalibBoardInfo"];
+            /** Count */
+            count: number;
+            /**
+             * Image Size
+             * @description [width, height] of the captured images.
+             */
+            image_size?: number[] | null;
+            /** Min Views */
+            min_views: number;
+            /**
+             * Model
+             * @enum {string}
+             */
+            model: "fisheye" | "pinhole";
+            /**
+             * Run Active
+             * @description A calibration run is using the set: capture and clear answer 409.
+             */
+            run_active: boolean;
         };
         /**
          * CalibTelemetry
@@ -8622,6 +8863,152 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Meta"];
+                };
+            };
+        };
+    };
+    calib_apply_api_robot_calib_apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalibApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalibApplyResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    calib_capture_api_robot_calib_capture_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CalibCaptureRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalibCaptureResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    calib_clear_api_robot_calib_clear_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalibClearResult"];
+                };
+            };
+        };
+    };
+    calib_push_api_robot_calib_push_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalibPushResult"];
+                };
+            };
+        };
+    };
+    calib_run_api_robot_calib_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobInfo"];
+                };
+            };
+        };
+    };
+    calib_status_api_robot_calib_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalibSetStatus"];
                 };
             };
         };

@@ -13,16 +13,32 @@ from ..hardware.robot_config import InvalidRobotConfig
 from ..hardware.robot_link import LinkError
 from .engine import Engine
 from .jobs import JobInfo
+from .robot_calib import CalibRejected, CalibService
 from .robot_deploy import DeployRejected, DeployService
 from .robot_service import RobotBusy, RobotService
 from .runs import RunStore
-from .schemas.robot import DeployRequest, LinkRequest, ModeRequest, RobotStatus, StreamerResult
+from .schemas.robot import (
+    CalibApplyRequest,
+    CalibApplyResult,
+    CalibCaptureRequest,
+    CalibCaptureResult,
+    CalibClearResult,
+    CalibPushResult,
+    CalibSetStatus,
+    DeployRequest,
+    LinkRequest,
+    ModeRequest,
+    RobotStatus,
+    StreamerResult,
+)
 from .vision_tabs import VisionTabs
 
 
 def register_robot(app: FastAPI, robot: RobotService, engine: Engine, runs: RunStore, tabs: VisionTabs) -> None:
     deploy = DeployService(robot, engine, runs, tabs, app.state.tester)
     app.state.deploy = deploy
+    calib = CalibService(robot, engine, runs)
+    app.state.calib = calib
 
     @app.get("/api/robot/status", response_model=RobotStatus)
     def robot_status() -> RobotStatus:
@@ -80,3 +96,47 @@ def register_robot(app: FastAPI, robot: RobotService, engine: Engine, runs: RunS
             raise HTTPException(409, str(exc)) from None
         except DeployRejected as exc:
             raise HTTPException(exc.status, str(exc)) from None
+
+    # -- calibration -------------------------------------------------------------------------------------------------
+
+    def _calib(fn):  # noqa: ANN001, ANN202
+        try:
+            return fn()
+        except (InvalidRobotConfig, RobotBusy) as exc:
+            raise HTTPException(409, str(exc)) from None
+        except CalibRejected as exc:
+            raise HTTPException(exc.status, str(exc)) from None
+
+    @app.get("/api/robot/calib/status", response_model=CalibSetStatus)
+    def calib_status() -> CalibSetStatus:
+        """The captured image set of the configured camera: count, the board/size it was started with, whether a run holds it."""
+        return calib.status()
+
+    @app.post("/api/robot/calib/capture", response_model=CalibCaptureResult)
+    def calib_capture(body: CalibCaptureRequest | None = None) -> CalibCaptureResult:
+        """Fetch one frame from the calibration server (HTTP, no SSH), detect the board and store it in the set. 409: no host,
+        board not detected (unless `force`), a run is active, or the set belongs to another board/resolution (clear it).
+        502: the robot did not deliver a frame."""
+        return _calib(lambda: calib.capture(bool(body and body.force)))
+
+    @app.post("/api/robot/calib/clear", response_model=CalibClearResult)
+    def calib_clear() -> CalibClearResult:
+        """Delete the captured set of the configured camera (409 while a run uses it)."""
+        return _calib(calib.clear)
+
+    @app.post("/api/robot/calib/push", response_model=CalibPushResult)
+    def calib_push() -> CalibPushResult:
+        """Send `robot.calib` and the board to the running calibration server (`POST /config`). Also automatic on a settings change while the calib link is connected."""
+        return _calib(calib.push)
+
+    @app.post("/api/robot/calib/run", response_model=JobInfo)
+    def calib_run() -> JobInfo:
+        """Calibrate the captured set with `robot.calib.model` and `robot.calib_board` as ONE job (kind `calib`, poll `/api/jobs/{id}`)
+        and record a `calib` run with the `calibration.json` artifact. 409: fewer than 3 images, set/board mismatch, a run is already active."""
+        return _calib(calib.start_run)
+
+    @app.post("/api/robot/calib/apply", response_model=CalibApplyResult)
+    def calib_apply(body: CalibApplyRequest) -> CalibApplyResult:
+        """Apply the fisheye result of ONE succeeded calibration run (by run id) to `arena.lens` and re-render. 404: no such run;
+        409: not a calib run or not succeeded; 422: invalid, out-of-range or non-fisheye result. Never writes a lens JSON file."""
+        return _calib(lambda: calib.apply(body.run_id))

@@ -34,6 +34,7 @@ MODELS: tuple[str, ...] = ("fisheye", "pinhole")
 IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".bmp"})
 MIN_VIEWS = 3
 MAX_RMS_PX = 10.0
+DUPLICATE_PX = 1.0  # mean corner distance below which two views count as the same pose
 FORMAT_VERSION = 1
 
 _FIND_FLAGS = cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE
@@ -114,6 +115,12 @@ class CalibResult:
         }
 
 
+def board_found(gray: np.ndarray, board: Board) -> bool:
+    """Is the full ``cols x rows`` board in this grayscale image? (the same detector flags ``calibrate`` uses)"""
+    found, corners = cv2.findChessboardCorners(gray, (board.cols, board.rows), _FIND_FLAGS)
+    return bool(found and corners is not None)
+
+
 def list_images(image_dir: Path) -> list[Path]:
     return sorted(p for p in Path(image_dir).iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS)
 
@@ -172,9 +179,14 @@ def calibrate(
             found, corners = cv2.findChessboardCorners(gray, (cols, rows), _FIND_FLAGS)
             if found and corners is not None:
                 refined = cv2.cornerSubPix(gray, corners, win, (-1, -1), crit)
-                obj_pts.append(obj3)
-                img_pts.append(refined.reshape(-1, 1, 2).astype(np.float32))
-                used.append(p.name)
+                pts = refined.reshape(-1, 1, 2).astype(np.float32)
+                twin = next((n for n, q in zip(used, img_pts) if float(np.mean(np.linalg.norm(q - pts, axis=-1))) < DUPLICATE_PX), None)
+                if twin is not None and sanity:
+                    rejected[p.name] = f"same board position as {twin}"  # adds nothing to the solve
+                else:
+                    obj_pts.append(obj3)
+                    img_pts.append(pts)
+                    used.append(p.name)
             else:
                 rejected[p.name] = f"{cols}x{rows} board not found"
         if on_progress is not None:

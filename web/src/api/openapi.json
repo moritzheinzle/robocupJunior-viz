@@ -710,6 +710,60 @@
         "title": "BurstBody",
         "type": "object"
       },
+      "CalibApplyRequest": {
+        "properties": {
+          "run_id": {
+            "description": "Id of a succeeded `calib` run (`JobInfo.run_id` of the run job).",
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "title": "CalibApplyRequest",
+        "type": "object"
+      },
+      "CalibApplyResult": {
+        "properties": {
+          "fov_deg": {
+            "title": "Fov Deg",
+            "type": "number"
+          },
+          "lens": {
+            "$ref": "#/components/schemas/LensSettings",
+            "description": "The new `arena.lens`."
+          },
+          "lens_file_written": {
+            "default": false,
+            "description": "Always false: apply never overwrites a lens JSON file.",
+            "title": "Lens File Written",
+            "type": "boolean"
+          },
+          "rerendered": {
+            "description": "The arena cameras were invalidated and re-render with the new lens.",
+            "title": "Rerendered",
+            "type": "boolean"
+          },
+          "rms_px": {
+            "title": "Rms Px",
+            "type": "number"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "rms_px",
+          "fov_deg",
+          "lens",
+          "rerendered"
+        ],
+        "title": "CalibApplyResult",
+        "type": "object"
+      },
       "CalibBoard": {
         "description": "The single checkerboard shared by the Pi calibration capture and arena lens calibration.",
         "properties": {
@@ -736,6 +790,91 @@
           }
         },
         "title": "CalibBoard",
+        "type": "object"
+      },
+      "CalibBoardInfo": {
+        "properties": {
+          "cols": {
+            "title": "Cols",
+            "type": "integer"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "square_mm": {
+            "title": "Square Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "cols",
+          "rows",
+          "square_mm"
+        ],
+        "title": "CalibBoardInfo",
+        "type": "object"
+      },
+      "CalibCaptureRequest": {
+        "properties": {
+          "force": {
+            "default": false,
+            "description": "Store the frame even when the checkerboard was not detected.",
+            "title": "Force",
+            "type": "boolean"
+          }
+        },
+        "title": "CalibCaptureRequest",
+        "type": "object"
+      },
+      "CalibCaptureResult": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "found": {
+            "description": "The checkerboard was detected in the stored frame.",
+            "title": "Found",
+            "type": "boolean"
+          },
+          "image_size": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Image Size",
+            "type": "array"
+          }
+        },
+        "required": [
+          "file",
+          "count",
+          "found",
+          "image_size"
+        ],
+        "title": "CalibCaptureResult",
+        "type": "object"
+      },
+      "CalibClearResult": {
+        "properties": {
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "title": "CalibClearResult",
         "type": "object"
       },
       "CalibLink": {
@@ -846,6 +985,99 @@
           }
         },
         "title": "CalibLink",
+        "type": "object"
+      },
+      "CalibPushResult": {
+        "properties": {
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "CalibPushResult",
+        "type": "object"
+      },
+      "CalibSetStatus": {
+        "description": "``GET /api/robot/calib/status``: the captured image set of the configured camera.",
+        "properties": {
+          "board": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalibBoardInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The board the captured set was started with."
+          },
+          "board_matches": {
+            "description": "False when the set belongs to another board than `robot.calib_board`: clear it first.",
+            "title": "Board Matches",
+            "type": "boolean"
+          },
+          "camera": {
+            "title": "Camera",
+            "type": "integer"
+          },
+          "configured_board": {
+            "$ref": "#/components/schemas/CalibBoardInfo"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "image_size": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "[width, height] of the captured images.",
+            "title": "Image Size"
+          },
+          "min_views": {
+            "title": "Min Views",
+            "type": "integer"
+          },
+          "model": {
+            "enum": [
+              "fisheye",
+              "pinhole"
+            ],
+            "title": "Model",
+            "type": "string"
+          },
+          "run_active": {
+            "description": "A calibration run is using the set: capture and clear answer 409.",
+            "title": "Run Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "camera",
+          "count",
+          "min_views",
+          "configured_board",
+          "board_matches",
+          "model",
+          "run_active"
+        ],
+        "title": "CalibSetStatus",
         "type": "object"
       },
       "CalibTelemetry": {
@@ -12144,6 +12376,167 @@
           }
         },
         "summary": "Meta"
+      }
+    },
+    "/api/robot/calib/apply": {
+      "post": {
+        "description": "Apply the fisheye result of ONE succeeded calibration run (by run id) to `arena.lens` and re-render. 404: no such run;\n409: not a calib run or not succeeded; 422: invalid, out-of-range or non-fisheye result. Never writes a lens JSON file.",
+        "operationId": "calib_apply_api_robot_calib_apply_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalibApplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibApplyResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Calib Apply"
+      }
+    },
+    "/api/robot/calib/capture": {
+      "post": {
+        "description": "Fetch one frame from the calibration server (HTTP, no SSH), detect the board and store it in the set. 409: no host,\nboard not detected (unless `force`), a run is active, or the set belongs to another board/resolution (clear it).\n502: the robot did not deliver a frame.",
+        "operationId": "calib_capture_api_robot_calib_capture_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CalibCaptureRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibCaptureResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Calib Capture"
+      }
+    },
+    "/api/robot/calib/clear": {
+      "post": {
+        "description": "Delete the captured set of the configured camera (409 while a run uses it).",
+        "operationId": "calib_clear_api_robot_calib_clear_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibClearResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Calib Clear"
+      }
+    },
+    "/api/robot/calib/push": {
+      "post": {
+        "description": "Send `robot.calib` and the board to the running calibration server (`POST /config`). Also automatic on a settings change while the calib link is connected.",
+        "operationId": "calib_push_api_robot_calib_push_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibPushResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Calib Push"
+      }
+    },
+    "/api/robot/calib/run": {
+      "post": {
+        "description": "Calibrate the captured set with `robot.calib.model` and `robot.calib_board` as ONE job (kind `calib`, poll `/api/jobs/{id}`)\nand record a `calib` run with the `calibration.json` artifact. 409: fewer than 3 images, set/board mismatch, a run is already active.",
+        "operationId": "calib_run_api_robot_calib_run_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Calib Run"
+      }
+    },
+    "/api/robot/calib/status": {
+      "get": {
+        "description": "The captured image set of the configured camera: count, the board/size it was started with, whether a run holds it.",
+        "operationId": "calib_status_api_robot_calib_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibSetStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Calib Status"
       }
     },
     "/api/robot/deploy": {
