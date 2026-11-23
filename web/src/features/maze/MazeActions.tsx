@@ -1,4 +1,4 @@
-import { ChevronDown, Download, FilePlus, FolderOpen, Save, ShieldCheck, Sparkles, Box } from 'lucide-react'
+import { ChevronDown, Download, Eye, FilePlus, FolderOpen, Save, ShieldCheck, Sparkles, Box } from 'lucide-react'
 import { useState } from 'react'
 import { Badge, Button, ConfirmDialog, Dialog, KeyHint, Menu, Popover, Select, Spinner, cx } from '../../ds'
 import { formatBytes } from '../../lib/format'
@@ -181,6 +181,8 @@ export function MazeActions() {
   const validating = useMaze((m) => m.validating)
   const setGen = useMazeUi((u) => u.setGeneratorOpen)
   const setSaveAs = useMazeUi((u) => u.setSaveAsOpen)
+  const preview3d = useMazeUi((u) => u.preview3d)
+  const togglePreview3d = useMazeUi((u) => u.togglePreview3d)
   const has = !!doc
   return (
     <>
@@ -205,6 +207,17 @@ export function MazeActions() {
         ]}
         align="end"
       />
+      <Button
+        size="sm"
+        icon={<Eye />}
+        aria-pressed={preview3d}
+        variant={preview3d ? 'primary' : 'default'}
+        onClick={togglePreview3d}
+        disabled={!has}
+        data-testid="maze-preview-3d"
+      >
+        3D Preview
+      </Button>
       <Button size="sm" variant="primary" icon={<Box />} onClick={() => void applyToArena()} disabled={!has} data-testid="maze-apply" data-dirty={dirty ? '1' : '0'}>
         Apply to 3D
         {dirty && <span className={s.dot} role="status" aria-label="Unapplied edits" data-testid="maze-dirty" />}

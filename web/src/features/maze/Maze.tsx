@@ -1,8 +1,10 @@
 import { Minus, Plus } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { HeaderActions, StatusSlot } from '../../app/slots'
 import { useUi } from '../../app/uiStore'
-import { EmptyState, IconButton, Segmented, Switch } from '../../ds'
+import { EmptyState, IconButton, Segmented, SplitPane, Switch } from '../../ds'
+import { useViewportInput } from '../arena/useViewportInput'
+import { StreamCanvas } from '../stream/StreamCanvas'
 import { bindMazeEvents, syncFromServer } from './actions'
 import { bindAutoApply } from './gridActions'
 import { registerMazeCommands } from './commands'
@@ -15,6 +17,7 @@ import { MazeCanvas } from './MazeCanvas'
 import { selectDirty, selectDoc, selectUnsaved, useMaze } from './store'
 import { TOOLS, Toolbar } from './Toolbar'
 import { ToolOptions } from './ToolOptions'
+import { useMazeUi } from './ui'
 import { validateDoc } from './api'
 import s from './Maze.module.css'
 
@@ -91,10 +94,22 @@ function Status() {
   )
 }
 
+function Maze3DPreview() {
+  const ref = useRef<HTMLDivElement>(null)
+  useViewportInput(ref)
+  return (
+    <div ref={ref} className={s.preview3d} data-testid="maze-3d-preview">
+      <StreamCanvas streamKey="arena.main" fit="cover" interactive className={s.previewCanvas} />
+      <div className={s.previewHint}>Drag orbit · Right-drag pan · Scroll zoom</div>
+    </div>
+  )
+}
+
 export function Maze() {
   const doc = useMaze(selectDoc)
   const left = useUi((u) => u.leftPanel)
   const right = useUi((u) => u.rightPanel)
+  const preview3d = useMazeUi((u) => u.preview3d)
   useValidation()
   useEffect(() => {
     void syncFromServer()
@@ -122,10 +137,20 @@ export function Maze() {
           {left && <Toolbar />}
           <div className={s.center}>
             <ToolOptions />
-            <div className={s.stage}>
-              <MazeCanvas />
-              <LevelBar />
-            </div>
+            {preview3d ? (
+              <SplitPane direction="horizontal" fixed="second" defaultSize={360} min={240} max={640} storageKey="maze.preview3d" className={s.split}>
+                <div className={s.stage}>
+                  <MazeCanvas />
+                  <LevelBar />
+                </div>
+                <Maze3DPreview />
+              </SplitPane>
+            ) : (
+              <div className={s.stage}>
+                <MazeCanvas />
+                <LevelBar />
+              </div>
+            )}
           </div>
           {right && <InspectorPanel />}
         </div>
