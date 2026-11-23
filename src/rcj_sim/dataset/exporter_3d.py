@@ -241,7 +241,7 @@ def iter_export_32x32_dataset(
                 if roi_mode == 0 and gt_box is not None and graph.last_rois:
                     best_entry = max(
                         graph.last_rois,
-                        key=lambda r: bbox_iou(r["bbox"], gt_box) if r.get("bbox") is not None else 0.0,
+                        key=lambda r: bbox_iou(r.get("src_bbox", r["bbox"]), gt_box) if r.get("bbox") is not None else 0.0,
                     )
                     roi_entry = best_entry
 
@@ -299,7 +299,7 @@ def iter_export_32x32_dataset(
                             missed += 1
                             break
                     else:
-                        roi_box = roi_entry.get("bbox") if isinstance(roi_entry, dict) else None
+                        roi_box = roi_entry.get("src_bbox", roi_entry.get("bbox")) if isinstance(roi_entry, dict) else None  # GT is raw-frame
                         if gt_box is not None and roi_box is not None:
                             iou = bbox_iou(roi_box, gt_box)
                         if iou >= float(iou_min):

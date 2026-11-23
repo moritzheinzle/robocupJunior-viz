@@ -233,7 +233,7 @@ class VisionEventRecorder:
         )
         for cam_name, bgr, det, c_pos, c_rot in cams:
             h, w = bgr.shape[:2]
-            boxes = [VisionBoxDto(**b) for b in getattr(det, "boxes", ())]
+            boxes = [VisionBoxDto(**b) for b in (getattr(det, "src_boxes", None) or getattr(det, "boxes", ()))]  # raw-frame space, like the GT
             # Find any ground-truth victim clearly visible in this camera
             visible_gt: list[tuple[Any, VisionBoxDto]] = []
             for v in victims:

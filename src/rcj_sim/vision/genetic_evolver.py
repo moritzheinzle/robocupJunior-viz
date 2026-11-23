@@ -1480,7 +1480,7 @@ def evaluate_genome(
             best_iou = 0.0
             if s.gt_bbox is not None and rois:
                 for r in rois:
-                    rb = r.get("bbox")
+                    rb = r.get("src_bbox", r.get("bbox"))
                     if rb is not None:
                         best_iou = max(best_iou, _bbox_iou(rb, s.gt_bbox))
             if s.gt_bbox is not None:
@@ -1585,7 +1585,7 @@ def render_champion_preview(genome: CGPGenome, sample: BenchmarkSample) -> tuple
         )
 
     for r in graph.last_rois:
-        rb = r.get("bbox")
+        rb = r.get("src_bbox", r.get("bbox"))  # drawn on the raw sample image
         if rb is None:
             continue
         rx0, ry0, rx1, ry1 = rb

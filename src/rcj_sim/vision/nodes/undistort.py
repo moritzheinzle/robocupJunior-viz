@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 
 from ..registry import enum_param, float_param
+from ..graph_geometry import UndistortTransform
 from ..registry import CppEmitContext, EvalContext, VisionNode, register_node
 
 
@@ -129,8 +130,9 @@ def eval_undistort(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
             if not np.isfinite(new_k).all() or new_k[0, 0] < 10.0:
                 new_k = k_mat.copy()
             m1, m2 = cv2.initUndistortRectifyMap(k_mat, d_vec, None, new_k, (w, h), cv2.CV_16SC2)
-        ctx.graph._undistort_cache[ckey] = (m1, m2)
-        maps = (m1, m2)
+        maps = (m1, m2, UndistortTransform(k_mat, d_vec, new_k, mod == 0))
+        ctx.graph._undistort_cache[ckey] = maps
+    ctx.graph.last_undistort[node.id] = maps[2]
     out = cv2.remap(img_in, maps[0], maps[1], interpolation=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
     node.last_info = f"FOV={fov_deg:.0f}"
     ctx.set_out(node, 0, out)
