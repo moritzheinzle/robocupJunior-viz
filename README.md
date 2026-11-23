@@ -91,7 +91,7 @@ Die generierten Dateien `web/src/api/openapi.json` und `schema.d.ts` nie von Han
 
 ## 5. Die sieben Bereiche
 
-Die Navigation links wechselt mit den Tasten `1` bis `7`, `Ctrl+K` öffnet die Befehlspalette, `?` die Tastenübersicht.
+Die Navigation links wechselt mit den Tasten `1` bis `7`, `Ctrl+K` öffnet die Befehlspalette, `?` die Tastenübersicht. Mit `` ` `` (Backtick) schaltest du den Fahrmodus um: solange er an ist, steuern WASD und Pfeiltasten den Roboter in jeder Sektion (nicht beim Tippen und nicht bei offenem Dialog), ein kleines Dock zeigt Kamera und Pose.
 
 1. **Arena** (`1`): Roboter im 3D-Labyrinth fahren (WASD), Auto-Exploration, Fisheye-Kameras mit Erkennungen, Licht und Linse, Evaluation und Replay.
 2. **Maze** (`2`): Labyrinthe zeichnen, gegen die 2027-Regeln prüfen, generieren, importieren und exportieren.
