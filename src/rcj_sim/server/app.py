@@ -23,7 +23,8 @@ from .robot_service import RobotService
 from .runs import RunStore
 from .runs_api import register_runs
 from .spa import WEB_DIST, register_spa
-from .schemas.meta import GlInfo, Meta
+from .schemas.meta import BackendStats, GlInfo, Meta
+from .stats import StatsSampler
 from .schemas.ws import WsSchema, ws_schema_example
 from .arena_api import register_arena
 from .data_api import register_data
@@ -135,6 +136,8 @@ def create_app(
     app.state.live_api_service = live
     app.state.token = token
 
+    sampler = StatsSampler()
+
     @app.get("/api/meta", response_model=Meta)
     def meta() -> Meta:
         return Meta(
@@ -145,6 +148,10 @@ def create_app(
             maze=str(engine.maze_path),
             dev=dev,
         )
+
+    @app.get("/api/stats", response_model=BackendStats)
+    def stats() -> BackendStats:
+        return sampler.sample(engine, runs)
 
     @app.get("/api/_schema/ws", response_model=WsSchema)
     def ws_schema() -> WsSchema:

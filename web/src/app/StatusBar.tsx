@@ -6,6 +6,7 @@ import { formatMs } from '../lib/format'
 import { useConnection } from '../ws/socket'
 import { useTopic } from '../ws/topics'
 import { slotRef } from './slots'
+import { useUi } from './uiStore'
 import s from './StatusBar.module.css'
 
 type ArenaState = components['schemas']['ArenaState']
@@ -54,12 +55,26 @@ export function StatusBar() {
       >
         WASD {driveOn ? 'ON' : 'OFF'}
       </button>
-      <div className={cx(s.metric, 'tnum')} title={perfTitle} data-testid="perf-frame-ms">
+      <button
+        type="button"
+        className={cx(s.metric, 'tnum')}
+        onClick={() => useUi.getState().setStatsOpen(true)}
+        title={`${perfTitle} — click for full backend stats`}
+        data-testid="perf-frame-ms"
+        style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer' }}
+      >
         {ok && perf ? `${totalMs.toFixed(1)} ms` : '–'}
-      </div>
-      <div className={cx(s.metric, 'tnum')} title={fpsTitle} data-testid="perf-fps">
+      </button>
+      <button
+        type="button"
+        className={cx(s.metric, 'tnum')}
+        onClick={() => useUi.getState().setStatsOpen(true)}
+        title={`${fpsTitle} — click for full backend stats`}
+        data-testid="perf-fps"
+        style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer' }}
+      >
         {ok ? (simFps ? `${rxFps}/${simFps}` : rxFps) : '–'} fps
-      </div>
+      </button>
       <div className={cx(s.metric, 'tnum')} title="Ping round trip">
         {ok ? formatMs(rtt) : '–'}
       </div>

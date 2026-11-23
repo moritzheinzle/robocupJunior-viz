@@ -1,4 +1,4 @@
-import { Keyboard, LayoutPanelLeft, Moon, PanelLeft, PanelRight, Play, Search, Settings } from 'lucide-react'
+import { Activity, Keyboard, LayoutPanelLeft, Moon, PanelLeft, PanelRight, Play, Search, Settings } from 'lucide-react'
 import { navigate } from 'wouter/use-browser-location'
 import { isDevServer } from '../api/queries/meta'
 import { startDemoJob } from '../api/queries/jobs'
@@ -44,6 +44,14 @@ export function registerAppCommands(): () => void {
       group: 'General',
       icon: <Settings />,
       run: () => ui().setSettingsOpen(true),
+    },
+    {
+      id: 'stats.open',
+      title: 'View backend stats',
+      group: 'General',
+      icon: <Activity />,
+      keywords: ['fps', 'cpu', 'memory', 'rss', 'perf', 'gpu', 'telemetry'],
+      run: () => ui().setStatsOpen(true),
     },
     {
       id: 'panel.left',

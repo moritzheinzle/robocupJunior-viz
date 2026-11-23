@@ -342,6 +342,10 @@ class StreamHub:
         st = self._streams.get(key)
         return bool(st and st.subs)
 
+    def subscriber_count(self) -> int:
+        with self._lock:
+            return len(self._subs)
+
     def render_request(self, key: str, consume: bool = True) -> RenderRequest | None:
         """Size/forced info if some subscriber of ``key`` could take a frame now, else None.
 
