@@ -154,6 +154,7 @@ class LightingSettings(_Dto):
     led_falloff: float = Field(1.0, ge=0.2, le=3.0, json_schema_extra=_ui(0.05))
     led_cone_deg: float = Field(140.0, ge=60.0, le=170.0, json_schema_extra=_ui(1, "deg"))
     show_fixtures: bool = True
+    raytraced_fx: bool = True
     lights: list[LightSettings] = Field(
         default_factory=lambda: [LightSettings()], min_length=1, max_length=MAX_OVERHEAD_LIGHTS
     )

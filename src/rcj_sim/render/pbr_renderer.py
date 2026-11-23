@@ -100,6 +100,7 @@ class LightingSettings:
     led_right_brightness: float = 1.35
     led_falloff: float = 1.0
     led_cone_deg: float = 140.0
+    raytraced_fx: bool = True
 
 
 @dataclass
@@ -518,6 +519,7 @@ class PBRRenderer:
             float(lighting.led_right_brightness),
             float(lighting.led_falloff),
             float(lighting.led_cone_deg),
+            bool(lighting.raytraced_fx),
         )
 
     def _update_diffuser_vp(self, lighting: LightingSettings) -> None:
@@ -588,6 +590,8 @@ class PBRRenderer:
                 p["u_led_brightness"].write(led_bright_b)
                 p["u_led_falloff"].value = float(lighting.led_falloff)
                 p["u_led_cone_cos"].value = cone_cos
+                if "u_raytraced_fx" in p:
+                    p["u_raytraced_fx"].value = 1 if lighting.raytraced_fx else 0
 
         if led_pos is not None and led_dir is not None:
             self._led_pos_arr[0] = led_pos[0]

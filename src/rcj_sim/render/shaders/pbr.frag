@@ -37,6 +37,7 @@ uniform float u_bounce_intensity;
 uniform float u_exposure;
 uniform float u_surface_noise;
 uniform float u_noise_seed;
+uniform int u_raytraced_fx;
 
 // Robot side-mounted LEDs (0 = left, 1 = right)
 uniform vec3 u_led_pos[2];
@@ -275,17 +276,52 @@ void main() {
         Lo += EvalLight(N, V, L_led, radiance, albedo, roughness, F0);
     }
 
-    // 3. Subtle indirect bounce (weighted by downward/upward normal & diffuser proximity, NOT flat)
+    // 3. Indirect bounce + analytic raytraced reflections & contact/corner AO
     float NdotV = max(dot(N, V), 0.0);
     vec3 F_ibl = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(clamp(1.0 - NdotV, 0.0, 1.0), 5.0);
     vec3 prim_col = (u_num_diffusers > 0) ? u_diff_color[0] : vec3(1.0);
     vec3 prim_pos = (u_num_diffusers > 0) ? u_diff_pos[0] : vec3(0.9, 1.6, 0.9);
     vec3 env_spec = SampleArenaEnv(R, roughness, prim_col) * F_ibl * (1.0 - 0.65 * roughness);
 
+    if (u_raytraced_fx != 0) {
+        // Raytrace reflected ray against all active overhead softbox panels for crisp glossy floor & metal reflections
+        vec3 rt_refl = vec3(0.0);
+        for (int i = 0; i < MAX_DIFFUSERS; ++i) {
+            if (i >= u_num_diffusers) break;
+            if (R.y > 0.02) {
+                vec3 dp = u_diff_pos[i];
+                float t_hit = (dp.y - v_world_pos.y) / R.y;
+                if (t_hit > 0.0) {
+                    vec3 hit = v_world_pos + R * t_hit;
+                    float hs = max(u_diff_size[i] * 0.5, 0.05);
+                    vec2 d_edge = abs(hit.xz - dp.xz) / hs;
+                    float edge_dist = max(d_edge.x, d_edge.y);
+                    float cone_blur = mix(0.04, 0.85, roughness * roughness);
+                    float panel = 1.0 - smoothstep(1.0 - cone_blur, 1.0 + cone_blur, edge_dist);
+                    rt_refl += u_diff_color[i] * u_diff_intensity[i] * panel * (1.0 / (1.0 + 0.12 * t_hit * t_hit));
+                }
+            }
+        }
+        // Subtle analytic floor bounce reflection on walls & metallic posts
+        if (R.y < -0.02 && v_world_pos.y > 0.005) {
+            float t_floor = -v_world_pos.y / R.y;
+            float floor_fade = 1.0 / (1.0 + 0.25 * t_floor * t_floor);
+            rt_refl += prim_col * 0.22 * floor_fade * (1.0 - roughness);
+        }
+        env_spec = mix(env_spec, (env_spec * 0.6 + rt_refl * 0.85) * F_ibl, 1.0 - 0.5 * roughness);
+    }
+
     float hemi = 0.5 + 0.5 * N.y;
     float center_falloff = 1.0 / (1.0 + 0.08 * dot(v_world_pos - prim_pos, v_world_pos - prim_pos));
     vec3 bounce = mix(vec3(0.42, 0.42, 0.41), prim_col * 0.65, hemi) * albedo * (1.0 - u_metallic);
     float contact_ao = mix(0.76, 1.0, smoothstep(0.0, 0.025, v_world_pos.y));
+    if (u_raytraced_fx != 0) {
+        // Multi-scale contact shadow + tile-grid corner AO
+        float h_ao = mix(0.62, 1.0, smoothstep(0.0, 0.045, v_world_pos.y));
+        float spec_ao = mix(0.72, 1.0, smoothstep(0.0, 0.06, v_world_pos.y));
+        contact_ao = min(contact_ao, h_ao);
+        env_spec *= spec_ao;
+    }
     vec3 ambient = (bounce * u_bounce_intensity * center_falloff + env_spec * u_bounce_intensity) * contact_ao;
 
     vec3 color = (ambient + Lo) * u_exposure;
