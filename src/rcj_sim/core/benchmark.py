@@ -39,7 +39,7 @@ def lighting_for(preset_id: str) -> LightingSettings:
 def cell_from_result(res: EvalResult, maze: str, lighting: str) -> dict[str, Any]:
     victims: list[dict[str, Any]] = []
     sub_correct = sub_matched = 0
-    for i, m in enumerate(m for m in res.victim_matches if m["status"] != "FALSE_POS"):
+    for i, m in enumerate(m for m in res.victim_matches if m["status"] not in ("FALSE_POS", "IGNORED")):
         found = m["status"] == "MATCH"
         if found and m.get("gt_type") == "cognitive" and m.get("sub_ok") is not None:
             sub_matched += 1
