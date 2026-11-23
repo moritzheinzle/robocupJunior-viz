@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import socket
 import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -24,6 +25,8 @@ class LiveRunState:
     right_cam_bgr: np.ndarray | None = None
     left_cam_seq: int = 0
     right_cam_seq: int = 0
+    left_cam_t: float = 0.0  # time.monotonic() when the frame arrived (0: never); lets consumers tell stale from live
+    right_cam_t: float = 0.0
     packet_count: int = 0
     pose_seq: int = 0  # bumped on every accepted pose POST (lets a consumer detect a fresh pose cheaply)
 
@@ -45,6 +48,13 @@ class LiveRunState:
             l_img = self.left_cam_bgr if (self.left_cam_bgr is not None and l_seq != l_prev) else None
             r_img = self.right_cam_bgr if (self.right_cam_bgr is not None and r_seq != r_prev) else None
             return l_img, l_seq, r_img, r_seq
+
+    def snapshot_cams(self) -> tuple[tuple[np.ndarray | None, int, float], tuple[np.ndarray | None, int, float]]:
+        """``((left, seq, arrived), (right, seq, arrived))`` under the lock. The arrays are the stored references (the
+        handlers replace them, never write into them), so a reader may use them without copying."""
+        with self.lock:
+            return (self.left_cam_bgr, self.left_cam_seq, self.left_cam_t), (
+                self.right_cam_bgr, self.right_cam_seq, self.right_cam_t)
 
     def get_pose_copy(self) -> dict[str, Any] | None:
         """Return a thread-safe shallow copy of the latest pose dict."""
@@ -195,9 +205,11 @@ class LiveRunServer:
                             if self.path.endswith("/left"):
                                 state.left_cam_bgr = bgr
                                 state.left_cam_seq += 1
+                                state.left_cam_t = time.monotonic()
                             else:
                                 state.right_cam_bgr = bgr
                                 state.right_cam_seq += 1
+                                state.right_cam_t = time.monotonic()
                             state.packet_count += 1
                         self._send_json(200, {"ok": True, "shape": list(bgr.shape)})
                         owner._notify()
