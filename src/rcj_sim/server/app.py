@@ -156,7 +156,7 @@ def create_app(
 
     register_arena(app, engine, settings, allowed_roots)
     register_data(app, engine, settings)
-    register_data_generate(app, engine, settings)
+    register_data_generate(app, engine, settings, tabs)
     dataset_store = register_datasets(app, engine)
     register_train(app, engine, settings, runs)
     register_tester(app, engine, runs, dataset_store)

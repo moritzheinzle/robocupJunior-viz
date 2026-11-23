@@ -52,9 +52,9 @@ export const roiScriptsQuery = {
   queryFn: async () => {
     const { data, error } = await api.GET('/api/data/roi-scripts')
     if (error || !data) throw new Error('failed to load ROI scripts')
-    return data.scripts
+    return data
   },
-  staleTime: 30_000,
+  staleTime: 0, // "active" follows the Vision tab the user switches to
 }
 export const useRoiScripts = () => useQuery(roiScriptsQuery)
 

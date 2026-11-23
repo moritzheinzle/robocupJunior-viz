@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import time
 from pathlib import Path
@@ -31,8 +32,10 @@ from ..dataset.generate import (
 )
 from ..dataset.presets import DATASET_GEN_PRESETS, get_dataset_roi_script_options, resolve_roi_graph
 from ..dataset.variance import CATEGORY_KEYS, filter_victims_by_category
+from ..vision.graph import VisionGraph
 from ..vision.presets import build_preset_graph
 from .engine import Engine
+from .eval_job import graph_hash
 from .jobs import JobContext, JobInfo, JobSpec, RunSpec
 from .paths import PathNotAllowed, resolve_allowed
 from .schemas.data import (
@@ -44,6 +47,7 @@ from .schemas.data import (
     GenPresetInfo,
     GenPresetSave,
     GenPresets,
+    RoiMode,
     RoiScript,
     RoiScripts,
     SmileyStyleSettings,
@@ -51,6 +55,7 @@ from .schemas.data import (
     studio_config,
 )
 from .settings import SettingsError, SettingsStore
+from .vision_tabs import TabNotFound, VisionTabs
 
 DIFFICULTIES = ("off", "easy", "medium", "hard")
 RESERVED_NAMES = ("presets",)
@@ -210,10 +215,43 @@ def resolve_out_dir(g: GenerateSettings, root: Path) -> Path:
     return p
 
 
+# -- ROI source ---------------------------------------------------------------------------------------------------
+
+
+class RoiSourceError(ValueError):
+    """``roi_script='active'`` cannot be resolved (no active tab, empty graph, no output node)."""
+
+
+def snapshot_active_tab(tabs: VisionTabs, *, require_output: bool = True) -> tuple[VisionGraph, dict[str, Any]]:
+    """A deep copy of the active Vision tab's graph taken now (under the tab lock) and its source record. Later edits of
+    the tab do not reach the copy. Raises :class:`RoiSourceError` for a missing tab, an empty graph or no output node."""
+    with tabs.lock:
+        try:
+            tab = tabs.get(tabs.active)
+        except TabNotFound:
+            raise RoiSourceError("ROI script 'Active Vision Tab': there is no active Vision tab") from None
+        graph = VisionGraph.from_dict(copy.deepcopy(tab.graph.to_dict()))
+        tab_id, name = tab.id, tab.name
+    if require_output:
+        if not graph.nodes:
+            raise RoiSourceError(f"ROI script 'Active Vision Tab': tab {name!r} has an empty graph")
+        if not any(n.op == "output" and not n.bypass for n in graph.nodes.values()):
+            raise RoiSourceError(f"ROI script 'Active Vision Tab': tab {name!r} has no Output node, so it yields no ROI")
+    return graph, {"kind": "tab", "tab": tab_id, "name": name, "graph_hash": graph_hash(graph)}
+
+
+def static_roi_source(script_id: str) -> dict[str, Any]:
+    kind, _, ref = script_id.partition(":")
+    return {"kind": kind, "ref": ref}
+
+
 # -- 3D PBR GL job -----------------------------------------------------------------------------------------------
 
 
-def make_pbr3d_job(g: GenerateSettings, studio: StudioSettings, out_dir: Path, root: Path, config: dict[str, Any]):
+def make_pbr3d_job(
+    g: GenerateSettings, studio: StudioSettings, out_dir: Path, root: Path, config: dict[str, Any],
+    tab_graph: VisionGraph | None = None,
+):
     """Generator ``fn(ctx, app)`` for the GL-slice executor: one exporter step per slice, staged output."""
     from ..dataset.exporter_3d import iter_export_32x32_dataset
 
@@ -227,9 +265,13 @@ def make_pbr3d_job(g: GenerateSettings, studio: StudioSettings, out_dir: Path, r
             pool = [v for v in pool if not v.subtype.startswith("fake")]
         if not pool and not g.studio_3tile:
             raise ValueError("No victims in the selected category (enable the 3-tile studio to synthesize them)")
-        if script_idx == 0:
-            ctx.log("ROI script 'Active Vision Tab' has no web tab yet; using built-in preset 'Smiley Adaptive + Ellipse'")
-        graph = build_preset_graph(0) if script_idx == 0 else resolve_roi_graph(script_idx, build_preset_graph(0), root)
+        src = config.get("roi_source") or {}
+        if tab_graph is not None:
+            graph = tab_graph
+            ctx.log(f"ROI pipeline: Vision tab {src.get('name')!r} ({src.get('tab')}), graph {src.get('graph_hash')}")
+        else:
+            graph = resolve_roi_graph(script_idx, build_preset_graph(0), root)
+            ctx.log(f"ROI pipeline: {g.roi_script}")
         graph.active_calib = app.fisheye
         append = g.append and out_dir.is_dir()
         stage = make_staging(out_dir, append=append)
@@ -281,7 +323,7 @@ def make_pbr3d_job(g: GenerateSettings, studio: StudioSettings, out_dir: Path, r
             commit(stage, out_dir)
             committed = True
             result = dataset_result(out_dir, config, int(exp.get("count", 0)), time.monotonic() - t0)
-            result.update(gt_valid=exp.get("gt_valid"), fp_saved=exp.get("fp_saved"), missed=exp.get("missed"))
+            result.update(roi_source=config.get("roi_source"), gt_valid=exp.get("gt_valid"), fp_saved=exp.get("fp_saved"), missed=exp.get("missed"))
             for label, n in result["counts"].items():
                 ctx.metric(event="class_count", label=label, count=n)
             ctx.metric(event="dataset", total=result["total"], added=result["added"], classes=len(result["counts"]))
@@ -298,7 +340,7 @@ def make_pbr3d_job(g: GenerateSettings, studio: StudioSettings, out_dir: Path, r
 # -- REST -------------------------------------------------------------------------------------------------------
 
 
-def register_data_generate(app: FastAPI, engine: Engine, settings: SettingsStore) -> None:
+def register_data_generate(app: FastAPI, engine: Engine, settings: SettingsStore, tabs: VisionTabs) -> None:
     def root() -> Path:
         return engine.root_dir
 
@@ -307,7 +349,13 @@ def register_data_generate(app: FastAPI, engine: Engine, settings: SettingsStore
 
     @app.get("/api/data/roi-scripts", response_model=RoiScripts)
     def roi_scripts() -> RoiScripts:
-        return RoiScripts(scripts=roi_script_list(root()))
+        with tabs.lock:
+            try:
+                tab = tabs.get(tabs.active)
+                tab_ref: tuple[str | None, str | None] = (tab.id, tab.name)
+            except TabNotFound:
+                tab_ref = (None, None)
+        return RoiScripts(scripts=roi_script_list(root()), active_tab=tab_ref[0], active_tab_name=tab_ref[1])
 
     # -- presets (built-ins + user files in datasets/presets) --
 
@@ -390,6 +438,16 @@ def register_data_generate(app: FastAPI, engine: Engine, settings: SettingsStore
             except KeyError:
                 pass
         config = run_config(g, d.studio)
+        tab_graph: VisionGraph | None = None
+        if g.mode == GenMode.fast2d:
+            config["roi_source"] = {"kind": "none"}  # Fast 2D renders patches directly, without an ROI pipeline
+        elif g.roi_script == "active":
+            try:
+                tab_graph, config["roi_source"] = snapshot_active_tab(tabs, require_output=g.roi_mode != RoiMode.ground_truth)
+            except RoiSourceError as exc:
+                raise HTTPException(422, str(exc)) from None
+        else:
+            config["roi_source"] = static_roi_source(g.roi_script)
         n = g.samples
         if g.mode == GenMode.fast2d:
             params = {
@@ -414,8 +472,8 @@ def register_data_generate(app: FastAPI, engine: Engine, settings: SettingsStore
                 params={"out_dir": str(out)},
                 resources={"scene"},
                 executor="gl",
-                run=RunSpec(kind="dataset", name=out.name, config=config),
+                run=RunSpec(kind="dataset", name=out.name, config=config, inputs={"roi_source": config["roi_source"]}),
             )
-            info = engine.jobs.submit(spec, make_pbr3d_job(g, d.studio, out, root(), config))
+            info = engine.jobs.submit(spec, make_pbr3d_job(g, d.studio, out, root(), config, tab_graph))
         active[out.name] = info.id
         return info

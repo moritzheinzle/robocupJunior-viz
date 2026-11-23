@@ -7035,6 +7035,28 @@
       },
       "RoiScripts": {
         "properties": {
+          "active_tab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Tab"
+          },
+          "active_tab_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Tab Name"
+          },
           "scripts": {
             "items": {
               "$ref": "#/components/schemas/RoiScript"

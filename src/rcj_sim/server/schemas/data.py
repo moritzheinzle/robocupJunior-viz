@@ -307,6 +307,8 @@ class RoiScript(BaseModel):
 
 class RoiScripts(BaseModel):
     scripts: list[RoiScript]
+    active_tab: str | None = None  # the Vision tab "active" resolves to now
+    active_tab_name: str | None = None
 
 
 # -- dataset explorer ------------------------------------------------------------------------------------------
