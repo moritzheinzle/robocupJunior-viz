@@ -7,6 +7,7 @@ import json
 import socket
 from pathlib import Path
 
+from .live_api_service import DEFAULT_LIVE_API_PORT
 from .engine import DEFAULT_MAZE, ROOT_DIR, Engine
 
 
@@ -19,7 +20,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--gl", choices=("auto", "egl", "glfw"), default="auto", help="GL context backend")
     p.add_argument("--state-dir", type=Path, default=ROOT_DIR / ".rcj", help="Settings/state directory")
     p.add_argument("--runs-dir", type=Path, default=ROOT_DIR / "runs", help="Experiment runs directory")
-    p.add_argument("--live-api", action="store_true", help="(TODO, no-op) expose the legacy live HTTP API")
+    p.add_argument("--live-api", action="store_true", help="also serve the Live Run HTTP API (127.0.0.1 only, off by default)")
+    p.add_argument("--live-api-port", type=int, default=DEFAULT_LIVE_API_PORT, help="port of the Live Run HTTP API (0 picks a free port)")
     p.add_argument("--token", default=None, help="(TODO, no-op) bearer token required for access")
     p.add_argument("--dev", action="store_true", help="enable dev endpoints (demo jobs)")
     return p
@@ -52,6 +54,7 @@ def main(argv: list[str] | None = None) -> None:
         state_dir=args.state_dir,
         runs_dir=args.runs_dir,
         live_api=args.live_api,
+        live_api_port=args.live_api_port,
         token=args.token,
         dev=args.dev,
     )
