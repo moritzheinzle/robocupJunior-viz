@@ -184,3 +184,13 @@ def test_capture_victim_view_no_readback(engine: Engine) -> None:
     cfg = VictimStudioConfig()
     cap = engine.call(lambda a: capture_victim_view(a, cfg, read_image=False)).result(30)
     assert cap.image is None and cap.pose.dist_m > 0 and "Victim:" in cap.info_text()
+
+
+def test_cm5_64x64_resnet_preset_uses_pbr3d_vision_roi_crop(client: TestClient) -> None:
+    r = client.post("/api/data/presets/generate/CM5 64x64 ResNet (5-Class Balanced)/apply")
+    assert r.status_code == 200
+    gen = r.json()["generate"]
+    assert gen["mode"] == "pbr3d"
+    assert gen["roi_mode"] == "vision_iou"
+    assert gen["size"] == 64
+    assert gen["out_dir"] == "datasets/cm5_64x64_resnet"
