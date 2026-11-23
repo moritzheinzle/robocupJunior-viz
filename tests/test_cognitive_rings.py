@@ -92,3 +92,47 @@ def test_cpp_emit_equal_rings_samples_fixed_radii_and_legacy_emit_is_unchanged()
     legacy = emit()
     assert "seq_votes" in legacy and "rv_" not in legacy and "medianBlur(hsv_" not in legacy
     assert legacy == emit(ring_model=0, ring_count=5)  # ring_count is ignored by the edge sampler
+
+
+def _blank_ring(img: np.ndarray, k: int, n: int = 5) -> np.ndarray:
+    """Paint ring ``k`` of an ``n``-ring target the card's white, as if that ring were unreadable."""
+    size = img.shape[0]
+    r_out = size * 0.44 * (1.0 - k / n)
+    r_in = size * 0.44 * (1.0 - (k + 1) / n)
+    yy, xx = np.mgrid[0:size, 0:size]
+    d = np.hypot(xx + 0.5 - size / 2, yy + 0.5 - size / 2)
+    out = img.copy()
+    out[(d <= r_out) & (d > r_in)] = 245
+    return out
+
+
+@pytest.mark.parametrize("ring", [0, 2, 4])
+def test_equal_rings_report_a_missing_ring_as_partial_not_as_a_shorter_code(ring: int) -> None:
+    g, cog = _graph(ring_model=1)
+    g.evaluate(_target("YBRKG", 64))
+    assert "UNHARMED (0)" in cog.last_info  # sanity: the intact target decodes
+    g.evaluate(_blank_ring(_target("YBRKG", 64), ring))
+    assert cog.last_info == "? [partial]"
+    from rcj_sim.core.maze_evaluator import graph_detection
+
+    det, sub = graph_detection(g)
+    assert det is None and sub == "? [partial]"  # no label, no fallback cognitive detection
+
+
+def test_cpp_emit_equal_rings_requires_votes_on_every_ring_and_legacy_emit_ignores_it() -> None:
+    def emit(**params: object) -> str:
+        g = VisionGraph()
+        src = g.add_node("source", (0, 0))
+        cnt = g.add_node("find_contours", (100, 0))
+        cog = g.add_node("cognitive_rings", (200, 0))
+        cog.params.update(params)
+        g.add_link(src.outputs[0].id, cnt.inputs[0].id)
+        g.add_link(src.outputs[0].id, cog.inputs[0].id)
+        g.add_link(cnt.outputs[0].id, cog.inputs[1].id)
+        return export_graph_to_cpp(g)
+
+    fixed = emit(ring_model=1)
+    assert "votes.size()) < 4) partial_" in fixed  # ceil(0.25 * 16 rays)
+    assert '"? [partial]"' in fixed and "if (votes.empty()) continue;" not in fixed
+    legacy = emit(ring_model=0)
+    assert "partial_" not in legacy and "? [partial]" not in legacy
