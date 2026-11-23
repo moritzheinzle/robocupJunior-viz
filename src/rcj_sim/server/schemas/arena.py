@@ -8,7 +8,7 @@ an explicit ``attr_map`` where the DTO name differs from the dataclass attribute
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -144,6 +144,9 @@ class LightSettings(_Dto):
     size: float = Field(1.05, ge=0.25, le=2.5, json_schema_extra=_ui(0.05, "m"))
 
 
+QualityPreset = Literal["fast", "high", "ultra_rt", "custom"]
+
+
 class LightingSettings(_Dto):
     exposure: float = Field(1.15, ge=0.4, le=2.5, json_schema_extra=_ui(0.05))
     shadow_softness: float = Field(1.6, ge=0.5, le=4.0, json_schema_extra=_ui(0.05))
@@ -155,6 +158,13 @@ class LightingSettings(_Dto):
     led_cone_deg: float = Field(140.0, ge=60.0, le=170.0, json_schema_extra=_ui(1, "deg"))
     show_fixtures: bool = True
     raytraced_fx: bool = True
+    arena_quality: QualityPreset = "ultra_rt"
+    fisheye_quality: QualityPreset = "high"
+    rt_reflections: bool = True
+    rt_soft_shadows_gi: bool = True
+    hdr_bloom: bool = True
+    bloom_intensity: float = Field(0.28, ge=0.0, le=1.5, json_schema_extra=_ui(0.02))
+    material_detail: bool = True
     lights: list[LightSettings] = Field(
         default_factory=lambda: [LightSettings()], min_length=1, max_length=MAX_OVERHEAD_LIGHTS
     )

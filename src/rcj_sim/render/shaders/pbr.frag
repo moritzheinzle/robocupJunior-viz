@@ -39,6 +39,16 @@ uniform float u_surface_noise;
 uniform float u_noise_seed;
 uniform int u_raytraced_fx;
 
+// Maze-Grid Raytracing & Quality / HDR controls
+uniform sampler2D u_maze_grid;
+uniform ivec2 u_maze_dims;
+uniform float u_maze_tile_size;
+uniform float u_maze_wall_h;
+uniform int u_rt_reflections;
+uniform int u_rt_soft_shadows_gi;
+uniform int u_material_detail;
+uniform int u_hdr_mode;
+
 // Robot side-mounted LEDs (0 = left, 1 = right)
 uniform vec3 u_led_pos[2];
 uniform vec3 u_led_dir[2];
@@ -189,6 +199,121 @@ vec3 SampleArenaEnv(vec3 R, float roughness, vec3 sun_color) {
     return mix(ground, sky, smoothstep(-0.15, 0.15, up));
 }
 
+vec3 FloorTypeColor(int ftype) {
+    if (ftype == 1) return vec3(0.05, 0.05, 0.06);       // black
+    if (ftype == 2) return vec3(0.62, 0.65, 0.68);       // silver
+    if (ftype == 3) return vec3(0.11, 0.30, 0.68);       // blue
+    if (ftype == 4) return vec3(0.65, 0.12, 0.12);       // red
+    if (ftype == 5) return vec3(0.55, 0.56, 0.54);       // ramp
+    return vec3(0.78, 0.79, 0.77);                       // white
+}
+
+vec3 VictimHintColor(int vhint) {
+    if (vhint == 1) return vec3(0.85, 0.72, 0.22);       // smiley warm yellow
+    if (vhint == 2) return vec3(0.82, 0.18, 0.16);       // red
+    if (vhint == 3) return vec3(0.88, 0.76, 0.18);       // yellow
+    if (vhint == 4) return vec3(0.18, 0.65, 0.28);       // green
+    return vec3(0.0);
+}
+
+// 2D Maze-Grid DDA Raytracer: intersects maze walls [0..u_maze_wall_h] and floor y=0.
+// Returns true on hit; hit_kind: 1 = wall, 2 = floor.
+bool TraceMazeGrid(
+    vec3 ro, vec3 rd, float max_t, int max_steps,
+    out int hit_kind, out vec3 hit_pos, out vec3 hit_n, out vec3 hit_albedo
+) {
+    hit_kind = 0;
+    hit_pos = ro;
+    hit_n = vec3(0.0, 1.0, 0.0);
+    hit_albedo = vec3(0.75);
+    if (u_maze_dims.x <= 0 || u_maze_dims.y <= 0 || u_maze_tile_size <= 0.01) return false;
+
+    float ts = u_maze_tile_size;
+    float t_cur = 0.004;
+    vec3 p = ro + rd * t_cur;
+
+    // Floor plane intersection limit
+    float t_floor = (rd.y < -1e-4 && p.y > 0.0) ? min(max_t, -ro.y / rd.y) : max_t;
+    float t_limit = min(max_t, t_floor);
+
+    int cx = int(floor(p.x / ts));
+    int cz = int(floor(p.z / ts));
+    int step_x = (rd.x >= 0.0) ? 1 : -1;
+    int step_z = (rd.z >= 0.0) ? 1 : -1;
+
+    float inv_x = (abs(rd.x) > 1e-6) ? (1.0 / rd.x) : 1e6;
+    float inv_z = (abs(rd.z) > 1e-6) ? (1.0 / rd.z) : 1e6;
+    float next_x = (float(cx + (step_x > 0 ? 1 : 0)) * ts - ro.x) * inv_x;
+    float next_z = (float(cz + (step_z > 0 ? 1 : 0)) * ts - ro.z) * inv_z;
+    if (abs(rd.x) <= 1e-6) next_x = 1e6;
+    if (abs(rd.z) <= 1e-6) next_z = 1e6;
+    float dt_x = abs(ts * inv_x);
+    float dt_z = abs(ts * inv_z);
+
+    for (int s = 0; s < 16; ++s) {
+        if (s >= max_steps) break;
+        if (cx < 0 || cz < 0 || cx >= u_maze_dims.x || cz >= u_maze_dims.y) break;
+
+        vec4 cell = texelFetch(u_maze_grid, ivec2(cx, cz), 0);
+        int wmask = int(cell.r * 255.0 + 0.5);
+
+        bool step_along_x = (next_x < next_z);
+        float t_next = step_along_x ? next_x : next_z;
+        if (t_next > t_limit) break;
+
+        float y_hit = ro.y + rd.y * t_next;
+        if (y_hit >= -0.005 && y_hit <= u_maze_wall_h) {
+            bool has_wall = false;
+            vec3 wn = vec3(0.0);
+            if (step_along_x) {
+                if (step_x > 0) { has_wall = (wmask & 2) != 0; wn = vec3(-1.0, 0.0, 0.0); }
+                else            { has_wall = (wmask & 8) != 0; wn = vec3( 1.0, 0.0, 0.0); }
+            } else {
+                if (step_z > 0) { has_wall = (wmask & 4) != 0; wn = vec3(0.0, 0.0, -1.0); }
+                else            { has_wall = (wmask & 1) != 0; wn = vec3(0.0, 0.0,  1.0); }
+            }
+            if (has_wall) {
+                hit_kind = 1;
+                hit_pos = ro + rd * t_next;
+                hit_n = wn;
+                int vhint = int(cell.b * 255.0 + 0.5);
+                hit_albedo = mix(vec3(0.84, 0.84, 0.82), VictimHintColor(vhint), (vhint > 0) ? 0.22 : 0.0);
+                return true;
+            }
+        }
+
+        if (step_along_x) {
+            cx += step_x;
+            next_x += dt_x;
+        } else {
+            cz += step_z;
+            next_z += dt_z;
+        }
+    }
+
+    if (rd.y < -1e-4 && t_floor < max_t && ro.y > 0.002) {
+        vec3 fp = ro + rd * t_floor;
+        int fx = int(floor(fp.x / ts));
+        int fz = int(floor(fp.z / ts));
+        if (fx >= 0 && fz >= 0 && fx < u_maze_dims.x && fz < u_maze_dims.y) {
+            vec4 fcell = texelFetch(u_maze_grid, ivec2(fx, fz), 0);
+            if (fcell.a > 0.5) {
+                hit_kind = 2;
+                hit_pos = fp;
+                hit_n = vec3(0.0, 1.0, 0.0);
+                hit_albedo = FloorTypeColor(int(fcell.g * 255.0 + 0.5));
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+float TraceMazeShadow(vec3 ro, vec3 rd, float max_t) {
+    int hk; vec3 hp; vec3 hn; vec3 ha;
+    return TraceMazeGrid(ro, rd, max_t, 8, hk, hp, hn, ha) ? 0.18 : 1.0;
+}
+
 void main() {
     vec3 albedo_srgb = texture(u_albedo_map, v_uv).rgb;
     vec3 albedo = pow(albedo_srgb, vec3(2.2));
@@ -215,6 +340,22 @@ void main() {
     vec3 n_tan = texture(u_normal_map, v_uv).xyz * 2.0 - 1.0;
     vec3 N = normalize(TBN * n_tan);
 
+    if (u_material_detail != 0) {
+        if (u_metallic > 0.65) {
+            // Brushed anodized aluminum micro-grain along extrusion axis
+            float brush = WorldNoise3D(vec3(v_world_pos.x * 160.0, v_world_pos.y * 14.0, v_world_pos.z * 160.0));
+            roughness = clamp(roughness * mix(0.82, 1.24, brush), 0.12, 0.55);
+            albedo *= mix(0.93, 1.06, brush);
+        } else if (N_geom.y > 0.88 && u_maze_tile_size > 0.05) {
+            // Subtle tile-seam bevel & grout darkening along 30 cm RCJ grid
+            vec2 tile_uv = fract(v_world_pos.xz / u_maze_tile_size);
+            float edge = min(min(tile_uv.x, 1.0 - tile_uv.x), min(tile_uv.y, 1.0 - tile_uv.y));
+            float seam = smoothstep(0.0, 0.018, edge);
+            albedo *= mix(0.76, 1.0, seam);
+            roughness = clamp(mix(0.78, roughness, seam), 0.06, 0.98);
+        }
+    }
+
     vec3 V = normalize(u_cam_pos - v_world_pos);
     vec3 F0 = mix(vec3(0.04), albedo, u_metallic);
 
@@ -237,6 +378,9 @@ void main() {
         float emitter_cos = max(dot(-L_diff, vec3(0.0, -1.0, 0.0)), 0.14);
         float diff_atten = emitter_cos / (1.0 + 0.14 * diff_dist * diff_dist);
         float vis = (i == 0) ? ShadowPCF(v_light_space, N_geom, normalize(d_pos - v_world_pos)) : 1.0;
+        if (i > 0 && u_rt_soft_shadows_gi != 0) {
+            vis *= TraceMazeShadow(v_world_pos + N_geom * 0.004, L_diff, min(diff_dist, 1.8));
+        }
 
         float t_plane = (d_pos.y - v_world_pos.y) / (abs(R.y) > 0.01 ? R.y : 0.01);
         vec3 spec_pt = diff_pt;
@@ -283,9 +427,22 @@ void main() {
     vec3 prim_pos = (u_num_diffusers > 0) ? u_diff_pos[0] : vec3(0.9, 1.6, 0.9);
     vec3 env_spec = SampleArenaEnv(R, roughness, prim_col) * F_ibl * (1.0 - 0.65 * roughness);
 
-    if (u_raytraced_fx != 0) {
-        // Raytrace reflected ray against all active overhead softbox panels for crisp glossy floor & metal reflections
+    if (u_raytraced_fx != 0 && u_rt_reflections != 0) {
+        // 3a. Maze-grid raytraced reflection of actual walls & floor tiles
         vec3 rt_refl = vec3(0.0);
+        float rt_alpha = 0.0;
+        if (roughness < 0.78) {
+            int r_kind; vec3 r_pos; vec3 r_n; vec3 r_alb;
+            if (TraceMazeGrid(v_world_pos + N_geom * 0.004, R, 2.2, 12, r_kind, r_pos, r_n, r_alb)) {
+                float r_dist = length(r_pos - v_world_pos);
+                float r_fade = exp(-0.75 * r_dist);
+                float r_lit = (r_kind == 1) ? mix(0.45, 0.95, clamp(r_pos.y / max(u_maze_wall_h, 0.05), 0.0, 1.0)) : 0.85;
+                rt_refl = r_alb * prim_col * r_lit;
+                rt_alpha = r_fade * (1.0 - smoothstep(0.18, 0.78, roughness));
+            }
+        }
+        // 3b. Raytrace reflected ray against all active overhead softbox panels
+        vec3 panel_refl = vec3(0.0);
         for (int i = 0; i < MAX_DIFFUSERS; ++i) {
             if (i >= u_num_diffusers) break;
             if (R.y > 0.02) {
@@ -298,34 +455,58 @@ void main() {
                     float edge_dist = max(d_edge.x, d_edge.y);
                     float cone_blur = mix(0.04, 0.85, roughness * roughness);
                     float panel = 1.0 - smoothstep(1.0 - cone_blur, 1.0 + cone_blur, edge_dist);
-                    rt_refl += u_diff_color[i] * u_diff_intensity[i] * panel * (1.0 / (1.0 + 0.12 * t_hit * t_hit));
+                    panel_refl += u_diff_color[i] * u_diff_intensity[i] * panel * (1.0 / (1.0 + 0.12 * t_hit * t_hit));
                 }
             }
         }
-        // Subtle analytic floor bounce reflection on walls & metallic posts
-        if (R.y < -0.02 && v_world_pos.y > 0.005) {
-            float t_floor = -v_world_pos.y / R.y;
-            float floor_fade = 1.0 / (1.0 + 0.25 * t_floor * t_floor);
-            rt_refl += prim_col * 0.22 * floor_fade * (1.0 - roughness);
-        }
-        env_spec = mix(env_spec, (env_spec * 0.6 + rt_refl * 0.85) * F_ibl, 1.0 - 0.5 * roughness);
+        vec3 combined_refl = mix(env_spec * 0.6 + panel_refl * 0.85, rt_refl, rt_alpha * 0.85) * F_ibl;
+        env_spec = mix(env_spec, combined_refl, 1.0 - 0.45 * roughness);
     }
 
     float hemi = 0.5 + 0.5 * N.y;
     float center_falloff = 1.0 / (1.0 + 0.08 * dot(v_world_pos - prim_pos, v_world_pos - prim_pos));
     vec3 bounce = mix(vec3(0.42, 0.42, 0.41), prim_col * 0.65, hemi) * albedo * (1.0 - u_metallic);
     float contact_ao = mix(0.76, 1.0, smoothstep(0.0, 0.025, v_world_pos.y));
+    vec3 gi_bleed = vec3(0.0);
     if (u_raytraced_fx != 0) {
-        // Multi-scale contact shadow + tile-grid corner AO
-        float h_ao = mix(0.62, 1.0, smoothstep(0.0, 0.045, v_world_pos.y));
-        float spec_ao = mix(0.72, 1.0, smoothstep(0.0, 0.06, v_world_pos.y));
+        float h_ao = mix(0.64, 1.0, smoothstep(0.0, 0.045, v_world_pos.y));
+        float spec_ao = mix(0.74, 1.0, smoothstep(0.0, 0.06, v_world_pos.y));
         contact_ao = min(contact_ao, h_ao);
+
+        if (u_rt_soft_shadows_gi != 0) {
+            // 3-ray stratified hemisphere trace in maze grid for true corner AO + 1-bounce color bleed GI
+            vec3 up_ref = (abs(N_geom.y) < 0.9) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+            vec3 tx = normalize(cross(up_ref, N_geom));
+            vec3 ty = cross(N_geom, tx);
+            float ign = InterleavedGradientNoise(gl_FragCoord.xy) * 6.2831853;
+            float rt_ao = 0.0;
+            for (int k = 0; k < 3; ++k) {
+                float ang = ign + float(k) * 2.0943951;
+                vec3 ray_d = normalize(N_geom * 0.72 + (tx * cos(ang) + ty * sin(ang)) * 0.69);
+                int gk; vec3 gp; vec3 gn; vec3 ga;
+                if (TraceMazeGrid(v_world_pos + N_geom * 0.004, ray_d, 0.24, 3, gk, gp, gn, ga)) {
+                    float d = length(gp - v_world_pos);
+                    rt_ao += smoothstep(0.01, 0.24, d);
+                    gi_bleed += ga * (1.0 - smoothstep(0.02, 0.24, d)) * 0.26;
+                } else {
+                    rt_ao += 1.0;
+                }
+            }
+            rt_ao /= 3.0;
+            gi_bleed /= 3.0;
+            contact_ao *= mix(0.55, 1.0, rt_ao);
+            spec_ao *= mix(0.65, 1.0, rt_ao);
+        }
         env_spec *= spec_ao;
     }
-    vec3 ambient = (bounce * u_bounce_intensity * center_falloff + env_spec * u_bounce_intensity) * contact_ao;
+    vec3 ambient = ((bounce + gi_bleed * albedo * (1.0 - u_metallic)) * u_bounce_intensity * center_falloff + env_spec * u_bounce_intensity) * contact_ao;
 
     vec3 color = (ambient + Lo) * u_exposure;
-    // ACES Filmic tone mapping
+    if (u_hdr_mode != 0) {
+        f_color = vec4(max(color, vec3(0.0)), 1.0);
+        return;
+    }
+    // ACES Filmic tone mapping (direct LDR path)
     color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
     color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
     f_color = vec4(color, 1.0);

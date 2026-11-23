@@ -291,7 +291,61 @@ class _SingleFisheyeCam:
         self.out_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
         self.out_fbo = ctx.framebuffer(color_attachments=[self.out_tex])
 
+        # Lazy HDR cubemap & output FBOs (created only when fisheye HDR bloom is active)
+        self.hdr_cubemap: moderngl.TextureCube | None = None
+        self.hdr_cube_fbos: list[moderngl.Framebuffer] = []
+        self.out_hdr_tex: moderngl.Texture | None = None
+        self.out_hdr_fbo: moderngl.Framebuffer | None = None
+
+    def ensure_hdr(self, ctx: moderngl.Context) -> None:
+        if self.out_hdr_fbo is not None:
+            return
+        self.hdr_cubemap = ctx.texture_cube((self.cube_size, self.cube_size), 4, dtype="f2")
+        self.hdr_cubemap.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        fbo_ids = gl.glGenFramebuffers(6)
+        self.hdr_cube_fbos = []
+        for i in range(6):
+            fbo_id = int(fbo_ids[i])
+            gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, fbo_id)
+            gl.glFramebufferTexture2D(
+                gl.GL_FRAMEBUFFER,
+                gl.GL_COLOR_ATTACHMENT0,
+                gl.GL_TEXTURE_CUBE_MAP_POSITIVE_X + i,
+                self.hdr_cubemap.glo,
+                0,
+            )
+            gl.glFramebufferRenderbuffer(
+                gl.GL_FRAMEBUFFER,
+                gl.GL_DEPTH_ATTACHMENT,
+                gl.GL_RENDERBUFFER,
+                self.cube_depth.glo,
+            )
+            self.hdr_cube_fbos.append(ctx.detect_framebuffer(fbo_id))
+            while gl.glGetError() != gl.GL_NO_ERROR:
+                pass
+        if ctx.screen is not None:
+            ctx.screen.use()
+        self.out_hdr_tex = ctx.texture((self.out_width, self.out_height), 4, dtype="f2")
+        self.out_hdr_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        self.out_hdr_tex.repeat_x = False
+        self.out_hdr_tex.repeat_y = False
+        self.out_hdr_fbo = ctx.framebuffer(color_attachments=[self.out_hdr_tex])
+
     def release(self) -> None:
+        hdr_ids = [int(f.glo) for f in self.hdr_cube_fbos if getattr(f, "glo", 0)]
+        if hdr_ids:
+            try:
+                gl.glDeleteFramebuffers(len(hdr_ids), (gl.GLuint * len(hdr_ids))(*hdr_ids))
+            except Exception:
+                pass
+        self.hdr_cube_fbos.clear()
+        for obj in (self.hdr_cubemap, self.out_hdr_tex, self.out_hdr_fbo):
+            if obj is not None:
+                try:
+                    obj.release()
+                except Exception:
+                    pass
+        self.hdr_cubemap = self.out_hdr_tex = self.out_hdr_fbo = None
         fbo_ids = [int(f.glo) for f in self.cube_fbos if getattr(f, "glo", 0)]
         if fbo_ids:
             try:
@@ -419,6 +473,19 @@ class DualFisheyeRig:
         params: FisheyeParams,
     ) -> None:
         lut_tex, max_theta_deg = self._ensure_lut(cam.out_width, cam.out_height, params)
+        from .pbr_renderer import resolve_render_flags
+
+        flags = resolve_render_flags(lighting, "fisheye")
+        use_hdr = flags.hdr_bloom
+        if use_hdr:
+            cam.ensure_hdr(self.ctx)
+            cube_fbos = cam.hdr_cube_fbos
+            cubemap = cam.hdr_cubemap
+            proj_fbo = cam.out_hdr_fbo
+        else:
+            cube_fbos = cam.cube_fbos
+            cubemap = cam.cubemap
+            proj_fbo = cam.out_fbo
 
         # 1. Tighter cubemap face culling using actual LUT max ray angle + exact 55 deg face half-diagonal
         cam_fwd = cam_rot_world[:, 2]
@@ -429,7 +496,7 @@ class DualFisheyeRig:
             view = mat4_look_at(cam_pos, cam_pos + fwd, up)
             vp = self.cube_proj @ view
             renderer.render_scene(
-                fbo=cam.cube_fbos[i],
+                fbo=cube_fbos[i],
                 viewport=(0, 0, cam.cube_size, cam.cube_size),
                 vp_matrix=vp,
                 cam_pos=cam_pos,
@@ -438,21 +505,27 @@ class DualFisheyeRig:
                 led_dir=led_dir,
                 lighting=lighting,
                 include_robot=False,
-                shadow_taps=5,
+                render_target="fisheye",
+                hdr_output=use_hdr,
             )
 
         # 2. Project cubemap via precomputed RGBA16F Kannala-Brandt LUT (single fetch per pixel)
-        cam.out_fbo.use()
+        assert proj_fbo is not None and cubemap is not None
+        proj_fbo.use()
         self.ctx.viewport = (0, 0, cam.out_width, cam.out_height)
         self.ctx.disable(moderngl.DEPTH_TEST)
         self.ctx.disable(moderngl.CULL_FACE)
 
-        cam.cubemap.use(location=0)
+        cubemap.use(location=0)
         lut_tex.use(location=1)
         self.prog["u_cam_rot"].write(
             np.ascontiguousarray(cam_rot_world.T, dtype=np.float32).tobytes()
         )
         self.quad_vao.render()
+        if use_hdr and cam.out_hdr_tex is not None:
+            renderer.post_process_hdr(
+                cam.out_hdr_tex, cam.out_fbo, cam.out_width, cam.out_height, lighting.bloom_intensity
+            )
         if self.ctx.screen is not None:
             self.ctx.screen.use()
 

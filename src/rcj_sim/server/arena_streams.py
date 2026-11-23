@@ -187,19 +187,38 @@ class ArenaStreams:
             return
         t0 = time.perf_counter()
         ensure_shadow()
+        from ..render.pbr_renderer import resolve_render_flags
+
+        flags = resolve_render_flags(app.lighting, "arena")
         fbo, resolve_fbo, tex = res.ensure_msaa_sim_fbo(app.ctx, vp_w, vp_h, MSAA_SAMPLES)
         cam_pos = app.orbit.position()
         view = mat4_look_at(cam_pos, app.orbit.target, _UP)
         vp_main = mat4_perspective(48.0, vp_w / max(vp_h, 1), 0.03, 25.0) @ view
-        app.renderer.render_scene(
-            fbo=fbo, viewport=(0, 0, vp_w, vp_h), vp_matrix=vp_main, cam_pos=cam_pos, robot_model=robot_model,
-            led_pos=led_pos, led_dir=led_dir, lighting=app.lighting, include_robot=True,
-        )
-        render_debug_overlay(
-            app, vp_main, vp_w, vp_h, show_debug_rays=v.show_debug_rays, show_3d_map=v.show_3d_map, fbo=fbo
-        )
-        t_r = time.perf_counter()
-        app.ctx.copy_framebuffer(resolve_fbo, fbo)  # MSAA resolve
+
+        if flags.hdr_bloom:
+            hdr_fbo, hdr_resolve_fbo, hdr_tex = res.ensure_hdr_msaa_sim_fbo(app.ctx, vp_w, vp_h, MSAA_SAMPLES)
+            app.renderer.render_scene(
+                fbo=hdr_fbo, viewport=(0, 0, vp_w, vp_h), vp_matrix=vp_main, cam_pos=cam_pos, robot_model=robot_model,
+                led_pos=led_pos, led_dir=led_dir, lighting=app.lighting, include_robot=True,
+                render_target="arena", hdr_output=True,
+            )
+            render_debug_overlay(
+                app, vp_main, vp_w, vp_h, show_debug_rays=v.show_debug_rays, show_3d_map=v.show_3d_map, fbo=hdr_fbo
+            )
+            t_r = time.perf_counter()
+            app.ctx.copy_framebuffer(hdr_resolve_fbo, hdr_fbo)  # MSAA HDR resolve
+            app.renderer.post_process_hdr(hdr_tex, resolve_fbo, vp_w, vp_h, app.lighting.bloom_intensity)
+        else:
+            app.renderer.render_scene(
+                fbo=fbo, viewport=(0, 0, vp_w, vp_h), vp_matrix=vp_main, cam_pos=cam_pos, robot_model=robot_model,
+                led_pos=led_pos, led_dir=led_dir, lighting=app.lighting, include_robot=True,
+                render_target="arena", hdr_output=False,
+            )
+            render_debug_overlay(
+                app, vp_main, vp_w, vp_h, show_debug_rays=v.show_debug_rays, show_3d_map=v.show_3d_map, fbo=fbo
+            )
+            t_r = time.perf_counter()
+            app.ctx.copy_framebuffer(resolve_fbo, fbo)  # MSAA resolve
         t1 = time.perf_counter()
         self._ema(self.resolve_ms, STREAM_MAIN, (t1 - t_r) * 1000.0)
         if not self.async_readback:
