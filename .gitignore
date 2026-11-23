@@ -25,6 +25,7 @@ cm5/rcj_vision_stream
 # Web server state
 .rcj/
 runs/
+!web/src/features/runs/
 web/node_modules
 web/dist
 web/test-results
