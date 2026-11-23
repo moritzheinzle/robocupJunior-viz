@@ -215,3 +215,22 @@ def test_legacy_hub_pinhole_path(pinhole_set, tmp_path: Path) -> None:
     data = json.loads(out.read_text())
     assert data["image_size"] == [640, 480] and abs(data["K"][0][0] - 420) < 10 and state.last_rms < 0.6
     assert p.fov_deg == pytest.approx(data["fov_deg"], abs=1e-3)
+
+
+REAL_BOARDS = Path(__file__).resolve().parents[1] / "assets" / "checkerboards" / "cam0"
+
+
+@pytest.mark.skipif(not REAL_BOARDS.is_dir(), reason="no real checkerboard photos in assets/checkerboards")
+def test_real_checkerboard_photos_calibrate() -> None:
+    """The tracked 2592x1944 photos (10x7 inner corners): a plausible camera, not a perfect one (real optics, JPEG-ish noise)."""
+    from rcj_sim.hardware.calibration import list_images
+
+    files = list_images(REAL_BOARDS)[::6]  # a dozen views keeps this quick
+    assert len(files) >= 8
+    r = calibrate(None, Board(10, 7, 25.0), "fisheye", files=files)
+    assert r.image_size == (2592, 1944) and r.used >= 8
+    assert 900 < r.K[0][0] < 1700 and abs(r.K[0][0] - r.K[1][1]) < 0.05 * r.K[0][0]
+    assert abs(r.K[0][2] - 1296) < 250 and abs(r.K[1][2] - 972) < 250
+    assert r.rms_px < 6.0 and 60.0 <= r.fov_deg <= 200.0
+    with pytest.raises(CalibError, match="show the 8x6 board"):
+        calibrate(None, Board(8, 6, 25.0), "fisheye", files=files[:4])
