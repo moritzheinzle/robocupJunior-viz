@@ -9,6 +9,7 @@ import math
 from pathlib import Path
 import random
 
+from .maze_rules import SPEED_BUMP_MAX_MM
 from .maze_schema import CardinalDir, MazeData, TileSpec
 
 _DIR_TO_CARD = {"north": "N", "east": "E", "south": "S", "west": "W"}
@@ -614,7 +615,7 @@ def generate_rcjmaze_2027(cfg: GeneratorConfig) -> dict:
         if cfg.use_stairs:
             conn_obj["stairs_spec"] = {"step_count": 8, "step_height_mm": 18, "is_peak": False}
         if cfg.ramp_speed_bump and not cfg.use_stairs:
-            conn_obj["speed_bump"] = {"height_mm": 14, "orientation": "N-S"}
+            conn_obj["speed_bump"] = {"height_mm": SPEED_BUMP_MAX_MM, "orientation": "N-S"}
         connections.append(conn_obj)
 
     orient = "E" if not walls[(0, 0)]["E"] else "S"
