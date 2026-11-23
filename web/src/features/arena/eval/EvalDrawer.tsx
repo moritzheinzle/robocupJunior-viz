@@ -27,8 +27,8 @@ const COLUMNS: Column<ComboRow>[] = [
   { key: 'fp', header: 'FP', align: 'right', mono: true, cell: (r) => r.fp, sortValue: (r) => r.fp, width: 36 },
   { key: 'fn', header: 'FN', align: 'right', mono: true, cell: (r) => r.fn, sortValue: (r) => r.fn, width: 36 },
   { key: 'map', header: 'Map %', align: 'right', mono: true, cell: (r) => r.mapPct.toFixed(1), sortValue: (r) => r.mapPct, width: 56 },
-  { key: 'ms', header: 'ms', align: 'right', mono: true, cell: (r) => r.visionMs.toFixed(1), sortValue: (r) => r.visionMs, width: 76 },
-  { key: 'speed', header: 'm/s', align: 'right', mono: true, cell: (r) => r.speed.toFixed(2), sortValue: (r) => r.speed, width: 76 },
+  { key: 'ms', header: 'ms', align: 'right', mono: true, cell: (r) => r.visionMs.toFixed(1), sortValue: (r) => r.visionMs, width: 56 },
+  { key: 'speed', header: 'm/s', align: 'right', mono: true, cell: (r) => r.speed.toFixed(2), sortValue: (r) => r.speed, width: 56 },
 ]
 
 function ConfigPane({ running, progress, text, jobId }: { running: boolean; progress: number | null; text: string; jobId?: string }) {
@@ -67,7 +67,7 @@ function ConfigPane({ running, progress, text, jobId }: { running: boolean; prog
         ))}
       </ul>
       <div className={s.params}>
-        <NumberField size="sm" label="Time" unit="s" min={2} max={600} step={1} value={cfg.maxSimS} onChange={(v) => cfg.setConfig({ maxSimS: v })} aria-label="Max time" disabled={running} />
+        <NumberField size="sm" label="Sec" min={2} max={600} step={1} value={cfg.maxSimS} onChange={(v) => cfg.setConfig({ maxSimS: v })} aria-label="Max time" disabled={running} />
         <NumberField size="sm" label="m/s" min={0.1} max={0.6} step={0.02} value={cfg.speed} onChange={(v) => cfg.setConfig({ speed: v })} aria-label="m/s" disabled={running} />
         <NumberField size="sm" label="Hz" min={1} max={60} step={1} value={cfg.camHz} onChange={(v) => cfg.setConfig({ camHz: v })} aria-label="Cam rate" disabled={running} />
       </div>
@@ -135,7 +135,7 @@ function Breakdown({ runId, row }: { runId: string; row: ComboRow }) {
               header: 'Expected',
               cell: (r) => <span title={`Detected: ${r.detected}`}>{r.expected}</span>,
             },
-            { key: 'st', header: 'Status', cell: (r) => <Badge variant={statusVariant(r.status)}>{statusLabel(r.status)}</Badge>, width: 104 },
+            { key: 'st', header: 'Status', cell: (r) => <Badge variant={statusVariant(r.status)}>{statusLabel(r.status)}</Badge>, width: 116 },
           ]}
         />
       </div>
