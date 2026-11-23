@@ -86,10 +86,10 @@ def test_sources_report_unavailable_cm5(client: TestClient) -> None:
     by = {s["key"]: s for s in client.get("/api/vision/sources").json()["sources"]}
     assert {"sim.left", "sim.right", "studio", "dataset", "cm5"} <= set(by)
     assert by["sim.left"]["available"] and by["dataset"]["available"]
-    assert not by["cm5"]["available"] and "G1" in by["cm5"]["reason"]
+    assert not by["cm5"]["available"] and by["cm5"]["state"] == "unavailable" and by["cm5"]["reason"]
     tab = first_tab(client)
     r = client.patch(f"/api/vision/tabs/{tab['id']}", json={"source": {"kind": "cm5"}})
-    assert r.status_code == 200 and "G1" in r.json()["source_status"]
+    assert r.status_code == 200 and r.json()["source_status"]
     assert client.patch(f"/api/vision/tabs/{tab['id']}", json={"source": {"kind": "nope"}}).status_code == 422
 
 

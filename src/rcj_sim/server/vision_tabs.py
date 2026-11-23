@@ -33,8 +33,8 @@ TOPIC_TABS = "vision.tabs"
 MAX_TABS = 12
 
 # graph "source" node source_mode (the ImGui Vision Lab codes) <-> tab source kind
-KIND_TO_MODE = {"studio": 0, "sim.left": 2, "sim.right": 3, "cm5": 4}
-MODE_TO_KIND = {0: "studio", 1: "sim.left", 2: "sim.left", 3: "sim.right", 4: "cm5"}
+KIND_TO_MODE = {"studio": 0, "sim.dual": 1, "sim.left": 2, "sim.right": 3, "cm5": 4, "external.right": 5, "external.dual": 6}
+MODE_TO_KIND = {0: "studio", 1: "sim.dual", 2: "sim.left", 3: "sim.right", 4: "cm5", 5: "external.right", 6: "external.dual"}
 
 Listener = Callable[[str, str | None], None]  # (event, tab id): added | removed | changed | active
 

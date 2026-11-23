@@ -7489,6 +7489,17 @@
       },
       "SourceInfo": {
         "properties": {
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
           "available": {
             "title": "Available",
             "type": "boolean"
@@ -7501,9 +7512,24 @@
             "title": "Label",
             "type": "string"
           },
+          "next_step": {
+            "default": "",
+            "title": "Next Step",
+            "type": "string"
+          },
           "reason": {
             "default": "",
             "title": "Reason",
+            "type": "string"
+          },
+          "state": {
+            "default": "live",
+            "enum": [
+              "live",
+              "stale",
+              "unavailable"
+            ],
+            "title": "State",
             "type": "string"
           }
         },
@@ -13832,7 +13858,7 @@
     },
     "/api/vision/sources": {
       "get": {
-        "description": "Frame sources a tab can use; unavailable ones (e.g. the CM5 camera before chunk G1) say why.",
+        "description": "Frame sources a tab can use; not-live ones (robot or Live API not connected, stale) say why and what to do.",
         "operationId": "sources_api_vision_sources_get",
         "responses": {
           "200": {

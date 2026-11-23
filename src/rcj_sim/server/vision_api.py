@@ -119,7 +119,7 @@ def register_vision(
 
     @app.get("/api/vision/sources", response_model=SourceList)
     def sources() -> SourceList:
-        """Frame sources a tab can use; unavailable ones (e.g. the CM5 camera before chunk G1) say why."""
+        """Frame sources a tab can use; not-live ones (robot or Live API not connected, stale) say why and what to do."""
         return SourceList(sources=[SourceInfo(**s) for s in engine.vision.sources.listing()])
 
     # -- tabs --------------------------------------------------------------------------------------------------

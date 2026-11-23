@@ -87,6 +87,61 @@ def evaluate_preview(
     )
 
 
+def _bgr(img: np.ndarray) -> np.ndarray:
+    return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img
+
+
+def _fit_height(img: np.ndarray, h: int) -> np.ndarray:
+    img = _bgr(img)
+    if img.shape[0] == h:
+        return img
+    return cv2.resize(img, (max(1, round(img.shape[1] * h / img.shape[0])), h), interpolation=cv2.INTER_AREA)
+
+
+def dual_src(left: np.ndarray, right: np.ndarray) -> np.ndarray:
+    """Left and right camera side by side (right scaled to the left height): the dual source picture."""
+    h = left.shape[0]
+    return np.hstack([_bgr(left), _fit_height(right, h)])
+
+
+def evaluate_preview_dual(
+    graph: VisionGraph, left: np.ndarray, right: np.ndarray, *, inspect_node_id: int | None = None, calib: Any = None
+) -> PreviewResult:
+    """ImGui's dual layout: the graph runs on each camera on its own and the outputs sit side by side, left | right.
+
+    Source and output share one coordinate system (the side-by-side source), so ROI boxes of the right camera are
+    shifted by the left width. The detection and its box come from the left camera, else from the right one."""
+    h = left.shape[0]
+    right = _fit_height(right, h)
+    wl, wr = left.shape[1], right.shape[1]
+    res_l = evaluate_preview(graph, left, inspect_node_id=inspect_node_id, calib=calib)
+    res_r = evaluate_preview(graph, right, inspect_node_id=inspect_node_id, calib=calib)
+
+    def tile(res: PreviewResult, w: int) -> np.ndarray:
+        img = _bgr(res.right)
+        return img if img.shape[:2] == (h, w) else cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA)
+
+    rois_r = [{**r, "x0": r["x0"] + wl, "x1": r["x1"] + wl} for r in res_r.rois]
+    detect_right = res_l.detection is None and res_r.detection is not None
+    nodes = {n.id: NodeTiming(n.id, n.ms, n.info) for n in res_l.nodes}
+    for n in res_r.nodes:
+        if n.id in nodes:
+            nodes[n.id].ms += n.ms
+        else:
+            nodes[n.id] = NodeTiming(n.id, n.ms, n.info)
+    return PreviewResult(
+        src=np.hstack([_bgr(left), right]),
+        right=np.hstack([tile(res_l, wl), tile(res_r, wr)]),
+        out=np.hstack([_bgr(res_l.out), _fit_height(res_r.out, res_l.out.shape[0])]),
+        inspected=res_l.inspected or res_r.inspected,
+        rois=(rois_r + res_l.rois) if detect_right else (res_l.rois + rois_r),
+        detection=res_r.detection if detect_right else res_l.detection,
+        total_ms=res_l.total_ms + res_r.total_ms,
+        nodes=list(nodes.values()),
+        graph_version=res_l.graph_version,
+    )
+
+
 # -- sources -------------------------------------------------------------------------------------------------------
 
 
@@ -95,6 +150,34 @@ class SourceFrame:
     bgr: np.ndarray
     sig: Hashable  # changes whenever the frame content changes (gates re-evaluation)
     label: str = ""
+    right: np.ndarray | None = None  # dual sources: the right camera; ``bgr`` is then the left one
+
+
+STALE_S = 3.0  # a live source whose newest frame is older than this is "stale" (same as ``RobotLink.stale_s``)
+
+
+@dataclass(frozen=True)
+class SourceStatus:
+    """Whether a source delivers frames: ``live`` (fresh frame), ``stale`` (newest frame older than ``STALE_S``, never
+    evaluated again as if live) or ``unavailable`` (no backend / no frame yet). ``next_step`` says what the user can do."""
+
+    state: str = "live"
+    reason: str = ""
+    next_step: str = ""
+    age_s: float | None = None
+
+    @property
+    def text(self) -> str:
+        return " ".join(x for x in (self.reason, self.next_step) if x)
+
+
+def source_status(source: Any) -> SourceStatus:
+    """``source.status()`` when it has one, else derived from the plain ``unavailable()`` reason."""
+    fn = getattr(source, "status", None)
+    if fn is not None:
+        return fn()
+    reason = source.unavailable()
+    return SourceStatus() if reason is None else SourceStatus("unavailable", reason)
 
 
 class PreviewSource(Protocol):
@@ -144,6 +227,7 @@ class SourceRegistry:
 
     def listing(self) -> list[dict[str, Any]]:
         return [
-            {"key": s.key, "label": s.label, "available": (r := s.unavailable()) is None, "reason": r or ""}
+            {"key": s.key, "label": s.label, "available": (st := source_status(s)).state == "live",
+             "state": st.state, "reason": st.reason, "next_step": st.next_step, "age_s": st.age_s}
             for s in self._sources.values()
         ]
