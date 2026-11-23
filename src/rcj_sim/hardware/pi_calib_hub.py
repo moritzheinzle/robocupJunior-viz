@@ -16,7 +16,7 @@ import zlib
 import cv2
 import numpy as np
 
-from ..fisheye_rig import FisheyeParams, calibrate_fisheye_from_checkerboards
+from ..render.fisheye_rig import FisheyeParams, calibrate_fisheye_from_checkerboards
 from .calibration import Board, calibrate
 from .cm5_transport import (
     AsyncHostResolver,

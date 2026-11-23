@@ -8,12 +8,12 @@ from typing import Any
 
 import numpy as np
 
-from ..fisheye_rig import DualFisheyeRig, FisheyeParams
-from ..maze_schema import MazeData, MazeSettings, SpawnSpec, TileSpec, VictimSpec
-from ..mesh_builder import build_alu_posts_mesh, build_floor_meshes, build_victim_mesh, build_walls_mesh
-from ..pbr_renderer import LightingSettings, PBRRenderer
-from ..textures import generate_alu_extrusion_pbr, generate_floor_tile_pbr, generate_victim_pbr, generate_white_wall_pbr
-from ..vision_pipeline import apply_sensor_noise, read_gl_texture_bgr
+from ..render.fisheye_rig import DualFisheyeRig, FisheyeParams
+from ..core.maze_schema import MazeData, MazeSettings, SpawnSpec, TileSpec, VictimSpec
+from ..render.mesh_builder import build_alu_posts_mesh, build_floor_meshes, build_victim_mesh, build_walls_mesh
+from ..render.pbr_renderer import LightingSettings, PBRRenderer
+from ..render.textures import generate_alu_extrusion_pbr, generate_floor_tile_pbr, generate_victim_pbr, generate_white_wall_pbr
+from ..vision.gl_interop import apply_sensor_noise, read_gl_texture_bgr
 from .pose_sampler import VictimSamplePose, sample_victim_render_pose
 
 STUDIO_CONFIGS = [

@@ -9,7 +9,7 @@ from pathlib import Path
 import moderngl
 import numpy as np
 from OpenGL import GL as gl
-from ..math3d import mat4_look_at, mat4_perspective
+from ..core.math3d import mat4_look_at, mat4_perspective
 from .pbr_renderer import LightingSettings, PBRRenderer
 from .shaders import load_shader
 
