@@ -70,7 +70,7 @@ def test_validation(client: TestClient) -> None:
 
 def test_eval_creates_run_with_metrics_and_artifacts(finished) -> None:
     client, job = finished
-    assert job["run_id"] and job["resources"] == []  # no live scene lock needed
+    assert job["run_id"] and job["resources"] == ["scene"]  # serialized against maze loads
     run = client.get(f"/api/runs/{job['run_id']}").json()
     assert run["kind"] == "eval" and run["status"] == "succeeded"
     assert run["config"]["max_sim_s"] == 6.0 and run["summary"]["combos"] == 2

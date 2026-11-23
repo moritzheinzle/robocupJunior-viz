@@ -184,6 +184,7 @@ def test_train_one_epoch_run_artifacts_and_engine_ticks(client: TestClient, engi
     engine.call(lambda a: setattr(a.robot, "auto_explore", False)).result(10)
     done = client.get(f"/api/jobs/{job['id']}").json()
     assert done["state"] == "succeeded", done
+    assert done["progress_text"].startswith("Done"), done["progress_text"]
     assert ticks / elapsed >= 20.0, f"engine starved while training: {ticks} ticks in {elapsed:.1f}s"
     assert seen_detail and {"phase", "epoch", "epochs", "eta_s"} <= set(seen_detail[-1])
 
