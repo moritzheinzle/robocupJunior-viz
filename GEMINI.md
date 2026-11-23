@@ -6,7 +6,8 @@ Full architecture, commands, and conventions: [CLAUDE.md](CLAUDE.md) and [docs/R
 
 ## Git & PR Workflow
 Always follow clean, disciplined Git practices in this repository:
-1. **Start from an up-to-date `master`:**
+1. **Open an issue & start from an up-to-date `master`:**
+   - Always open a GitHub issue (`gh issue create`) before implementing a new feature or bugfix, unless one already exists.
    - Fast-forward `master` (`git pull --ff-only origin master`) and create a scoped feature/fix branch (`feat/<slug>`, `fix/<slug>`, `chore/<slug>`, `docs/<slug>`).
    - Never commit directly to or force-push `master`.
 2. **Keep generated, cache, and IDE files out of Git:**

@@ -54,6 +54,7 @@ The ImGui UI (`ui/`) and the top-level compat shims are gone. Import from the re
 - `cm5/rcj_vision_stream.cpp` is the on-robot streamer. The generated `cm5/pipeline.hpp` is gitignored. `deploy.sh` and `scripts/pi_libcamera_calib.py` run on the Pi.
 
 ## Git & PR workflow
+- Always open a GitHub issue (`gh issue create`) before implementing a new feature or bugfix, unless one already exists.
 - Always start from an up-to-date `master` (`git pull --ff-only origin master`) and work on a scoped branch (`feat/<slug>`, `fix/<slug>`, `chore/<slug>`, `docs/<slug>`). Never commit directly to or force-push `master`.
 - Use atomic Conventional Commits (`feat(scope):`, `fix(scope):`, `perf(scope):`, `refactor(scope):`, `docs:`, `test(scope):`, `chore:`) and reference GitHub issues (`#n`).
 - Before pushing: run `uvx ruff check --select E9,F63,F7,F82 src/ tests/`, `uv run pytest -q`, and (for web changes) `npm --prefix web run check` + `npm --prefix web run build`.
