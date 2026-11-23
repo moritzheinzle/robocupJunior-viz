@@ -43,6 +43,33 @@ class EvalCombo:
     source: dict[str, Any] = field(default_factory=dict)
 
 
+# Render size of the evaluation rig (``build_eval_scene``); recorded with the run so a debug re-render matches.
+EVAL_CUBE_SIZE = 320
+EVAL_OUT_W = 640
+EVAL_OUT_H = 480
+
+
+@dataclass
+class DebugFrame:
+    """One evaluated camera frame of a combo: the pose that was rendered plus what the eval decided there.
+
+    The list of these is stored with the run (``debug/frames.npz``) so a finished eval can re-render any frame.
+    """
+
+    sim_time_s: float
+    x: float
+    y: float
+    z: float
+    yaw_rad: float
+    pitch_rad: float
+    tile: tuple[int, int, int]
+    has_left_wall: bool
+    has_right_wall: bool
+    det_cam: str = ""  # "left" | "right" | "" (no detection this frame)
+    det_label: str = ""
+    det_conf: float = 0.0
+
+
 @dataclass
 class EvalResult:
     """Quantitative mapping + victim-detection evaluation result for one combo."""
@@ -70,6 +97,8 @@ class EvalResult:
     discovered_walls: dict[tuple[int, int, int], list[str]] = field(default_factory=dict)
     mapped_victims: list[dict[str, Any]] = field(default_factory=list)
     replay_frames: list[Any] = field(default_factory=list)
+    debug_frames: list[DebugFrame] = field(default_factory=list)
+    graph_dict: dict[str, Any] | None = None  # the graph exactly as it ran (after preset overrides)
 
 
 @dataclass
@@ -325,6 +354,17 @@ def _render_camera_pair(
     return left_bgr, right_bgr
 
 
+def graph_detection(graph: VisionGraph) -> tuple[tuple[str, float] | None, str]:
+    """The detection the eval takes from a graph that just ran: ``(detection, cognitive sub label)``."""
+    det = graph.last_detection
+    sub = _extract_cog_sub_label(graph)
+    # Only treat cognitive_rings as an algorithmic detection if >=3 rings were decoded (avoid 1-ring shadow noise)
+    ring_len = (sub.rfind("]") - sub.find("[") - 1) if ("[" in sub and "]" in sub) else 0
+    if det is None and ring_len >= 3 and ("(" in sub or "SUM=" in sub):
+        det = ("cognitive", 0.90)
+    return det, sub
+
+
 def _evaluate_camera_pair(
     graph: VisionGraph,
     left_bgr: np.ndarray,
@@ -342,12 +382,7 @@ def _evaluate_camera_pair(
         t0_v = time.perf_counter()
         out_bgr = graph.evaluate(src_bgr)
         vis_ms_samples.append((time.perf_counter() - t0_v) * 1000.0)
-        det = graph.last_detection
-        sub = _extract_cog_sub_label(graph)
-        # Only treat cognitive_rings as an algorithmic detection if >=3 rings were decoded (avoid 1-ring shadow noise)
-        ring_len = (sub.rfind("]") - sub.find("[") - 1) if ("[" in sub and "]" in sub) else 0
-        if det is None and ring_len >= 3 and ("(" in sub or "SUM=" in sub):
-            det = ("cognitive", 0.90)
+        det, sub = graph_detection(graph)
         if det is not None and (best_det is None or det[1] > best_det[1]):
             best_det = det
             best_cam = cam_name
@@ -356,6 +391,33 @@ def _evaluate_camera_pair(
             best_ann_bgr = out_bgr
 
     return best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr
+
+
+def _log_debug_frame(
+    sess: MazeEvalSession,
+    robot: RobotController,
+    tile: tuple[int, int, int],
+    has_l: bool,
+    has_r: bool,
+    best_det: tuple[str, float] | None,
+    best_cam: str,
+) -> None:
+    sess.debug_log.append(
+        DebugFrame(
+            sim_time_s=float(robot._sim_time),
+            x=float(robot.x),
+            y=float(robot.y),
+            z=float(robot.z),
+            yaw_rad=float(robot.yaw_rad),
+            pitch_rad=float(robot.pitch_rad),
+            tile=(int(tile[0]), int(tile[1]), int(tile[2])),
+            has_left_wall=bool(has_l),
+            has_right_wall=bool(has_r),
+            det_cam=best_cam if best_det is not None else "",
+            det_label=best_det[0] if best_det is not None else "",
+            det_conf=float(best_det[1]) if best_det is not None else 0.0,
+        )
+    )
 
 
 def _record_vision_step(
@@ -461,7 +523,7 @@ def build_eval_scene(ctx: Any, maze: MazeData) -> tuple[PBRRenderer, DualFisheye
     """Create PBRRenderer, DualFisheyeRig, and wall AABBs on an existing ModernGL context."""
     extent = max(maze.cols, maze.rows) * maze.settings.tile_size_m
     renderer = PBRRenderer(ctx, maze_extent_m=extent)
-    rig = DualFisheyeRig(ctx, cube_size=320, out_width=640, out_height=480)
+    rig = DualFisheyeRig(ctx, cube_size=EVAL_CUBE_SIZE, out_width=EVAL_OUT_W, out_height=EVAL_OUT_H)
 
     wall_mat = renderer.upload_material(generate_white_wall_pbr(size=256), metallic=0.0)
     alu_mat = renderer.upload_material(generate_alu_extrusion_pbr(size=128), metallic=0.85)
@@ -494,6 +556,35 @@ def build_eval_scene(ctx: Any, maze: MazeData) -> tuple[PBRRenderer, DualFisheye
             renderer.static_items.append(v_item)
 
     return renderer, rig, w_aabbs
+
+
+def drain_gl_errors() -> None:
+    """PyOpenGL raises on a stale GL error flag; releasing renderers can leave one behind."""
+    from OpenGL import GL as gl
+
+    for _ in range(16):
+        if gl.glGetError() == gl.GL_NO_ERROR:
+            break
+
+
+def release_eval_scene(ctx: Any, renderer: PBRRenderer | None, rig: DualFisheyeRig | None) -> None:
+    """Free a scene made by :func:`build_eval_scene` (engine thread).
+
+    moderngl remembers the last bound framebuffer; if that is one of ours and we delete it, the next
+    ``ctx.framebuffer(...)`` anywhere fails with INVALID_OPERATION. Rebind the default one first.
+    """
+    try:
+        ctx.detect_framebuffer(0).use()
+    except Exception:  # noqa: BLE001
+        pass
+    for obj in (rig, renderer):
+        if obj is None:
+            continue
+        try:
+            obj.release()
+        except Exception:  # noqa: BLE001
+            pass
+    drain_gl_errors()
 
 
 def _build_headless_scene(maze: MazeData) -> tuple[Any, PBRRenderer, DualFisheyeRig, list[WallAABB]]:
@@ -670,6 +761,7 @@ class MazeEvalSession:
     _recording_frames: list[_CachedCamFrame] | None = None
     _replay_traj: _CachedTrajectory | None = None
     _replay_idx: int = 0
+    debug_log: list[DebugFrame] = field(default_factory=list)
 
 
 def start_eval_session(
@@ -725,6 +817,7 @@ def _init_session_combo(sess: MazeEvalSession) -> None:
 
     sess.active_robot = robot
     sess.active_graph = graph
+    sess.debug_log = []
     sess.active_step = 0
     sess.next_cam_t = 0.0
     sess.vis_ms_samples = []
@@ -743,7 +836,10 @@ def _finalize_session_combo(sess: MazeEvalSession) -> None:
         sess.trajectory_cache[phys_key] = _snapshot_trajectory(robot, sess._recording_frames)
 
     wall_time_s = max(1e-4, time.perf_counter() - sess.combo_wall_t0)
-    sess.results.append(_build_eval_result(sess.maze, combo, robot, wall_time_s, sess.vis_ms_samples))
+    res = _build_eval_result(sess.maze, combo, robot, wall_time_s, sess.vis_ms_samples)
+    res.debug_frames = sess.debug_log
+    res.graph_dict = sess.active_graph.to_dict() if sess.active_graph is not None else None
+    sess.results.append(res)
     sess.results.sort(key=lambda r: (r.f1, r.coverage_pct, -r.avg_vision_ms), reverse=True)
 
 
@@ -774,6 +870,7 @@ def step_eval_session(sess: MazeEvalSession, budget_ms: float = 14.0) -> bool:
                 best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr = _evaluate_camera_pair(
                     graph, frame.left_bgr, frame.right_bgr, sess.vis_ms_samples
                 )
+                _log_debug_frame(sess, robot, frame.tile, frame.has_left_wall, frame.has_right_wall, best_det, best_cam)
                 _record_vision_step(
                     robot,
                     cam_interval,
@@ -817,6 +914,7 @@ def step_eval_session(sess: MazeEvalSession, budget_ms: float = 14.0) -> bool:
                 best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr = _evaluate_camera_pair(
                     graph, left_bgr, right_bgr, sess.vis_ms_samples
                 )
+                _log_debug_frame(sess, robot, tile, has_l, has_r, best_det, best_cam)
                 _record_vision_step(
                     robot, cam_interval, tile, has_l, has_r, best_det, best_cam, best_sub, best_src_bgr, best_ann_bgr
                 )
