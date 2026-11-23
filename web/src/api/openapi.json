@@ -5750,6 +5750,112 @@
         "title": "PoseRangeSettings",
         "type": "object"
       },
+      "PowerRequest": {
+        "properties": {
+          "action": {
+            "enum": [
+              "reboot",
+              "shutdown",
+              "restart_stream"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "confirm": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Omit to request a confirmation token. Send the token from the previous response to execute the same action on the same host.",
+            "title": "Confirm"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "PowerRequest",
+        "type": "object"
+      },
+      "PowerResponse": {
+        "properties": {
+          "action": {
+            "enum": [
+              "reboot",
+              "shutdown",
+              "restart_stream"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "expires_in_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires In S"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "confirm_required",
+              "done"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Single-use token bound to this action and host (only with `confirm_required`).",
+            "title": "Token"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "enum": [
+                  "http",
+                  "ssh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via"
+          }
+        },
+        "required": [
+          "status",
+          "action",
+          "host"
+        ],
+        "title": "PowerResponse",
+        "type": "object"
+      },
       "PredictBody": {
         "properties": {
           "dataset": {
@@ -12653,6 +12759,45 @@
           }
         },
         "summary": "Link Disconnect"
+      }
+    },
+    "/api/robot/power": {
+      "post": {
+        "description": "Two steps. Without `confirm`: returns `confirm_required` and a single-use token (about 30 s) bound to this action and the\nconfigured host; nothing is sent to the robot. With `confirm`: executes. 403: token missing/wrong/used/expired/for another\naction or host; 409: no host or another SSH action is running; 502: the robot did not accept the action.",
+        "operationId": "robot_power_api_robot_power_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PowerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PowerResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Robot Power"
       }
     },
     "/api/robot/status": {
