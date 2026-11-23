@@ -157,3 +157,43 @@ def test_background_task_manager_and_append_npz_sync(tmp_path: Path) -> None:
     npz = np.load(out_dir / "dataset.npz")
     assert len(meta_lines) == 12
     assert len(npz["images"]) == 12
+
+
+def test_hardware_has_no_imgui_import() -> None:
+    """``hardware/`` is UI-free (the web server imports it); ImGui panels live in ``ui/panels/robot_imgui.py``."""
+    import ast
+
+    root = Path(__file__).resolve().parents[1] / "src" / "rcj_sim" / "hardware"
+    files = sorted(root.glob("*.py"))
+    assert files
+    for f in files:
+        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else []
+            if isinstance(node, ast.ImportFrom):
+                names = [node.module or ""]
+            assert not any("imgui" in n for n in names), f"{f.name} imports imgui"
+
+    code = (
+        "import sys; import rcj_sim.hardware, rcj_sim.server.app; "
+        "assert 'imgui_bundle' not in sys.modules, 'hardware/server imported imgui_bundle'"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+
+
+def test_imgui_app_modules_import_after_robot_panel_move() -> None:
+    import importlib
+    import pkgutil
+
+    import rcj_sim.main  # noqa: F401
+    import rcj_sim.ui
+
+    for m in pkgutil.walk_packages(rcj_sim.ui.__path__, "rcj_sim.ui."):
+        importlib.import_module(m.name)
+    import rcj_sim.cm5_vision_hub as shim_cv
+    import rcj_sim.pi_calib_hub as shim_pc
+    from rcj_sim.ui.panels import robot_imgui
+
+    assert shim_cv.draw_cm5_vision_panel is robot_imgui.draw_cm5_vision_panel
+    assert shim_pc.draw_cm5_tab is robot_imgui.draw_cm5_tab
+    assert shim_pc.draw_cm5_lens_calib_controls is robot_imgui.draw_cm5_lens_calib_controls

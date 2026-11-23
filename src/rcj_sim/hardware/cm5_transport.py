@@ -1,4 +1,4 @@
-"""Shared SSH/SCP transport, persistent keep-alive HTTP client, and ImGui aspect-fit helpers."""
+"""Shared SSH/SCP transport and persistent keep-alive HTTP client (no UI imports)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,6 @@ from pathlib import Path
 import subprocess
 import threading
 from typing import Any
-
-from imgui_bundle import imgui
 
 
 def resolve_ssh_host(host: str) -> str:
@@ -209,24 +207,3 @@ def scp_files(
         timeout=timeout,
         check=check,
     )
-
-
-def draw_aspect_fit_image(
-    tex_id: int,
-    aspect: float,
-    uv0: tuple[float, float] = (0.0, 1.0),
-    uv1: tuple[float, float] = (1.0, 0.0),
-) -> None:
-    """Draw a centered, aspect-ratio-preserving ImGui image filling available region."""
-    avail = imgui.get_content_region_avail()
-    aw = max(64.0, avail.x)
-    ah = max(64.0, avail.y)
-    safe_aspect = max(0.05, float(aspect))
-    if aw / ah > safe_aspect:
-        img_h = ah
-        img_w = img_h * safe_aspect
-    else:
-        img_w = aw
-        img_h = img_w / safe_aspect
-    imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + (aw - img_w) * 0.5)
-    imgui.image(imgui.ImTextureRef(tex_id), (img_w, img_h), uv0=uv0, uv1=uv1)
