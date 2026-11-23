@@ -47,6 +47,8 @@ interface MazeEditor {
   rings: RingValue[]
   ringCount: number
   feature: FeatureKind
+  /** Opt-in: apply valid edits to 3D after a quiet period. Off by default; persisted. */
+  autoApply: boolean
   level: number
   selection: Selection
   hover: Hit | null
@@ -67,6 +69,7 @@ interface MazeEditor {
   setRings: (r: RingValue[]) => void
   setRingCount: (n: number) => void
   setFeature: (f: FeatureKind) => void
+  setAutoApply: (on: boolean) => void
   setLevel: (l: number) => void
   select: (s: Selection) => void
   setHover: (h: Hit | null) => void
@@ -79,7 +82,7 @@ interface MazeEditor {
 }
 
 const KEY = 'rcj.maze.ui'
-function loadUi(): Partial<Pick<MazeEditor, 'tool' | 'surface' | 'victimKind' | 'feature'>> {
+function loadUi(): Partial<Pick<MazeEditor, 'tool' | 'surface' | 'victimKind' | 'feature' | 'autoApply'>> {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? '{}')
   } catch {
@@ -99,9 +102,9 @@ function pruneSelection(sel: Selection, doc: MazeDoc): Selection {
 export const useMaze = create<MazeEditor>((set, get) => {
   const ui = loadUi()
   const persist = () => {
-    const { tool, surface, victimKind, feature } = get()
+    const { tool, surface, victimKind, feature, autoApply } = get()
     try {
-      localStorage.setItem(KEY, JSON.stringify({ tool, surface, victimKind, feature }))
+      localStorage.setItem(KEY, JSON.stringify({ tool, surface, victimKind, feature, autoApply }))
     } catch {
       /* ignore */
     }
@@ -125,6 +128,7 @@ export const useMaze = create<MazeEditor>((set, get) => {
     rings: [...DEFAULT_RINGS],
     ringCount: 5,
     feature: ui.feature ?? 'cylinder',
+    autoApply: ui.autoApply === true,
     level: 0,
     selection: NO_SELECTION,
     hover: null,
@@ -193,6 +197,7 @@ export const useMaze = create<MazeEditor>((set, get) => {
     setRings: (rings) => set({ rings }),
     setRingCount: (ringCount) => set({ ringCount: Math.min(5, Math.max(1, ringCount)) }),
     setFeature: (feature) => upd({ feature }),
+    setAutoApply: (autoApply) => upd({ autoApply }),
     setLevel: (level) => set({ level, selection: { ...NO_SELECTION, level } }),
     select: (selection) => set({ selection }),
     setHover: (hover) => set({ hover }),
