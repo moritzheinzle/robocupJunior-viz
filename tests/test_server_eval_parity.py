@@ -199,7 +199,6 @@ def test_final_map_artifact(parity) -> None:
         assert known > 0
 
 
-@pytest.mark.gpu_timing
 def test_live_map_during_run(parity) -> None:
     _, job, lives, info = parity
     assert len(lives) >= 3, "live map should be available while the run is going"

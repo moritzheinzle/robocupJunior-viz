@@ -40,8 +40,6 @@ jobs:
       - run: uv sync --locked
       # Tests marked slow stay deselected (addopts in pyproject.toml).
       - run: xvfb-run -a -s "-screen 0 1280x1024x24" uv run pytest -q
-        env:
-          RCJ_SOFTWARE_GL: "1"
 
   web:
     name: Web check and build
@@ -107,7 +105,7 @@ jobs:
         working-directory: web
       # e2e/server.ts spawns `uv run rcj-sim --no-browser --port 0` itself (needs the GL env above and a display).
       - name: Playwright
-        run: xvfb-run -a -s "-screen 0 1280x1024x24" npx playwright test --trace=retain-on-failure --grep-invert @heavy
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" npx playwright test --trace=retain-on-failure
         working-directory: web
       - uses: actions/upload-artifact@v4
         if: failure()

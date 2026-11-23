@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures.ts'
 
-test('run a short evaluation from the drawer, read the results and load the replay @heavy', async ({ arena: page }) => {
+test('run a short evaluation from the drawer, read the results and load the replay', async ({ arena: page }) => {
   await page.keyboard.press('e')
   const drawer = page.getByTestId('eval-drawer')
   await expect(drawer).toBeVisible()

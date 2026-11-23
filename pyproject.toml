@@ -43,8 +43,5 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = [
-    "slow: takes more than ~10 s (run with -m slow)",
-    "gpu_timing: wall-clock assertions that need a real GPU, skipped when RCJ_SOFTWARE_GL=1 (hosted CI)",
-]
+markers = ["slow: takes more than ~10 s (run with -m slow)"]
 addopts = "-m 'not slow'"

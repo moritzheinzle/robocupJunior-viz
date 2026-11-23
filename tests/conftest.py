@@ -39,15 +39,3 @@ def engine():
         pytest.skip(f"no GL backend (EGL or GLFW) usable for the engine: {exc}")
     yield eng
     eng.stop()
-
-
-def pytest_collection_modifyitems(config, items):  # noqa: ANN001
-    """Hosted CI renders with llvmpipe on CPUs: tests asserting GPU-class timing cannot hold there."""
-    import os
-
-    if os.environ.get("RCJ_SOFTWARE_GL") != "1":
-        return
-    skip = pytest.mark.skip(reason="timing assertion needs a real GPU (RCJ_SOFTWARE_GL=1)")
-    for item in items:
-        if "gpu_timing" in item.keywords:
-            item.add_marker(skip)

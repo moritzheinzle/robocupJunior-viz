@@ -140,7 +140,6 @@ def test_cancel_marks_run_cancelled(client: TestClient, engine: Engine) -> None:
     assert client.get("/api/arena/state").status_code == 200
 
 
-@pytest.mark.gpu_timing
 def test_arena_stream_keeps_rendering_during_eval(client: TestClient, engine: Engine) -> None:
     """The eval uses its own robot/renderer: the live arena renders and stays responsive while it runs."""
     hub = engine.hub
