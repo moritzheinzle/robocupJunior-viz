@@ -5,11 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 
 import moderngl
+import pytest
 
 from rcj_sim.core.maze_evaluator import EvalCombo, build_eval_scene, evaluate_combinations, start_eval_session, step_eval_session
 from rcj_sim.vision.presets import build_preset_graph
 from rcj_sim.vision.graph import save_vision_graph
-from rcj_sim.core.maze_schema import load_maze
+from rcj_sim.core.maze_evaluator import _expected_sub_label
+from rcj_sim.core.maze_schema import VictimSpec, load_maze
 from rcj_sim.render.mesh_builder import build_alu_posts_mesh, build_walls_mesh
 from rcj_sim.core.robot_controller import RobotController
 
@@ -132,3 +134,21 @@ def test_score_victims_matches_smiley_subtypes_and_cognitive() -> None:
     assert tp == 4 and fp == 0 and fn == 0
     assert sub_ok == 1 and sub_tot == 1
     assert all(m["status"] == "MATCH" for m in matches)
+
+
+def _victim(rings: list[str]) -> VictimSpec:
+    return VictimSpec(id="v", col=0, row=0, wall_side="north", type="cognitive", subtype="x", rings=rings)
+
+
+@pytest.mark.parametrize(
+    ("rings", "expected"),
+    [
+        (["#fbc02d", "#1976d2", "#d32f2f", "#212121", "#388e3c"], "UNHARMED (0)"),
+        # the RCJMaze 2027.1 loader writes black as #1e1e1e: it must score -2, not 0 (the practice maze victims)
+        (["#fbc02d", "#1976d2", "#d32f2f", "#1e1e1e", "#388e3c"], "UNHARMED (0)"),
+        (["#1976d2", "#fbc02d", "#1e1e1e", "#1e1e1e", "#1e1e1e"], "SUM=-4"),
+        (["#1976d2", "#388e3c", "#fbc02d", "#d32f2f", "#f5f5f5"], "HARMED (2)"),  # a card-white ring scores 0
+    ],
+)
+def test_expected_sub_label_scores_both_black_shades(rings: list[str], expected: str) -> None:
+    assert _expected_sub_label(_victim(rings)) == expected

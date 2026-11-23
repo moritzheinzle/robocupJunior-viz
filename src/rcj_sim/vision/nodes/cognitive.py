@@ -23,6 +23,8 @@ def _cpp_cognitive_rings(node: VisionNode, ctx: CppEmitContext) -> None:
     sat_th = int(p.get("sat_thresh", 55))
     val_blk = int(p.get("val_black", 65))
     gated = bool(p.get("only_when_cognitive", True))
+    fixed = int(p.get("ring_model", 0)) == 1
+    n_fix = max(2, min(5, int(p.get("ring_count", 5))))
     out_txt = outs[1] if len(outs) > 1 else f"cog_txt_{nid}"
     ctx.lines.extend([
         f"    cv::Mat {outs[0]} = ensure_bgr({iv}).clone();",
@@ -83,6 +85,43 @@ def _cpp_cognitive_rings(node: VisionNode, ctx: CppEmitContext) -> None:
         f"            float ccy = (tv <= t_mid) ? (cy_in + (tv / std::max(t_mid, 1e-4f)) * (cy_mid - cy_in)) : (cy_mid + ((tv - t_mid) / std::max(1.0f - t_mid, 1e-4f)) * (cy - cy_mid));",
         f"            return cv::Point2f(ccx + ox * tv, ccy + oy * tv);",
         f"        }};",
+    ])
+    if fixed:
+        # Equal-width rings: sample the centre of ring k at t = 1 - (k + 0.5) / n on every ray, majority-vote per ring.
+        ctx.lines.extend([
+            f"        cv::Mat hsvm_{nid}; cv::medianBlur(hsv_{nid}, hsvm_{nid}, 3);",
+            f"        std::vector<std::vector<char>> rv_{nid}({n_fix});",
+            f"        for (int ri = 0; ri < {num_rays}; ++ri) {{",
+            f"            float th = 2.0f * static_cast<float>(M_PI) * ri / {num_rays};",
+            f"            float lx = rx * std::cos(th), ly = ry * std::sin(th);",
+            f"            float bx = cx + lx * cos_a - ly * sin_a, by = cy + lx * sin_a + ly * cos_a;",
+            f"            float off_x = bx - cx, off_y = by - cy;",
+            f"            for (int k = 0; k < {n_fix}; ++k) {{",
+            f"                cv::Point2f pf = ray_pt_{nid}(1.0f - (k + 0.5f) / {n_fix}.0f, off_x, off_y);",
+            f"                int px = std::lround(pf.x), py = std::lround(pf.y);",
+            f"                if (px < 0 || px >= hsvm_{nid}.cols || py < 0 || py >= hsvm_{nid}.rows) continue;",
+            f"                cv::Vec3b hsv_p = hsvm_{nid}.at<cv::Vec3b>(py, px);",
+            f"                char code = 0;",
+            f"                if (hsv_p[2] < {val_blk}) code = 'K';",
+            f"                else if (hsv_p[1] < {sat_th}) continue;",
+            f"                else if (hsv_p[0] < 15 || hsv_p[0] >= 165) code = 'R';",
+            f"                else if (hsv_p[0] < 42) code = 'Y';",
+            f"                else if (hsv_p[0] < 92) code = 'G';",
+            f"                else if (hsv_p[0] < 145) code = 'B';",
+            f"                else code = 'R';",
+            f"                rv_{nid}[k].push_back(code);",
+            f"            }}",
+            f"        }}",
+            f"        std::string best_seq;",
+            f"        for (const auto& votes : rv_{nid}) {{",
+            f"            if (votes.empty()) continue;",
+            f"            char best_c = votes[0]; int best_n = 0;",
+            f"            for (char c : votes) {{ int n = static_cast<int>(std::count(votes.begin(), votes.end(), c)); if (n > best_n) {{ best_n = n; best_c = c; }} }}",
+            f"            best_seq.push_back(best_c);",
+            f"        }}",
+        ])
+    else:
+        ctx.lines.extend([
         f"        std::map<std::string, int> seq_votes;",
         f"        for (int ri = 0; ri < {num_rays}; ++ri) {{",
         f"            float th = 2.0f * static_cast<float>(M_PI) * ri / {num_rays};",
@@ -136,6 +175,8 @@ def _cpp_cognitive_rings(node: VisionNode, ctx: CppEmitContext) -> None:
         f"        }}",
         f"        std::string best_seq; int best_v = 0;",
         f"        for (const auto& kv : seq_votes) if (kv.second > best_v) {{ best_v = kv.second; best_seq = kv.first; }}",
+        ])
+    ctx.lines.extend([
         f"        int tot = 0; for (char c : best_seq) tot += (c == 'K' ? -2 : (c == 'R' ? -1 : (c == 'G' ? 1 : (c == 'B' ? 2 : 0))));",
         f'        std::string slbl = best_seq.empty() ? "?" : (tot == 2 ? "HARMED (2)" : (tot == 1 ? "STABLE (1)" : (tot == 0 ? "UNHARMED (0)" : ("SUM=" + std::to_string(tot)))));',
         f'        {out_txt} = slbl + " [" + best_seq + "]"; _last_cog_result = {out_txt};',
@@ -151,13 +192,18 @@ def _cpp_cognitive_rings(node: VisionNode, ctx: CppEmitContext) -> None:
     label="Cognitive Ray-Sampler",
     inputs=[("Img", "image"), ("Contours", "contours"), ("CNN", "text")],
     outputs=[("Annotated", "image"), ("Result", "text")],
-    default_params={"num_rays": 16, "sat_thresh": 55, "val_black": 65, "index": 0, "only_when_cognitive": True},
+    default_params={
+        "num_rays": 16, "sat_thresh": 55, "val_black": 65, "index": 0, "only_when_cognitive": True,
+        "ring_model": 0, "ring_count": 5,
+    },
     params_spec={
         "num_rays": int_param(4, 48, 1),
         "sat_thresh": int_param(15, 160, 1),
         "val_black": int_param(15, 140, 1),
         "index": int_param(0, 5, 1),
         "only_when_cognitive": bool_param(),
+        "ring_model": enum_param(["Edges (adaptive)", "Equal rings (fixed radii)"]),
+        "ring_count": int_param(2, 5, 1),
     },
     cpp_emit_fn=_cpp_cognitive_rings,
 )
@@ -276,6 +322,9 @@ def eval_cognitive_rings(node: VisionNode, ctx: EvalContext) -> np.ndarray | Non
 
     color_vals = {"K": -2, "R": -1, "Y": 0, "G": 1, "B": 2}
     ray_seqs: list[tuple[str, ...]] = []
+    fixed_rings = int(p.get("ring_model", 0)) == 1
+    n_fixed = max(2, min(5, int(p.get("ring_count", 5))))
+    ring_votes: list[list[str]] = [[] for _ in range(n_fixed)]
     n_steps = 40
     edges_dil = cv2.dilate(edges_roi, ctx.graph.get_structuring_element(cv2.MORPH_RECT, 3))
 
@@ -343,6 +392,15 @@ def eval_cognitive_rings(node: VisionNode, ctx: EvalContext) -> np.ndarray | Non
             edge_ts[-1] = 0.0
 
         sample_ts: list[float] = []
+        if fixed_rings:
+            # equal-width rings (see ``generate_victim_pbr``): ring k covers t in (1-(k+1)/n, 1-k/n], sample its centre
+            for k in range(n_fixed):
+                sx_f, sy_f = _ray_pt(1.0 - (k + 0.5) / n_fixed, cx, cy, off_x, off_y)
+                code = _sample_hsv_code(sx_f, sy_f)
+                if code is not None:
+                    ring_votes[k].append(code)
+                    cv2.circle(vis, (int(round(sx_f)), int(round(sy_f))), 2, (255, 255, 255), -1)
+            continue
         if len(edge_ts) == 2:
             sample_ts.append(0.50)
         else:
@@ -365,7 +423,10 @@ def eval_cognitive_rings(node: VisionNode, ctx: EvalContext) -> np.ndarray | Non
         if seq_list:
             ray_seqs.append(tuple(seq_list))
 
-    ring_codes = list(Counter(ray_seqs).most_common(1)[0][0]) if ray_seqs else []
+    if fixed_rings:
+        ring_codes = [Counter(v).most_common(1)[0][0] for v in ring_votes if v]
+    else:
+        ring_codes = list(Counter(ray_seqs).most_common(1)[0][0]) if ray_seqs else []
     cv2.drawMarker(vis, (int(round(cx_in)), int(round(cy_in))), (255, 255, 0), cv2.MARKER_CROSS, 10, 2)
 
     total = sum(color_vals.get(c, 0) for c in ring_codes)

@@ -191,12 +191,26 @@ def build_combo_graph(combo: EvalCombo) -> VisionGraph:
     return g
 
 
+_RING_SCORES = {
+    "#1e1e1e": -2,  # RCJMaze 2027.1 loader maps "black" to this
+    "#212121": -2,
+    "#d32f2f": -1,
+    "#fbc02d": 0,
+    "#388e3c": 1,
+    "#1976d2": 2,
+}
+
+
+def _ring_score(hex_col: str) -> int:
+    """Score of one ring colour (black -2, red -1, yellow 0, green +1, blue +2); unknown colours score 0 (e.g. a card-white ring)."""
+    return _RING_SCORES.get(str(hex_col).lower(), 0)
+
+
 def _expected_sub_label(v: VictimSpec) -> str:
     """Return canonical expected sub-state string for a ground-truth VictimSpec."""
     if v.type != "cognitive":
         return v.subtype
-    vals = {"#212121": -2, "#d32f2f": -1, "#fbc02d": 0, "#388e3c": 1, "#1976d2": 2}
-    s = sum(vals.get(c.lower(), 0) for c in (v.rings or []))
+    s = sum(_ring_score(c) for c in (v.rings or []))
     if s == 2:
         return "HARMED (2)"
     if s == 1:
