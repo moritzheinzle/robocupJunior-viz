@@ -1,8 +1,10 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { useEffect, type ReactNode } from 'react'
+import { api } from '../api/client'
 import { metaQuery } from '../api/queries/meta'
 import { queryClient } from '../api/queryClient'
 import { Toaster } from '../ds'
+import { useAuth } from '../features/auth/authStore'
 import { installHotkeys } from '../lib/hotkeys'
 import { socket } from '../ws/socket'
 import { registerAppCommands } from './appCommands'
@@ -23,16 +25,36 @@ function EventsBridge() {
 }
 
 export function Providers({ children }: { children: ReactNode }) {
+  const authStatus = useAuth((a) => a.status)
+  const checkAuth = useAuth((a) => a.checkAuth)
+  const markLocked = useAuth((a) => a.markLocked)
+
   useEffect(() => {
-    socket.connect()
-    void queryClient.prefetchQuery(metaQuery)
+    const mw = {
+      onResponse({ request, response }: { request: Request; response: Response }) {
+        if (response.status === 401 && !new URL(request.url, location.origin).pathname.startsWith('/api/auth/')) {
+          markLocked()
+        }
+        return response
+      },
+    }
+    api.use(mw)
+    void checkAuth()
     const offKeys = installHotkeys()
     const offCommands = registerAppCommands()
     return () => {
+      api.eject(mw)
       offKeys()
       offCommands()
     }
-  }, [])
+  }, [checkAuth, markLocked])
+
+  useEffect(() => {
+    if (authStatus === 'open' || authStatus === 'authenticated') {
+      socket.connect()
+      void queryClient.prefetchQuery(metaQuery)
+    }
+  }, [authStatus])
   return (
     <QueryClientProvider client={queryClient}>
       {children}

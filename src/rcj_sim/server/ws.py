@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ValidationError
 
+from .auth import AuthGuard
 from .engine import Engine
 from .h264_encoder import HAVE_H264
 from .schemas.ws import (
@@ -94,9 +95,18 @@ class WsClient:
         return out
 
 
-def register_ws(app: FastAPI, engine: Engine, settings: SettingsStore | None = None) -> None:
+def register_ws(
+    app: FastAPI,
+    engine: Engine,
+    settings: SettingsStore | None = None,
+    *,
+    auth: AuthGuard | None = None,
+) -> None:
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket) -> None:
+        if auth is not None and not auth.is_ws_authorized(ws):
+            await ws.close(code=4401)
+            return
         await ws.accept()
         client = WsClient(asyncio.get_running_loop())
         sender = asyncio.create_task(_sender(ws, client, engine))
