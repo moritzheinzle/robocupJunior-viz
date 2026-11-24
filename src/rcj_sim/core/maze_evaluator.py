@@ -660,7 +660,7 @@ def run_single_combo_eval(
     rig: DualFisheyeRig,
     lighting: LightingSettings | None = None,
     fisheye: FisheyeParams | None = None,
-    max_sim_s: float = 45.0,
+    max_sim_s: float = 120.0,
     cam_hz: float = 12.0,
     dt: float = 0.025,
     _trajectory_cache: dict[_PhysicsKey, _CachedTrajectory] | None = None,
@@ -749,7 +749,7 @@ def run_single_combo_eval(
 def evaluate_combinations(
     maze: MazeData,
     combos: list[EvalCombo],
-    max_sim_s: float = 45.0,
+    max_sim_s: float = 120.0,
     cam_hz: float = 12.0,
     renderer: PBRRenderer | None = None,
     rig: DualFisheyeRig | None = None,
@@ -802,7 +802,7 @@ class MazeEvalSession:
     wall_aabbs: list[WallAABB]
     lighting: LightingSettings
     fisheye: FisheyeParams
-    max_sim_s: float = 45.0
+    max_sim_s: float = 120.0
     cam_hz: float = 12.0
     dt: float = 0.025
     combo_idx: int = 0
@@ -831,7 +831,7 @@ def start_eval_session(
     wall_aabbs: list[WallAABB],
     lighting: LightingSettings | None = None,
     fisheye: FisheyeParams | None = None,
-    max_sim_s: float = 45.0,
+    max_sim_s: float = 120.0,
     cam_hz: float = 12.0,
     dt: float = 0.025,
 ) -> MazeEvalSession:

@@ -152,3 +152,24 @@ def _victim(rings: list[str]) -> VictimSpec:
 )
 def test_expected_sub_label_scores_both_black_shades(rings: list[str], expected: str) -> None:
     assert _expected_sub_label(_victim(rings)) == expected
+
+
+@pytest.mark.parametrize("seed", [105, 106])
+def test_frontier_explore_recovers_from_post_stall_on_8x8(seed: int) -> None:
+    """Stalling on a mid-tile post must mark the blocked edge and reroute instead of hanging (#170)."""
+    from rcj_sim.core.maze_generator import GeneratorConfig, generate_rcjmaze_2027
+    from rcj_sim.core.maze_schema import maze_from_dict
+
+    maze = maze_from_dict(generate_rcjmaze_2027(GeneratorConfig(width=8, height=8, seed=seed)))
+    _, w_aabbs = build_walls_mesh(maze)
+    _, p_aabbs = build_alu_posts_mesh(maze)
+    robot = RobotController(maze, w_aabbs + p_aabbs)
+    robot.auto_explore = True
+    robot.mapping_enabled = True
+    robot.pid.target_speed = 0.28
+
+    dt = 1.0 / 60.0
+    for _ in range(int(120.0 / dt)):
+        robot.update(dt, 0.0, 0.0)
+
+    assert robot.map_stats()["coverage_pct"] >= 80.0

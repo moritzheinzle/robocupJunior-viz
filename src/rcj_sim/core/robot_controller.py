@@ -536,12 +536,25 @@ class FrontierBFSPolicy:
                 robot.discovered_walls.setdefault(cur_tile, set()).add(card)
             need_replan = True
 
-        if need_replan and (
-            arrived_target
-            or at_cur_center
-            or robot._nav_target_tile is None
-            or robot.tof_front < front_thresh
-            or stalled
+        if stalled:
+            if robot._nav_target_tile is not None and robot._nav_target_tile != cur_tile:
+                card = robot._vec_to_cardinal(
+                    robot._nav_target_tile[0] - cur_tile[0],
+                    robot._nav_target_tile[1] - cur_tile[1],
+                )
+                robot.discovered_walls.setdefault(cur_tile, set()).add(card)
+                robot.discovered_open.get(cur_tile, set()).discard(card)
+            robot._nav_target_tile = None
+            need_replan = True
+
+        if stalled or (
+            need_replan
+            and (
+                arrived_target
+                or at_cur_center
+                or robot._nav_target_tile is None
+                or robot.tof_front < front_thresh
+            )
         ):
             robot._update_map(force_scan=True)
             next_t = robot._plan_frontier_step(cur_tile)
