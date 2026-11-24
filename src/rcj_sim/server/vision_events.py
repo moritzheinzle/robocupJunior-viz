@@ -164,7 +164,7 @@ class VisionEventRecorder:
             miss_reason: MissReason | None = None
             dedup_key: tuple[Any, ...] | None = None
 
-            if det.detected:
+            if getattr(det, "detected", bool(det.label)):
                 if visible_gt:
                     kind = "tp"
                     v_match, gt_box = visible_gt[0]

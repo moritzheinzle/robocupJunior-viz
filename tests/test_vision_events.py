@@ -109,3 +109,75 @@ def test_recorder_captures_fp_tp_miss_and_exports_dataset(tmp_path: Path) -> Non
     meta_lines = (Path(out.dataset_dir) / "metadata.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(meta_lines) == 2
     assert json.loads(meta_lines[0])["source"] == "hard_example"
+
+
+def test_recorder_accepts_real_cam_detection_objects() -> None:
+    """Regression: CamDetection must expose ``.detected`` so VisionEventRecorder never raises AttributeError."""
+    from rcj_sim.core.sim_tick import CamDetection, DetectionResult
+
+    maze = load_maze(Path("assets/practice-2027.rcjmaze.json"))
+    robot = RobotController(maze=maze, wall_aabbs=[])
+    calib = FisheyeParams()
+    l_pos, l_rot, r_pos, r_rot, _, _ = robot.side_cameras_and_leds()
+
+    empty_det = CamDetection(cam="left")
+    labeled_det = CamDetection(
+        cam="right",
+        boxes=[{"x0": 100, "y0": 100, "x1": 180, "y1": 180, "label": "happy", "conf": 0.9}],
+        label="happy",
+        conf=0.9,
+    )
+    assert empty_det.detected is False
+    assert labeled_det.detected is True
+
+    rec = VisionEventRecorder(cooldown_s=0.0)
+    img = np.full((480, 640, 3), 120, dtype=np.uint8)
+    res = DetectionResult(left=empty_det, right=labeled_det, best_det=("happy", 0.9), best_cam="right", cog_sub="")
+    rec.record_tick(
+        maze=maze, robot=robot, calib=calib,
+        l_bgr=img, r_bgr=img, result=res,
+        l_pos=l_pos, l_rot=l_rot, r_pos=r_pos, r_rot=r_rot,
+    )
+    assert any(e.cam == "right" and e.label == "happy" for e in rec.list_events())
+
+
+def test_h264_stream_hub_preserves_pframes_in_fifo_order() -> None:
+    """H.264 subscriptions must not overwrite queued P-frames or encode them out of order."""
+    from rcj_sim.server.h264_encoder import HAVE_H264
+    from rcj_sim.server.streams import CODEC_H264, StreamHub, StreamSpec, unpack_header
+
+    if not HAVE_H264:
+        return
+
+    class _Client:
+        input_seq = 0
+        wants_h264 = True
+
+        def notify(self) -> None:
+            pass
+
+    hub = StreamHub([StreamSpec("arena.main")], encoders=3)
+    try:
+        c = _Client()
+        sub = hub.subscribe(c, "arena.main", 160, 120)
+        assert sub.h264 is True
+        img = np.zeros((120, 160, 3), dtype=np.uint8)
+        submitted_seqs: list[int] = []
+        for i in range(4):
+            req = hub.render_request("arena.main")
+            assert req is not None
+            img[:, :, 0] = (i * 40) % 255
+            submitted_seqs.append(hub.submit_frame(req, img.copy()))
+        # Wait for all 4 single-threaded H.264 encodes to finish before popping
+        import time
+
+        deadline = time.monotonic() + 5.0
+        while sub.pending > 0 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        msgs = hub.take_ready(c)
+        assert len(msgs) == 4
+        hdrs = [unpack_header(m) for m in msgs]
+        assert all(h.codec == CODEC_H264 for h in hdrs)
+        assert [h.frame_seq for h in hdrs] == submitted_seqs
+    finally:
+        hub.close()

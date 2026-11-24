@@ -12,7 +12,7 @@ import itertools
 import struct
 import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -177,6 +177,7 @@ class Subscription:
     credits: int = CREDITS
     pending: int = 0  # encodes in flight
     slot: _Ready | None = None
+    h264_queue: deque[_Ready] = field(default_factory=deque)
     # adaptive quality bookkeeping
     win_start: float = field(default_factory=time.monotonic)
     win_frames: int = 0
@@ -186,7 +187,8 @@ class Subscription:
     sent: int = 0
 
     def available(self) -> int:
-        return self.credits - self.pending - (1 if self.slot is not None else 0)
+        queued = len(self.h264_queue) if self.h264 else (1 if self.slot is not None else 0)
+        return self.credits - self.pending - queued
 
 
 @dataclass
@@ -222,6 +224,8 @@ class StreamHub:
         self._sid = itertools.count(1)
         self._wake = wake or (lambda: None)
         self._pool = ThreadPoolExecutor(max_workers=encoders, thread_name_prefix="encoder")
+        # H.264 is stateful (P-frames reference prior frames), so encoding must be strictly FIFO on one thread.
+        self._h264_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="h264")
         self._cache: OrderedDict[tuple[str, int, int], bytes] = OrderedDict()
         self._h264_encoders: dict[str, H264Encoder] = {}
         self.encode_ms = 0.0
@@ -234,6 +238,7 @@ class StreamHub:
     def close(self) -> None:
         self._closed = True
         self._pool.shutdown(wait=False, cancel_futures=True)
+        self._h264_pool.shutdown(wait=False, cancel_futures=True)
         for enc in self._h264_encoders.values():
             enc.close()
         self._h264_encoders.clear()
@@ -338,7 +343,20 @@ class StreamHub:
         now_ms = time.time() * 1000.0
         with self._lock:
             for sub in self._subs.values():
-                if sub.client is not client or sub.slot is None or sub.credits <= 0:
+                if sub.client is not client or sub.credits <= 0:
+                    continue
+                if sub.h264:
+                    while sub.h264_queue and sub.credits > 0:
+                        r = sub.h264_queue.popleft()
+                        sub.credits -= 1
+                        sub.sent += 1
+                        hdr = FrameHeader(
+                            sub.sid, r.seq, int(getattr(client, "input_seq", 0)), r.codec, r.flags, r.w, r.h,
+                            len(r.meta), len(r.jpeg), now_ms,
+                        )
+                        out.append(pack_frame_message(hdr, r.meta, r.jpeg))
+                    continue
+                if sub.slot is None:
                     continue
                 r, sub.slot = sub.slot, None
                 sub.credits -= 1
@@ -401,7 +419,9 @@ class StreamHub:
         for q, sids in by_q.items():
             self._pool.submit(self._encode_job, req.key, seq, q, bgr, sids, w, h, flags, meta, fmt)
         if h264_sids:
-            self._pool.submit(self._h264_job, req.key, seq, bgr, h264_sids, w, h, flags, meta, fmt, req.keyframe or req.forced)
+            self._h264_pool.submit(
+                self._h264_job, req.key, seq, bgr, h264_sids, w, h, flags, meta, fmt, req.keyframe or req.forced
+            )
         return seq
 
     def wants_push(self, key: str) -> bool:
@@ -543,9 +563,10 @@ class StreamHub:
                 sub.pending = max(0, sub.pending - 1)
                 if payload is None:
                     continue
-                if sub.slot is not None:
-                    sub.dropped += 1
-                sub.slot = _Ready(seq, ew, eh, au_flags, payload, meta, codec=CODEC_H264)
+                if is_key and sub.h264_queue:
+                    sub.dropped += len(sub.h264_queue)
+                    sub.h264_queue.clear()
+                sub.h264_queue.append(_Ready(seq, ew, eh, au_flags, payload, meta, codec=CODEC_H264))
                 notify.add(sub.client)
         for c in notify:
             c.notify()
