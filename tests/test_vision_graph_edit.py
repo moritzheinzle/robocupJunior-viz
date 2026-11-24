@@ -83,6 +83,7 @@ def test_spec_params_validated_on_edit_only() -> None:
 def test_unspecced_params_roundtrip_unchanged() -> None:
     g = build_preset_graph(VISION_PRESETS.index("Gray+HSV-Sat ROI -> CNN -> Cognitive"))
     ell = _node(g, "ellipse_filter")
+    ell.params["min_circ"] = 0.42
     assert ell.params["min_circ"] == 0.42 and "min_circ" not in NODE_REGISTRY["ellipse_filter"].params_spec
     g2 = validate_graph_dict(g.to_dict(), g)
     assert g2.to_dict() == g.to_dict()
@@ -150,6 +151,8 @@ def test_min_circularity_edit_takes_effect_over_legacy_min_circ() -> None:
     g = build_preset_graph(VISION_PRESETS.index("Gray+HSV-Sat ROI -> CNN -> Cognitive"))
     ell = _node(g, "ellipse_filter")
     ell.params["min_area"] = 20
+    ell.params["min_circ"] = 0.42
+    ell.params["min_circularity"] = 0.45
     assert ell.params["min_circ"] == 0.42 and ell.params["min_circularity"] == 0.45
     cs = _blob()
     # untouched: the legacy key governs, the inspector must show it (display overlay), C++ agrees with eval

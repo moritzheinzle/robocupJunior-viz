@@ -349,7 +349,24 @@ int main(int argc, char** argv) {
     std::cout << "[cm5] Streaming on http://0.0.0.0:" << port
               << " (/result.json, /stream.json, /frame.jpg, /stream.mjpg)\n";
 
+    struct ClientThread {
+        std::thread thr;
+        std::shared_ptr<std::atomic<bool>> done;
+    };
+    std::vector<ClientThread> client_threads;
+    auto reap_clients = [&client_threads]() {
+        for (auto it = client_threads.begin(); it != client_threads.end();) {
+            if (it->done->load(std::memory_order_acquire)) {
+                if (it->thr.joinable()) it->thr.join();
+                it = client_threads.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    };
+
     while (g_running) {
+        reap_clients();
         pollfd pfd{sfd, POLLIN, 0};
         if (::poll(&pfd, 1, 200) <= 0) continue;
         int cfd = ::accept(sfd, nullptr, nullptr);
@@ -361,10 +378,15 @@ int main(int argc, char** argv) {
         int nd = 1;
         ::setsockopt(cfd, IPPROTO_TCP, TCP_NODELAY, &nd, sizeof(nd));
         st.active_clients.fetch_add(1, std::memory_order_relaxed);
-        std::thread([cfd, &st]() {
-            handle_client(cfd, st);
-            st.active_clients.fetch_sub(1, std::memory_order_relaxed);
-        }).detach();
+        auto done = std::make_shared<std::atomic<bool>>(false);
+        client_threads.push_back(ClientThread{
+            std::thread([cfd, &st, done]() {
+                handle_client(cfd, st);
+                st.active_clients.fetch_sub(1, std::memory_order_relaxed);
+                done->store(true, std::memory_order_release);
+            }),
+            done,
+        });
     }
 
     ::close(sfd);
@@ -372,8 +394,8 @@ int main(int argc, char** argv) {
     st.out_cv.notify_all();
     cap_thr.join();
     vis_thr.join();
-    while (st.active_clients.load() > 0) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    for (auto& c : client_threads) {
+        if (c.thr.joinable()) c.thr.join();
     }
     return 0;
 }

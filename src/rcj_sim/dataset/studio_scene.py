@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import random
+from collections import OrderedDict
 from typing import Any
 
 import numpy as np
@@ -25,7 +26,8 @@ STUDIO_CONFIGS = [
     "3-Tile: Open Sides (1-Wall + 3-Floor)",
 ]
 
-_STUDIO_CACHE: dict[tuple[int, int], tuple[PBRRenderer, list[Any], MazeData]] = {}
+MAX_STUDIO_CACHE = 4
+_STUDIO_CACHE: OrderedDict[tuple[int, int], tuple[PBRRenderer, list[Any], MazeData]] = OrderedDict()
 
 
 def build_studio_1wall_maze(cfg_idx: int, v: VictimSpec, settings: MazeSettings) -> tuple[MazeData, VictimSpec]:
@@ -75,6 +77,7 @@ def _get_cached_studio_scene(
     key = (id(ctx), cfg_idx % len(STUDIO_CONFIGS))
     cached = _STUDIO_CACHE.get(key)
     if cached is not None:
+        _STUDIO_CACHE.move_to_end(key)
         return cached
 
     studio_maze, _ = build_studio_1wall_maze(cfg_idx, sample_v, base_settings)
@@ -96,6 +99,9 @@ def _get_cached_studio_scene(
     if p_it:
         sr.static_items.append(p_it)
     w_aabbs.extend(p_aabbs)
+    while len(_STUDIO_CACHE) >= MAX_STUDIO_CACHE:
+        _old_k, (old_sr, _old_aabbs, _old_maze) = _STUDIO_CACHE.popitem(last=False)
+        _release_renderer_gpu(old_sr)
     _STUDIO_CACHE[key] = (sr, w_aabbs, studio_maze)
     return sr, w_aabbs, studio_maze
 
