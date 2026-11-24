@@ -1,5 +1,5 @@
 import { H264FrameDecoder } from './h264Decoder'
-import { Codec, mimeForCodec, parseFrame, type Frame, type FrameHeader } from './protocol'
+import { Codec, Flag, mimeForCodec, parseFrame, type Frame, type FrameHeader } from './protocol'
 import type { ServerMsg, StreamHandle, StreamSubOpts } from './socket'
 
 export type Fit = 'contain' | 'cover'
@@ -60,6 +60,7 @@ export class StreamController {
   private queued: { bmp: ImageBitmap; frame: Frame } | null = null
   private inflight = false
   private pending: Frame | null = null
+  private pendingH264: Frame[] = []
   private raf = 0
   private resizeTimer: ReturnType<typeof setTimeout> | undefined
   private cssW = 0
@@ -129,6 +130,7 @@ export class StreamController {
     this.queued?.bmp.close()
     this.queued = null
     this.pending = null
+    this.pendingH264 = []
     this.retained?.close()
     this.retained = null
     this.h264.close()
@@ -173,6 +175,7 @@ export class StreamController {
     if (this.pending) {
       this.pending = null
     }
+    this.pendingH264 = []
   }
 
   private onBinary(data: ArrayBuffer): void {
@@ -186,8 +189,17 @@ export class StreamController {
     }
     if (h.sid == null || frame.header.sid !== h.sid) return
     if (this.inflight) {
-      if (this.pending) h.ack(this.pending.header.frameSeq) // dropped: give the credit back
-      this.pending = frame
+      if (frame.header.codec === Codec.H264) {
+        // Never drop intermediate H.264 P-frames; only a new IDR keyframe can supersede queued frames.
+        if ((frame.header.flags & Flag.KEYFRAME) !== 0 && this.pendingH264.length) {
+          for (const stale of this.pendingH264) h.ack(stale.header.frameSeq)
+          this.pendingH264 = []
+        }
+        this.pendingH264.push(frame)
+      } else {
+        if (this.pending) h.ack(this.pending.header.frameSeq) // dropped: give the credit back
+        this.pending = frame
+      }
     } else void this.decode(frame)
   }
 
@@ -211,8 +223,8 @@ export class StreamController {
       h?.keyframe()
     } finally {
       this.inflight = false
-      const next = this.pending
-      this.pending = null
+      const next = this.pendingH264.shift() ?? this.pending
+      if (next === this.pending) this.pending = null
       if (next && !this.destroyed && this.handle) void this.decode(next)
     }
   }

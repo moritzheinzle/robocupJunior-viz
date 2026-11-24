@@ -165,6 +165,10 @@ class CamDetection:
     out_bgr: np.ndarray | None = None  # the graph's output image (legacy desktop UI previews)
     src_boxes: list[dict[str, Any]] = field(default_factory=list)
 
+    @property
+    def detected(self) -> bool:
+        return bool(self.label)
+
 
 @dataclass
 class DetectionResult:
