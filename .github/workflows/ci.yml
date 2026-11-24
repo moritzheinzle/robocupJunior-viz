@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [master]
+    branches: [master, dev]
 
 # Superseded runs of a pull request are cancelled.
 concurrency:
@@ -82,4 +82,44 @@ jobs:
               tests/test_undistort_roi_space.py \
               tests/test_frame_fixture.py \
               tests/test_server_cli.py \
-              tests/test_openapi_drift.py
+              tests/test_openapi_drift.py \
+              tests/test_version.py
+
+  release-check:
+    name: Release check
+    if: github.event_name == 'pull_request' && github.base_ref == 'master'
+    needs: [web, python]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Verify synchronized server & frontend version
+        run: uv run --no-project --python 3.13 python scripts/bump_version.py --check
+      - name: Build web frontend
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          npm --prefix web run build
+      - name: Build Python wheel & sdist
+        run: uv build
+      - name: Verify wheel contents
+        run: |
+          uv run --no-project --python 3.13 python -c '
+          import glob, zipfile
+          wheels = glob.glob("dist/*.whl")
+          assert len(wheels) == 1, wheels
+          with zipfile.ZipFile(wheels[0]) as zf:
+              names = set(zf.namelist())
+              assert "rcj_sim/web_dist/index.html" in names, "web_dist/index.html missing from wheel"
+          print("Verified wheel:", wheels[0])
+          '

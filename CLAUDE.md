@@ -55,10 +55,11 @@ The ImGui UI (`ui/`) and the top-level compat shims are gone. Import from the re
 
 ## Git & PR workflow
 - Always open a GitHub issue (`gh issue create`) before implementing a new feature or bugfix, unless one already exists.
-- Always start from an up-to-date `master` (`git pull --ff-only origin master`) and work on a scoped branch (`feat/<slug>`, `fix/<slug>`, `chore/<slug>`, `docs/<slug>`). Never commit directly to or force-push `master`.
+- Always start from an up-to-date `dev` (`git pull --ff-only origin dev`) and work on a scoped branch (`feat/<slug>`, `fix/<slug>`, `chore/<slug>`, `docs/<slug>`). Never commit directly to or force-push `master` or `dev`.
 - Use atomic Conventional Commits (`feat(scope):`, `fix(scope):`, `perf(scope):`, `refactor(scope):`, `docs:`, `test(scope):`, `chore:`) and reference GitHub issues (`#n`).
-- Before pushing: run `uvx ruff check --select E9,F63,F7,F82 src/ tests/`, `uv run pytest -q`, and (for web changes) `npm --prefix web run check` + `npm --prefix web run build`.
-- Push the branch and open a PR against `master` using `.github/pull_request_template.md` with `Closes #n` so issues auto-close on merge. Clean up temporary worktrees and merged local branches afterward.
+- Before pushing: run `uvx ruff check --select E9,F63,F7,F82 src/ tests/`, `uv run pytest -q`, `uv run python scripts/bump_version.py --check`, and (for web changes) `npm --prefix web run check` + `npm --prefix web run build`.
+- Push the branch and open a PR against `dev` using `.github/pull_request_template.md` with `Closes #n` so issues auto-close on merge. Clean up temporary worktrees and merged local branches afterward.
+- **Releases (`dev` -> `master`)**: `master` is the protected release branch. To release, bump the synchronized server/frontend version with `uv run python scripts/bump_version.py <patch|minor|major|X.Y.Z>`, open a PR from `dev` -> `master`, and wait for `Web check`, `Python check (non-GL)`, and `Release check` to pass before merging. Merging to `master` runs `.github/workflows/release.yml`, builds the wheel/sdist, and publishes the `vX.Y.Z` GitHub Release.
 
 ## Conventions
 - Never commit `.cache/`, `.venv/`, `.rcj/`, `datasets/`, `web/dist`, `node_modules`, or generated C++.
@@ -69,7 +70,7 @@ The ImGui UI (`ui/`) and the top-level compat shims are gone. Import from the re
 - Python >=3.11 with `from __future__ import annotations`. Keep heavy imports (torch, onnx) lazy.
 
 ## CI and performance
-- `.github/workflows/ci.yml` runs two fast jobs (~1–2 min) on pull requests and pushes to `master`: `web` (`npm --prefix web run check`: tsc, oxlint, vitest) and `python` (`ruff` fatal lint + non-GL unit tests including `test_openapi_drift.py`). Full GL/GPU `uv run pytest -q`, Playwright (`npx playwright test`) and perf benchmarks run locally before merging.
+- `.github/workflows/ci.yml` runs two fast jobs (~1–2 min) on pull requests and pushes to `master` and `dev`: `web` (`npm --prefix web run check`: tsc, oxlint, vitest) and `python` (`ruff` fatal lint + non-GL unit tests including `test_openapi_drift.py` and `test_version.py`), plus `Release check` (version sync + wheel build) on PRs targeting `master`. Full GL/GPU `uv run pytest -q`, Playwright (`npx playwright test`) and perf benchmarks run locally before merging.
 - Documentation index and repo overview: `docs/README.md`. Historical planning docs live in `docs/archive/`.
 - Perf is local only (needs a real GPU): `uv run python scripts/perf/run.py` (alias `npm --prefix web run perf`) starts a temp server, runs `stream_bench.py` (WebSocket fps, frame interval p50/p95/p99, key-to-frame latency, kB/frame) and `render_bench.py` (render/readback ms, MSAA 4 and 1) at 1440x960 and 2880x1920 (device pixels), prints a table and writes `perf/last.json` (gitignored). `--check` exits 1 on a regression >25% against `perf/baseline.json` (skipped with a warning when the GPU name differs); `--update-baseline` saves a new baseline. Re-baseline in the same PR as an intended perf change.
 - PRs use `.github/pull_request_template.md`; issues use `.github/ISSUE_TEMPLATE/`.

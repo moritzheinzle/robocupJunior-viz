@@ -2,21 +2,86 @@ name: Release
 
 on:
   push:
+    branches: [master]
     tags: ["v*"]
   workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
+  verify:
+    name: Verify release candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Web check
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          npm --prefix web run check
+          npm --prefix web run build
+      - name: Python check (non-GL)
+        env:
+          PYTHONPATH: src
+        run: |
+          uvx ruff check --select E9,F63,F7,F82 src/ tests/
+          uv run --no-project --python 3.13 \
+            --with pytest --with numpy --with pillow --with fastapi \
+            --with httpx --with pydantic --with moderngl --with PyOpenGL \
+            --with openexr --with cascadio --with opencv-python-headless \
+            pytest -q --noconftest \
+              tests/test_overlay_geometry.py \
+              tests/test_maze_and_robot.py \
+              tests/test_maze_rules.py \
+              tests/test_shipped_mazes.py \
+              tests/test_node_param_specs.py \
+              tests/test_robot_config.py \
+              tests/test_robot_link.py \
+              tests/test_live_api.py \
+              tests/test_stream_encode.py \
+              tests/test_h264_encoder.py \
+              tests/test_render_quality.py \
+              tests/test_vision_events.py \
+              tests/test_undistort_roi_space.py \
+              tests/test_frame_fixture.py \
+              tests/test_server_cli.py \
+              tests/test_openapi_drift.py \
+              tests/test_version.py
+      - name: Read & validate version
+        id: ver
+        run: |
+          VER=$(uv run --no-project --python 3.13 python scripts/bump_version.py --check | awk '{print $NF}')
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VER" >> "$GITHUB_OUTPUT"
+
   build:
-    name: Build wheel & web bundle
+    name: Build wheel & publish GitHub Release
+    needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -36,9 +101,23 @@ jobs:
         with:
           name: dist
           path: dist/
+      - name: Check if release tag already exists
+        id: check_tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ needs.verify.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release $TAG already exists — skipping creation."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.check_tag.outputs.exists == 'false' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.verify.outputs.tag }}
+          name: ${{ needs.verify.outputs.tag }}
           files: dist/*
           generate_release_notes: true

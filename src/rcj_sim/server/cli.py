@@ -11,6 +11,7 @@ import threading
 import webbrowser
 from pathlib import Path
 
+from .. import __version__
 from .live_api_service import DEFAULT_LIVE_API_PORT
 from .engine import DEFAULT_MAZE, ROOT_DIR, Engine
 from .spa import WEB_DIST
@@ -22,6 +23,7 @@ def _env_flag(name: str) -> bool:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="rcj-sim", description="RCJ Rescue Maze simulator: web server and browser UI")
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     p.add_argument("--maze", type=Path, default=None, help="Path to maze JSON (default: last loaded maze, else sample)")
     p.add_argument("--calib", type=Path, default=None, help="Optional OpenCV fisheye JSON")
     p.add_argument("--host", default=os.environ.get("RCJ_HOST", "127.0.0.1"), help="Bind host (env: RCJ_HOST)")
