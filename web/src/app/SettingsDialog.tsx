@@ -19,6 +19,7 @@ import {
 import { useScope } from '../lib/hotkeys'
 import { useDrive } from '../features/drive/driveStore'
 import { getStoredBackendUrl, normalizeBackendUrl, setStoredBackendUrl } from '../lib/serverConfig'
+import { FRONTEND_VERSION, isVersionMismatch } from '../lib/version'
 import { useUi } from './uiStore'
 
 const LINUX_CMD = 'uv run rcj-sim --no-browser --gl egl --host 127.0.0.1 --port 8000'
@@ -130,6 +131,13 @@ export function SettingsDialog() {
                 </Button>
               )}
             </Stack>
+          </PropRow>
+
+          <PropRow label="Frontend">
+            <span className="tnum" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)' }}>
+              v{FRONTEND_VERSION}
+              {isVersionMismatch(meta.data?.version) ? ` (server: v${meta.data?.version})` : ''}
+            </span>
           </PropRow>
 
           {meta.data && (
