@@ -98,33 +98,60 @@ def _cpp_cognitive_rings(node: VisionNode, ctx: CppEmitContext) -> None:
     ])
     if fixed:
         # Equal-width rings: sample the centre of ring k at t = 1 - (k + 0.5) / n on every ray, majority-vote per ring.
+        # For n_fix == 5, also sample unblurred HSV at t = 0.44 and t = 0.56 to reject 4-ring decoys (edge at t = 0.50).
         ctx.lines.extend([
             f"        cv::Mat hsvm_{nid}; cv::medianBlur(hsv_{nid}, hsvm_{nid}, 3);",
+            f"        auto hsv_code_{nid} = [&](const cv::Mat& img, const cv::Point2f& pf) -> char {{",
+            f"            int px = std::lround(pf.x), py = std::lround(pf.y);",
+            f"            if (px < 0 || px >= img.cols || py < 0 || py >= img.rows) return 0;",
+            f"            cv::Vec3b hsv_p = img.at<cv::Vec3b>(py, px);",
+            f"            if (hsv_p[2] < {val_blk}) return 'K';",
+            f"            if (hsv_p[1] < {sat_th}) return 0;",
+            f"            if (hsv_p[0] < 15 || hsv_p[0] >= 165) return 'R';",
+            f"            if (hsv_p[0] < 42) return 'Y';",
+            f"            if (hsv_p[0] < 92) return 'G';",
+            f"            if (hsv_p[0] < 145) return 'B';",
+            f"            return 'R';",
+            f"        }};",
             f"        std::vector<std::vector<char>> rv_{nid}({n_fix});",
+            f"        std::vector<char> mid_lo_{nid}, mid_hi_{nid};",
             f"        for (int ri = 0; ri < {num_rays}; ++ri) {{",
             f"            float th = 2.0f * static_cast<float>(M_PI) * ri / {num_rays};",
             f"            float lx = rx * std::cos(th), ly = ry * std::sin(th);",
             f"            float bx = cx + lx * cos_a - ly * sin_a, by = cy + lx * sin_a + ly * cos_a;",
             f"            float off_x = bx - cx, off_y = by - cy;",
             f"            for (int k = 0; k < {n_fix}; ++k) {{",
-            f"                cv::Point2f pf = ray_pt_{nid}(1.0f - (k + 0.5f) / {n_fix}.0f, off_x, off_y);",
-            f"                int px = std::lround(pf.x), py = std::lround(pf.y);",
-            f"                if (px < 0 || px >= hsvm_{nid}.cols || py < 0 || py >= hsvm_{nid}.rows) continue;",
-            f"                cv::Vec3b hsv_p = hsvm_{nid}.at<cv::Vec3b>(py, px);",
-            f"                char code = 0;",
-            f"                if (hsv_p[2] < {val_blk}) code = 'K';",
-            f"                else if (hsv_p[1] < {sat_th}) continue;",
-            f"                else if (hsv_p[0] < 15 || hsv_p[0] >= 165) code = 'R';",
-            f"                else if (hsv_p[0] < 42) code = 'Y';",
-            f"                else if (hsv_p[0] < 92) code = 'G';",
-            f"                else if (hsv_p[0] < 145) code = 'B';",
-            f"                else code = 'R';",
-            f"                rv_{nid}[k].push_back(code);",
+            f"                char code = hsv_code_{nid}(hsvm_{nid}, ray_pt_{nid}(1.0f - (k + 0.5f) / {n_fix}.0f, off_x, off_y));",
+            f"                if (code) rv_{nid}[k].push_back(code);",
             f"            }}",
+        ])
+        if n_fix == 5:
+            ctx.lines.extend([
+                f"            char clo = hsv_code_{nid}(hsv_{nid}, ray_pt_{nid}(0.44f, off_x, off_y));",
+                f"            if (clo) mid_lo_{nid}.push_back(clo);",
+                f"            char chi = hsv_code_{nid}(hsv_{nid}, ray_pt_{nid}(0.56f, off_x, off_y));",
+                f"            if (chi) mid_hi_{nid}.push_back(chi);",
+            ])
+        ctx.lines.extend([
             f"        }}",
             f"        std::string best_seq;",
             f"        bool partial_{nid} = false;",
             f"        for (const auto& votes : rv_{nid}) if (static_cast<int>(votes.size()) < {_min_ring_votes(num_rays)}) partial_{nid} = true;",
+        ])
+        if n_fix == 5:
+            min_split = max(4, (num_rays + 1) // 2)
+            ctx.lines.extend([
+                f"        if (!partial_{nid} && static_cast<int>(mid_lo_{nid}.size()) >= {min_split} && static_cast<int>(mid_hi_{nid}.size()) >= {min_split}) {{",
+                f"            auto top_vote = [](const std::vector<char>& v) {{",
+                f"                char bc = v[0]; int bn = 0;",
+                f"                for (char c : v) {{ int n = static_cast<int>(std::count(v.begin(), v.end(), c)); if (n > bn) {{ bn = n; bc = c; }} }}",
+                f"                return std::pair<char, int>(bc, bn);",
+                f"            }};",
+                f"            auto lo_top = top_vote(mid_lo_{nid}); auto hi_top = top_vote(mid_hi_{nid});",
+                f"            if (lo_top.first != hi_top.first && lo_top.second >= {min_split} && hi_top.second >= {min_split}) partial_{nid} = true;",
+                f"        }}",
+            ])
+        ctx.lines.extend([
             f"        for (const auto& votes : rv_{nid}) {{",
             f"            if (partial_{nid}) break;",
             f"            char best_c = votes[0]; int best_n = 0;",
@@ -341,15 +368,17 @@ def eval_cognitive_rings(node: VisionNode, ctx: EvalContext) -> np.ndarray | Non
     fixed_rings = int(p.get("ring_model", 0)) == 1
     n_fixed = max(2, min(5, int(p.get("ring_count", 5))))
     ring_votes: list[list[str]] = [[] for _ in range(n_fixed)]
+    mid_lo_votes: list[str] = []
+    mid_hi_votes: list[str] = []
     n_steps = 40
     edges_dil = cv2.dilate(edges_roi, ctx.graph.get_structuring_element(cv2.MORPH_RECT, 3))
 
-    def _sample_hsv_code(px_f: float, py_f: float) -> str | None:
+    def _sample_hsv_code(px_f: float, py_f: float, hsv_img: np.ndarray = hsv_med) -> str | None:
         px_r = int(round(px_f)) - rx0
         py_r = int(round(py_f)) - ry0
         if not (0 <= px_r < rw and 0 <= py_r < rh):
             return None
-        h_v, s_v, v_v = hsv_med[py_r, px_r]
+        h_v, s_v, v_v = hsv_img[py_r, px_r]
         if int(v_v) < val_blk:
             return "K"
         if int(s_v) < sat_th:
@@ -416,6 +445,14 @@ def eval_cognitive_rings(node: VisionNode, ctx: EvalContext) -> np.ndarray | Non
                 if code is not None:
                     ring_votes[k].append(code)
                     cv2.circle(vis, (int(round(sx_f)), int(round(sy_f))), 2, (255, 255, 255), -1)
+            if n_fixed == 5:
+                # 4-ring decoys have a colour edge at t = 0.50 (inside 5-ring #2): sample unblurred HSV on both sides.
+                clo = _sample_hsv_code(*_ray_pt(0.44, cx, cy, off_x, off_y), hsv_img=hsv_roi)
+                chi = _sample_hsv_code(*_ray_pt(0.56, cx, cy, off_x, off_y), hsv_img=hsv_roi)
+                if clo is not None:
+                    mid_lo_votes.append(clo)
+                if chi is not None:
+                    mid_hi_votes.append(chi)
             continue
         if len(edge_ts) == 2:
             sample_ts.append(0.50)
@@ -442,6 +479,13 @@ def eval_cognitive_rings(node: VisionNode, ctx: EvalContext) -> np.ndarray | Non
     partial = False
     if fixed_rings:
         partial = any(len(v) < _min_ring_votes(num_rays) for v in ring_votes)
+        if not partial and n_fixed == 5:
+            min_split = max(4, (num_rays + 1) // 2)
+            if len(mid_lo_votes) >= min_split and len(mid_hi_votes) >= min_split:
+                lo_c, lo_n = Counter(mid_lo_votes).most_common(1)[0]
+                hi_c, hi_n = Counter(mid_hi_votes).most_common(1)[0]
+                if lo_c != hi_c and lo_n >= min_split and hi_n >= min_split:
+                    partial = True
         ring_codes = [] if partial else [Counter(v).most_common(1)[0][0] for v in ring_votes]
     else:
         ring_codes = list(Counter(ray_seqs).most_common(1)[0][0]) if ray_seqs else []
