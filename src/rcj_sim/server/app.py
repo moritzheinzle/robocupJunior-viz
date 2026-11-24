@@ -38,6 +38,7 @@ from .train_api import register_train
 from .train_wizard import register_train_wizard
 from .maze_api import register_maze
 from .arena_apply import install_arena_settings
+from .auth import AuthGuard, register_auth
 from .settings import SettingsStore
 from .settings_api import register_settings
 from .vision_api import register_vision
@@ -110,20 +111,31 @@ def create_app(
             settings.close()
             tabs.close()
 
+    auth = AuthGuard(token)
     app = FastAPI(title="rcj-sim-web", version=__version__, lifespan=lifespan)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    if auth.enabled:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=[],
+            allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
+    else:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=["*"],
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
     app.state.engine = engine
     app.state.state_dir = state_dir
     app.state.runs_dir = runs_dir
     app.state.settings = settings
     app.state.runs = runs
     app.state.robot = robot
-    # TODO(P0.x): --token guards the server; no-op for now.
+    app.state.auth = auth
     app.state.live_api = live_api
     app.state.live_api_service = live
     app.state.token = token
@@ -150,7 +162,8 @@ def create_app(
         """Documentation endpoint: never called by the app, it only exists to put the WS models into OpenAPI."""
         raise NotImplementedError("Documentation-only schema route")
 
-    register_ws(app, engine, settings)
+    register_auth(app, auth)
+    register_ws(app, engine, settings, auth=auth)
     register_jobs(app, engine, dev=dev)
     register_settings(app, settings)
 

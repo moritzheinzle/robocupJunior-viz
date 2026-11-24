@@ -56,7 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=int(os.environ.get("RCJ_LIVE_API_PORT", str(DEFAULT_LIVE_API_PORT))),
         help="port of the Live Run HTTP API (0 picks a free port; env: RCJ_LIVE_API_PORT)",
     )
-    p.add_argument("--token", default=os.environ.get("RCJ_TOKEN"), help="(TODO, no-op) bearer token required for access (env: RCJ_TOKEN)")
+    p.add_argument("--token", default=os.environ.get("RCJ_TOKEN"), help="access token required for web/API/WS access (env: RCJ_TOKEN)")
     p.add_argument(
         "--no-browser",
         action="store_true",
