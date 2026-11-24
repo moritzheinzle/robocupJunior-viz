@@ -43,6 +43,7 @@ export interface SocketOptions {
   pingMs?: number
   backoffMinMs?: number
   backoffMaxMs?: number
+  connectTimeoutMs?: number
   clientId?: string
 }
 
@@ -70,6 +71,7 @@ export class RcjSocket {
   private everOpened = false
   private stopped = true
   private retryTimer: ReturnType<typeof setTimeout> | undefined
+  private connectTimer: ReturnType<typeof setTimeout> | undefined
   private pingTimer: ReturnType<typeof setInterval> | undefined
   private fpsTimer: ReturnType<typeof setInterval> | undefined
   private frames = 0
@@ -84,6 +86,7 @@ export class RcjSocket {
       pingMs: 2000,
       backoffMinMs: 500,
       backoffMaxMs: 5000,
+      connectTimeoutMs: 4000,
       clientId: opts.clientId ?? Math.random().toString(36).slice(2, 10),
       ...opts,
     }
@@ -102,6 +105,7 @@ export class RcjSocket {
   close(): void {
     this.stopped = true
     clearTimeout(this.retryTimer)
+    clearTimeout(this.connectTimer)
     this.stopTimers()
     const ws = this.ws
     this.ws = null
@@ -185,7 +189,19 @@ export class RcjSocket {
     const ws = new Impl(this.opts.url ?? defaultUrl())
     ws.binaryType = 'arraybuffer'
     this.ws = ws
+    clearTimeout(this.connectTimer)
+    this.connectTimer = setTimeout(() => {
+      if (this.ws === ws && ws.readyState === 0) {
+        try {
+          ws.close()
+        } catch {
+          // ignore
+        }
+        ws.onclose?.(new CloseEvent('close'))
+      }
+    }, this.opts.connectTimeoutMs)
     ws.onopen = () => {
+      clearTimeout(this.connectTimer)
       this.attempts = 0
       this.everOpened = true
       useConnection.setState({ state: 'open' })
@@ -196,6 +212,7 @@ export class RcjSocket {
     ws.onmessage = (ev: MessageEvent) => this.onWsMessage(ev.data)
     ws.onclose = () => {
       if (this.ws !== ws) return
+      clearTimeout(this.connectTimer)
       this.ws = null
       this.stopTimers()
       for (const s of this.streams) s.sid = undefined

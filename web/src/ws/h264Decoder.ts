@@ -91,9 +91,11 @@ export class H264FrameDecoder {
       },
     })
     this.dec.configure({
-      codec: 'avc1.42E01F',
+      codec: 'avc1.42E033',
       optimizeForLatency: true,
-    })
+      // PyAV produces Annex B start-code NALUs; explicit format is required by Firefox WebCodecs.
+      avc: { format: 'annexb' },
+    } as VideoDecoderConfig)
   }
 
   private rejectAll(err: Error): void {
