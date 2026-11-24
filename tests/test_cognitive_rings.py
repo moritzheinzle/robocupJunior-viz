@@ -30,9 +30,9 @@ def _graph(**params: object) -> tuple[VisionGraph, object]:
     return g, cog
 
 
-def _target(seq: str, size: int) -> np.ndarray:
+def _target(seq: str, size: int, subtype: str = "harmed") -> np.ndarray:
     v = VictimSpec(
-        id="t", col=0, row=0, wall_side="north", type="cognitive", subtype="harmed", rings=[COLOURS[c] for c in seq]
+        id="t", col=0, row=0, wall_side="north", type="cognitive", subtype=subtype, rings=[COLOURS[c] for c in seq]
     )
     big = cv2.cvtColor(generate_victim_pbr(v, size=256).albedo, cv2.COLOR_RGBA2BGR)
     return cv2.resize(big, (size, size), interpolation=cv2.INTER_AREA)
@@ -134,5 +134,19 @@ def test_cpp_emit_equal_rings_requires_votes_on_every_ring_and_legacy_emit_ignor
     fixed = emit(ring_model=1)
     assert "votes.size()) < 4) partial_" in fixed  # ceil(0.25 * 16 rays)
     assert '"? [partial]"' in fixed and "if (votes.empty()) continue;" not in fixed
+    assert "mid_lo_" in fixed and "0.44f" in fixed and "0.56f" in fixed
     legacy = emit(ring_model=0)
     assert "partial_" not in legacy and "? [partial]" not in legacy
+
+
+@pytest.mark.parametrize("size", [64, 40, 28])
+@pytest.mark.parametrize("seq", ["YBRK", "BYKK", "BBGY", "RRBY"])
+def test_equal_rings_reject_4ring_decoys_as_partial(size: int, seq: str) -> None:
+    """4-ring decoys have a colour edge at t=0.50 (inside 5-ring #2) and must not decode as 5-ring codes (#168)."""
+    g, cog = _graph(ring_model=1)
+    g.evaluate(_target(seq, size, subtype="fake_4ring"))
+    assert cog.last_info == "? [partial]"
+    from rcj_sim.core.maze_evaluator import graph_detection
+
+    det, sub = graph_detection(g)
+    assert det is None and sub == "? [partial]"
