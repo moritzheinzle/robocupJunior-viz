@@ -10,7 +10,6 @@ import { RobotCommands } from '../features/robot/commands'
 import { RunsCommands } from '../features/runs/commands'
 import { TrainCommands } from '../features/train/commands'
 import { VisionCommands } from '../features/vision/commands'
-import { SectionPlaceholder } from '../features/sections/Placeholder'
 import { setSectionScope } from '../lib/hotkeys'
 import { HelpDialog } from './HelpDialog'
 import { BackendStatsDialog } from './BackendStatsDialog'
@@ -34,7 +33,6 @@ const SCREENS: Record<string, ComponentType> = {
   vision: lazyNamed(() => import('../features/vision/Vision'), 'Vision'),
   runs: lazyNamed(() => import('../features/runs/Runs'), 'Runs'),
   robot: lazyNamed(() => import('../features/robot/Robot'), 'RobotScreen'),
-  benchmark: lazyNamed(() => import('../features/benchmark/Benchmark'), 'Benchmark'),
 }
 
 function Screen({ id }: { id: string }) {
@@ -62,9 +60,12 @@ export function Shell() {
           <Switch>
             {SECTIONS.map((sec) => (
               <Route key={sec.id} path={`/${sec.id}/*?`}>
-                {SCREENS[sec.id] ? <Screen id={sec.id} /> : <SectionPlaceholder section={sec} />}
+                <Screen id={sec.id} />
               </Route>
             ))}
+            <Route path="/benchmark">
+              <Redirect to="/runs/benchmark" replace />
+            </Route>
             <Route>
               <Redirect to={DEFAULT_PATH} replace />
             </Route>

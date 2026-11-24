@@ -107,7 +107,9 @@ def eval_undistort(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
         round(bal, 3), round(fsc, 3), mod,
     )
     maps = ctx.graph._undistort_cache.get(ckey)
-    if maps is None:
+    if maps is not None:
+        ctx.graph._undistort_cache.move_to_end(ckey)
+    else:
         fx_px, fy_px = fx_n * w, fy_n * h
         k_mat = np.array(
             [[fx_px, 0.0, cx_n * w], [0.0, fy_px, cy_n * h], [0.0, 0.0, 1.0]],
@@ -131,6 +133,8 @@ def eval_undistort(node: VisionNode, ctx: EvalContext) -> np.ndarray | None:
                 new_k = k_mat.copy()
             m1, m2 = cv2.initUndistortRectifyMap(k_mat, d_vec, None, new_k, (w, h), cv2.CV_16SC2)
         maps = (m1, m2, UndistortTransform(k_mat, d_vec, new_k, mod == 0))
+        while len(ctx.graph._undistort_cache) >= 8:
+            ctx.graph._undistort_cache.popitem(last=False)
         ctx.graph._undistort_cache[ckey] = maps
     ctx.graph.last_undistort[node.id] = maps[2]
     out = cv2.remap(img_in, maps[0], maps[1], interpolation=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)

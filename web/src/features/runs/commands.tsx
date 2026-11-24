@@ -1,4 +1,4 @@
-import { Ban, CircleAlert, GitCompareArrows, History, LoaderCircle, RotateCcw, Trash2, X } from 'lucide-react'
+import { Ban, CircleAlert, Gauge, GitCompareArrows, History, LoaderCircle, RotateCcw, Trash2, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { navigate } from 'wouter/use-browser-location'
 import { api } from '../../api/client'
@@ -7,7 +7,7 @@ import { registerCommands, type Command } from '../../lib/commands'
 import { compareHref, filtersToSearch, NO_FILTERS } from './model'
 import { useRunsUi } from './store'
 
-const onDetail = () => /^\/runs\/(?!compare$)[^/]+$/.test(location.pathname)
+const onDetail = () => /^\/runs\/(?!compare$|benchmark$)[^/]+$/.test(location.pathname)
 
 /** Palette commands (group "Runs"), mounted once in the shell. Kind filters follow the kinds seen so far. */
 export function RunsCommands(): null {
@@ -17,6 +17,7 @@ export function RunsCommands(): null {
     const ui = useRunsUi.getState
     const cmds: Command[] = [
       { id: 'runs.go', title: 'Go to Runs list', group: 'Runs', icon: <History />, run: () => navigate(`/runs${ui().listSearch}`) },
+      { id: 'runs.benchmark', title: 'Open Benchmark matrix', group: 'Runs', icon: <Gauge />, run: () => navigate('/runs/benchmark') },
       {
         id: 'runs.latest',
         title: 'Open latest run',

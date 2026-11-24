@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ArrowUp, GitBranch, GitCompareArrows, Search, X } from 'lucide-react'
+import { ArrowUp, Gauge, GitBranch, GitCompareArrows, Search, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useSearch } from 'wouter'
 import { navigate } from 'wouter/use-browser-location'
@@ -167,6 +167,9 @@ export function RunsList() {
             Clear {ui.selected.length}
           </Button>
         )}
+        <Button size="sm" icon={<Gauge />} onClick={() => navigate('/runs/benchmark')} data-testid="runs-benchmark">
+          Benchmark
+        </Button>
         <Button size="sm" variant="primary" icon={<GitCompareArrows />} disabled={!canCompare} onClick={compare} data-testid="runs-compare" title={canCompare ? 'Compare the ticked runs' : `Tick 2 to ${MAX_COMPARE} runs to compare`}>
           Compare{ui.selected.length ? ` (${ui.selected.length})` : ''}
         </Button>

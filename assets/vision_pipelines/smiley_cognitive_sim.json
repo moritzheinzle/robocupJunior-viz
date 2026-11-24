@@ -233,7 +233,6 @@
         "draw_ellipse": true,
         "draw_bbox": true,
         "draw_center": true,
-        "min_circ": 0.3,
         "min_inner_contrast": 0.0
       },
       "bypass": false,

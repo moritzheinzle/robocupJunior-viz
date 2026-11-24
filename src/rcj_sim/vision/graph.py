@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import heapq
 import json
+from collections import OrderedDict
 from pathlib import Path
 import time
 from typing import Any
@@ -29,7 +30,7 @@ class VisionGraph:
         self.last_roi_count: int = 0
         self.last_rois: list[dict[str, Any]] = []
         self.active_calib: Any = None
-        self._undistort_cache: dict[tuple, tuple[np.ndarray, np.ndarray, Any]] = {}
+        self._undistort_cache: OrderedDict[tuple, tuple[np.ndarray, np.ndarray, Any]] = OrderedDict()
         self.last_undistort: dict[int, Any] = {}  # node id -> UndistortTransform of the latest evaluate()
         self._onnx_cache: dict[str, tuple[float, tuple[float, float], Any, list[str], int, str]] = {}
         self._clahe_cache: dict[tuple[float, int], Any] = {}

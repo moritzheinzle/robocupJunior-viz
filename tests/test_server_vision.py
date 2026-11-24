@@ -102,7 +102,7 @@ def test_tab_crud(client: TestClient) -> None:
     t2 = client.post("/api/vision/tabs", json={"clone_from": t1["id"], "name": "copy"}).json()
     assert t2["id"] != t1["id"] and t2["name"] == "copy" and t2["graph"] == t1["graph"]
     t3 = client.post("/api/vision/tabs", json={"builtin_preset": COG}).json()
-    assert node_of(t3, "ellipse_filter")["params"]["min_circ"] == 0.42
+    assert node_of(t3, "ellipse_filter")["params"]["min_circularity"] == 0.42
     lst = client.get("/api/vision/tabs").json()
     assert lst["active"] == t3["id"] and [t["id"] for t in lst["tabs"]] == [t1["id"], t2["id"], t3["id"]]
     assert client.post("/api/vision/tabs", json={"clone_from": t1["id"], "builtin_preset": 0}).status_code == 422
@@ -151,8 +151,8 @@ def test_put_graph_roundtrip_validation_and_rev(client: TestClient) -> None:
 def test_legacy_unspecced_params_roundtrip_through_api(client: TestClient) -> None:
     tab = client.post("/api/vision/tabs", json={"builtin_preset": COG}).json()
     ell = node_of(tab, "ellipse_filter")
-    assert ell["params"]["min_circ"] == 0.42 and ell["params"]["min_inner_contrast"] == 0.0
-    assert tab["effective_params"] == {str(ell["id"]): {"min_circularity": 0.42}}
+    assert ell["params"]["min_circularity"] == 0.42 and ell["params"]["min_inner_contrast"] == 0.0
+    assert tab["effective_params"] == {}
     r = client.put(f"/api/vision/tabs/{tab['id']}/graph", json={"graph": tab["graph"]})
     assert r.status_code == 200 and r.json()["graph"] == tab["graph"]
     cpp = client.post(f"/api/vision/tabs/{tab['id']}/cpp").text
@@ -161,7 +161,12 @@ def test_legacy_unspecced_params_roundtrip_through_api(client: TestClient) -> No
 
 def test_param_patch_min_circularity_overrides_legacy_min_circ(client: TestClient) -> None:
     tab = client.post("/api/vision/tabs", json={"builtin_preset": COG}).json()
-    ell = node_of(tab, "ellipse_filter")
+    g = copy.deepcopy(tab["graph"])
+    ell = node_of({"graph": g}, "ellipse_filter")
+    ell["params"].pop("min_circularity", None)
+    ell["params"]["min_circ"] = 0.42
+    tab = client.put(f"/api/vision/tabs/{tab['id']}/graph", json={"graph": g}).json()
+    assert tab["effective_params"] == {str(ell["id"]): {"min_circularity": 0.42}}
     url = f"/api/vision/tabs/{tab['id']}/nodes/{ell['id']}/params"
     assert "circ < 0.420" in client.post(f"/api/vision/tabs/{tab['id']}/cpp").text
     r = client.patch(url, json={"key": "min_circularity", "value": 0.7})

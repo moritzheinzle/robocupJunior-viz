@@ -303,7 +303,7 @@ def build_preset_graph(preset_idx: int) -> VisionGraph:
             "min_area": 160,
             "max_area": 65000,
             "min_aspect": 0.45,
-            "min_circ": 0.42,
+            "min_circularity": 0.42,
             "min_inner_contrast": 0.0,
         })
 
