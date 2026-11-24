@@ -366,6 +366,14 @@ def _step_turn_in_place(
     return 0.0, ang_vel
 
 
+def _front_turn_threshold(robot: RobotController) -> float:
+    """Front-ToF distance at which the robot center aligns with the tile center."""
+    s = robot.maze.settings.tile_size_m
+    half_t = 0.5 * robot.maze.settings.wall_thickness_m
+    front_mount = 0.072
+    return max(0.02, s * 0.5 - half_t - front_mount)
+
+
 def _compute_corridor_alignment_error(
     robot: RobotController,
     *,
@@ -378,7 +386,8 @@ def _compute_corridor_alignment_error(
     """Shared lateral corridor-centering and dual-side-ToF wall-angle alignment error."""
     side_mount = 0.072
     s = robot.maze.settings.tile_size_m
-    target_side = s * 0.5 - side_mount
+    half_t = 0.5 * robot.maze.settings.wall_thickness_m
+    target_side = s * 0.5 - half_t - side_mount
     wall_thresh = s * 0.78 - side_mount
     d_left, d_right = robot.tof_left, robot.tof_right
     has_left = d_left < wall_thresh
@@ -449,8 +458,9 @@ class WallFollowPolicy:
         d_right = robot.tof_right
         side_mount = 0.072
 
-        # Front sensors are mounted at +0.072m forward; turn when ~0.085m from sensor (~0.157m from center)
-        if d_front < 0.085:
+        # Front sensors are mounted at +0.072m forward; turn once the robot center reaches the tile center.
+        front_thresh = _front_turn_threshold(robot)
+        if d_front < front_thresh:
             robot._turning = True
             robot.nav_state = "TURN"
             base_cardinal = round(robot.yaw_rad / (math.pi * 0.5)) * (math.pi * 0.5)
@@ -508,17 +518,31 @@ class FrontierBFSPolicy:
                 stalled = True
                 robot._stall_timer_s = 0.0
 
+        front_thresh = _front_turn_threshold(robot)
+        arrived_target = False
         if robot._nav_target_tile is not None:
             tx, tz = robot.maze.tile_center_xz(robot._nav_target_tile[0], robot._nav_target_tile[1])
-            if math.hypot(robot.x - tx, robot.z - tz) < 0.052:
+            rx = tx - robot.x
+            rz = tz - robot.z
+            dist_to_target = math.hypot(rx, rz)
+            fwd_to_target = rx * math.sin(robot.yaw_rad) + rz * math.cos(robot.yaw_rad)
+            # Wait until the robot reaches the target tile's center plane so turns stay centered in the corridor.
+            if dist_to_target < 0.006 or (dist_to_target < 0.060 and fwd_to_target <= 0.003):
+                arrived_target = True
                 need_replan = True
-        if robot.tof_front < 0.085 and not robot._turning:
+        if robot.tof_front < front_thresh and not robot._turning:
             card = robot._vec_to_cardinal(math.sin(robot.yaw_rad), math.cos(robot.yaw_rad))
             if card not in robot.discovered_open.get(cur_tile, set()):
                 robot.discovered_walls.setdefault(cur_tile, set()).add(card)
             need_replan = True
 
-        if need_replan and (at_cur_center or robot._nav_target_tile is None or robot.tof_front < 0.085 or stalled):
+        if need_replan and (
+            arrived_target
+            or at_cur_center
+            or robot._nav_target_tile is None
+            or robot.tof_front < front_thresh
+            or stalled
+        ):
             robot._update_map(force_scan=True)
             next_t = robot._plan_frontier_step(cur_tile)
             if robot.run_finished:
@@ -540,8 +564,16 @@ class FrontierBFSPolicy:
         robot.nav_state = "RETURN" if robot.returning_to_start else "EXPLORE"
         target_t = robot._nav_target_tile or cur_tile
         tx, tz = robot.maze.tile_center_xz(target_t[0], target_t[1])
-        heading_to_t = math.atan2(tx - robot.x, tz - robot.z)
-        heading_err = _wrap_angle(heading_to_t - robot.yaw_rad)
+        rx = tx - robot.x
+        rz = tz - robot.z
+        sin_y = math.sin(robot.yaw_rad)
+        cos_y = math.cos(robot.yaw_rad)
+        fwd_to_t = rx * sin_y + rz * cos_y
+        left_to_t = rx * cos_y - rz * sin_y
+        if fwd_to_t > 0.0:
+            heading_err = math.atan2(left_to_t, max(fwd_to_t, 0.08))
+        else:
+            heading_err = _wrap_angle(math.atan2(rx, rz) - robot.yaw_rad)
 
         corridor_err = _compute_corridor_alignment_error(
             robot,
