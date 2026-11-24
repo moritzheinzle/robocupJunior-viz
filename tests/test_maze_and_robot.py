@@ -145,3 +145,39 @@ def test_7_tof_sensor_layout(tmp_path: Path) -> None:
     assert rc.tof_left_front > 0.0 and rc.tof_left_rear > 0.0
     assert rc.tof_right_front > 0.0 and rc.tof_right_rear > 0.0
     assert rc.tof_back > 0.0
+
+
+def test_pid_turns_stay_centered_in_tile() -> None:
+    """Both frontier and wall-follow policies must drive to the tile center before turning."""
+    import math
+    from rcj_sim.core.robot_controller import RobotController
+    from rcj_sim.render.mesh_builder import build_alu_posts_mesh, build_walls_mesh
+
+    root = Path(__file__).resolve().parents[1]
+    for maze_name in ("sample_maze.json", "practice-2027.rcjmaze.json"):
+        maze = load_maze(root / "assets" / maze_name)
+        _, w_aabbs = build_walls_mesh(maze)
+        _, p_aabbs = build_alu_posts_mesh(maze)
+        aabbs = w_aabbs + p_aabbs
+        for mode in ("frontier", "wall_follow"):
+            rc = RobotController(maze=maze, wall_aabbs=aabbs)
+            rc.auto_explore = True
+            rc.explore_mode = mode
+            rc.pid.sensor_noise_mm = 0.0
+            was_turning = False
+            fwd_offsets: list[float] = []
+            for _ in range(1800):
+                rc.update(1.0 / 60.0, 0.0, 0.0)
+                if rc._turning and not was_turning:
+                    tile = rc.current_tile()
+                    cx, cz = maze.tile_center_xz(tile[0], tile[1])
+                    dx, dz = rc.x - cx, rc.z - cz
+                    fwd_off = dx * math.sin(rc.yaw_rad) + dz * math.cos(rc.yaw_rad)
+                    fwd_offsets.append(abs(fwd_off))
+                was_turning = rc._turning
+                if len(fwd_offsets) >= 8 or rc.run_finished:
+                    break
+            assert len(fwd_offsets) >= 4, f"{maze_name}/{mode} did not execute enough turns"
+            assert max(fwd_offsets) < 0.012, (
+                f"{maze_name}/{mode} turned too far from tile center: max={max(fwd_offsets)*100:.2f}cm"
+            )
